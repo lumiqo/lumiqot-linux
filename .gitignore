@@ -27,6 +27,7 @@ documents/
 # Distribution and lifecycle reference
 !/README.md
 !/cmd/lumiqot/AGENTS-template.md
+!/cmd/lumiqot/ENVIRONMENT-template.md
 !/cmd/lumiqot/AGENTS-Lumiqot-README.md
 !/skills/*/SKILL.md
 !/skills/*/references/*.md

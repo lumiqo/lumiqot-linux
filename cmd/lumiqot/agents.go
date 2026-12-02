@@ -24,9 +24,13 @@ func agentsTemplatePath(home string) string {
 const agentsUpdateMarker = "{{/* LUMIQOT-AUTO-UPDATE:"
 
 func syncAgentsTemplate(path string) ([]byte, error) {
+	return syncManagedTemplate(path, defaultAgentsTemplate)
+}
+
+func syncManagedTemplate(path string, defaults []byte) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		if err := writeAgentsFile(path, defaultAgentsTemplate, false); err != nil {
+		if err := writeAgentsFile(path, defaults, false); err != nil {
 			return nil, err
 		}
 		data, err = os.ReadFile(path)
@@ -34,7 +38,7 @@ func syncAgentsTemplate(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if bytes.Equal(data, defaultAgentsTemplate) {
+	if bytes.Equal(data, defaults) {
 		return data, nil
 	}
 
@@ -42,10 +46,10 @@ func syncAgentsTemplate(path string) ([]byte, error) {
 	if !bytes.HasPrefix(firstLine, []byte(agentsUpdateMarker)) {
 		return data, nil
 	}
-	if err := writeAgentsFile(path, defaultAgentsTemplate, true); err != nil {
+	if err := writeAgentsFile(path, defaults, true); err != nil {
 		return nil, err
 	}
-	return defaultAgentsTemplate, nil
+	return defaults, nil
 }
 
 func installAgentsFiles(home string) error {

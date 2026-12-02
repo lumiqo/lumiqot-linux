@@ -6,3 +6,12 @@ remove the first line containing `LUMIQOT-AUTO-UPDATE` to keep your changes.
 Lumiqot renders the template during the next status refresh.
 The template receives the decoded status JSON, with fields such as
 `.schemaVersion`, `.collectedAt`, and `.components.githubCli.value`.
+
+The same update rule applies to `~/.config/lumiqot/ENVIRONMENT-template.md`.
+Lumiqot renders it to `~/.local/share/lumiqot/docs/ENVIRONMENT.md` during
+status refresh. Remove its first line before customizing environment or
+installation policies. It receives the status JSON and `.home`; managed
+tool versions and installed apt packages are under
+`.components.environment.value.versions` and
+`.components.environment.value.aptPackages`. Rendering errors appear in
+`environmentError` and leave the previous document in place.

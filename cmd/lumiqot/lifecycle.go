@@ -85,6 +85,9 @@ func lifecycle(args []string) error {
 			if err := installAgentsFiles(home); err != nil {
 				return err
 			}
+			if err := installEnvironmentTemplate(home); err != nil {
+				return err
+			}
 			if err := syncBundledSkills(home, packageRoot, true); err != nil {
 				return fmt.Errorf("register bundled skills: %w", err)
 			}

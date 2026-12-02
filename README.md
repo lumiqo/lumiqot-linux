@@ -36,10 +36,31 @@ Package activation installs `~/.config/lumiqot/AGENTS-template.md` and
 renders the template to `~/.codex/AGENTS.md`. Lumiqot replaces templates
 that begin with the `LUMIQOT-AUTO-UPDATE` comment with the bundled version.
 Remove that line before editing the template. Templates can use
-`.GitHubSignedIn`, `.GitHubCLI` (with `.Login` and `.AccountType`), and
-`.Gateway` (with `.LocalPort` and `.Service`).
+the decoded status JSON, including `.schemaVersion`, `.collectedAt`,
+`.components.githubCli.value`, and `.components.gateway.value`.
 Template errors are reported in `agentsError` and leave the previous
 `AGENTS.md` in place.
+
+Package activation also installs `~/.config/lumiqot/ENVIRONMENT-template.md`.
+It uses the same first-line `LUMIQOT-AUTO-UPDATE` comment: leave the comment
+to receive new bundled defaults, or remove the entire first line before
+customizing it. A status refresh renders this Go `text/template` to
+`~/.local/share/lumiqot/docs/ENVIRONMENT.md`. The template receives the same
+status JSON as AGENTS, plus `.home`. The
+`.components.environment.value` object contains `versions` (a map of managed
+tool names to version strings), `managedBin` (their command directory), and
+`aptPackages` (installed package names and versions, one per line).
+The bundled template documents dependency installation policies and current
+tool/package versions. You can add directory layout and local policies to
+your custom template.
+
+The generated document replaces the old Manager-created symlink without
+modifying its target. Manager remains responsible for installing tools;
+Lumiqot supplies and renders the documentation. Unavailable probes are
+reported in the default document. Invalid template syntax or missing data
+fields set `environmentError` in status and preserve the last good document.
+Unchanged output is not rewritten. To restore automatic template updates,
+delete the custom template and refresh status.
 
 ## Worker maintenance
 

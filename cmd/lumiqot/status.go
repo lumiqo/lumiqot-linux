@@ -28,6 +28,7 @@ type statusHistory struct {
 	statusSnapshot
 	Previous          *statusSnapshot `json:"previous,omitempty"`
 	AgentsError       string          `json:"agentsError,omitempty"`
+	EnvironmentError  string          `json:"environmentError,omitempty"`
 	ChangedComponents []string        `json:"changedComponents"`
 }
 
@@ -91,6 +92,7 @@ func collectStatus(change *githubCLIAccount) error {
 		"ollama":           func() (any, error) { return ollamaStatus(ctx) },
 		"sshClient":        func() (any, error) { return statusSSHClient(ctx, home) },
 		"workerSettings":   func() (any, error) { return workerSettings, settingsErr },
+		"environment":      func() (any, error) { return statusEnvironment(ctx, "/opt/lumiqo/environment/current/bin") },
 	}
 	components := make(map[string]json.RawMessage, len(probes))
 	var mu sync.Mutex
@@ -133,6 +135,9 @@ func collectStatus(change *githubCLIAccount) error {
 	}
 	if err := updateAgents(home, history); err != nil {
 		history.AgentsError = err.Error()
+	}
+	if err := updateEnvironment(home, history); err != nil {
+		history.EnvironmentError = err.Error()
 	}
 	if err := writeStatusJSON(dir, name, history); err != nil {
 		return err
