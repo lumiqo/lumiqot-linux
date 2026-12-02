@@ -29,3 +29,4 @@ documents/
 !/cmd/lumiqot/AGENTS-template.md
 !/cmd/lumiqot/AGENTS-Lumiqot-README.md
 !/skills/*/SKILL.md
+!/skills/*/references/*.md
