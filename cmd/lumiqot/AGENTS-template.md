@@ -12,7 +12,7 @@
 - Use `uv` for Python project dependencies.
 - Use `mise` for language runtime management.
 - `python-analysis` provides a preconfigured analysis environment.
-- See `~/.local/share/lumiqot/docs/ENVIRONMENT.md` for installed packages, tool versions, and environment-specific instructions.
+- Consult `~/.local/share/lumiqot/docs/ENVIRONMENT.md` before installing software globally or modifying shared environment settings, or when checking available tools and versions.
 {{- with .components }}
 {{- if and .githubCli (eq .githubCli.state "available") .githubCli.value }}
 {{- with .githubCli.value }}
@@ -23,7 +23,11 @@
 {{- end }}
 {{- end }}
 
-## Public service hosting
+## Persistent local storage
 
-- Lumiqot Gateway provides infrastructure for exposing local services to the public internet.
-- When publishing a service, use the existing Lumiqot Gateway infrastructure rather than creating a separate public entry point.
+- A sibling `<repo>+local` repository is backed by an internal Gitea server. Its pushes remain within this environment.
+- Use it to persist any files that cannot or should not be pushed to GitHub or other external repositories, including research, test data, deployment files, and design notes. Use `/tmp` for disposable files.
+
+## Service publishing
+
+- When publishing a local service to the internet, use Lumiqot Gateway and follow the `lumiqot-gateway-publish` skill.
