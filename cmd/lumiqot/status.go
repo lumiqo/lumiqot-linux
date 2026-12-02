@@ -85,6 +85,8 @@ func collectStatus(change *githubCLIAccount) error {
 		"network":          func() (any, error) { return statusNetwork(ctx), nil },
 		"remote":           func() (any, error) { return statusRemote(ctx, home) },
 		"wslIpv4Addresses": func() (any, error) { return statusAddresses(ctx) },
+		"cloudflare":       func() (any, error) { return statusTunnelTool(ctx, "cloudflare") },
+		"devtunnel":        func() (any, error) { return statusTunnelTool(ctx, "devtunnel") },
 		"gateway":          func() (any, error) { return statusGateway(ctx, home) },
 		"ollama":           func() (any, error) { return ollamaStatus(ctx) },
 		"sshClient":        func() (any, error) { return statusSSHClient(ctx, home) },

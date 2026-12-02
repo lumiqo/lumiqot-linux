@@ -395,3 +395,32 @@ func statusUpdater(ctx context.Context) (any, error) {
 		"digest": digest, "timer": strings.TrimSpace(string(timer)), "service": strings.TrimSpace(string(service)),
 	}, nil
 }
+
+func statusTunnelTool(ctx context.Context, tool string) (any, error) {
+	bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	cmd, err := newGatewayCommand(bounded, "tool", tool, "status")
+	if err != nil {
+		return nil, err
+	}
+	data, err := cmd.Output()
+	if err != nil {
+		return nil, err
+	}
+	var report struct {
+		OK   bool `json:"ok"`
+		Tool *struct {
+			Installed     bool   `json:"installed"`
+			Authenticated bool   `json:"authenticated"`
+			Version       string `json:"version,omitempty"`
+			Diagnostic    string `json:"diagnostic,omitempty"`
+		} `json:"tool"`
+	}
+	if err := json.Unmarshal(data, &report); err != nil {
+		return nil, err
+	}
+	if !report.OK || report.Tool == nil {
+		return nil, errors.New("tunnel CLI status unavailable")
+	}
+	return report.Tool, nil
+}

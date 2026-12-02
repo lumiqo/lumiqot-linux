@@ -43,6 +43,13 @@ Template errors are reported in `agentsError` and leave the previous
 
 ## Worker maintenance
 
+Package activation registers bundled skills under `~/.agents/skills` through
+links to the active package. `lumiqot-worker-diagnose` covers stuck issue/job
+investigation, retained artifacts, and choosing between a follow-up comment and
+operator recovery. Its source is [SKILL.md](skills/lumiqot-worker-diagnose/SKILL.md).
+New directories under `skills/` are packaged and registered automatically;
+existing user-owned entries with the same name are preserved.
+
 Run the bundled Worker maintenance commands as the Worker user.
 
 ```sh

@@ -124,6 +124,11 @@ func gatewayCLI(args []string) error {
 		return fmt.Errorf("%w: see lumiqot --help", errUsage)
 	}
 	switch args[0] {
+	case "tool":
+		if len(args) != 3 || (args[1] != "cloudflare" && args[1] != "devtunnel") ||
+			(args[2] != "status" && args[2] != "install" && args[2] != "login" && args[2] != "logout") {
+			return errUsage
+		}
 	case "worker-webhook":
 		if args[1] != "register" {
 			return errUsage
