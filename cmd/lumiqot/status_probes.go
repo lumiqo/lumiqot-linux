@@ -383,7 +383,7 @@ func statusGitHubApp(home, workerConfig string) (any, error) {
 func statusUpdater(ctx context.Context) (any, error) {
 	data, _ := statusCommand(ctx, 8, "sha256sum", "/opt/lumiqo/updater/lumiqo-updater")
 	digest, _, _ := strings.Cut(string(data), " ")
-	timer, err := statusCommand(ctx, 8, "systemctl", "show", "lumiqo-updater.timer", "--property=ActiveState,LastTriggerUSec")
+	timer, err := statusCommand(ctx, 8, "systemctl", "show", "lumiqo-updater.timer", "--property=ActiveState,UnitFileState,LastTriggerUSec")
 	if err != nil {
 		return nil, err
 	}
@@ -391,8 +391,16 @@ func statusUpdater(ctx context.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	properties := map[string]string{}
+	for line := range strings.Lines(string(timer)) {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if ok {
+			properties[key] = value
+		}
+	}
 	return map[string]string{
 		"digest": digest, "timer": strings.TrimSpace(string(timer)), "service": strings.TrimSpace(string(service)),
+		"timerActive": properties["ActiveState"], "timerEnabled": properties["UnitFileState"],
 	}, nil
 }
 

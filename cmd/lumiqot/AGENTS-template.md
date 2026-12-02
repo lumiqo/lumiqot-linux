@@ -9,9 +9,7 @@
 
 ## Available tooling
 
-- Use `uv` for Python project dependencies.
-- Use `mise` for language runtime management.
-- `python-analysis` provides a preconfigured analysis environment.
+- `python-analysis` is the shared, user-owned Python workspace for standalone analysis and libraries requested without a project context.
 - Consult `~/.local/share/lumiqot/docs/ENVIRONMENT.md` before installing software globally or modifying shared environment settings, or when checking available tools and versions.
 {{- with .components }}
 {{- if and .githubCli (eq .githubCli.state "available") .githubCli.value }}

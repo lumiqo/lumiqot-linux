@@ -15,3 +15,9 @@ tool versions and installed apt packages are under
 `.components.environment.value.versions` and
 `.components.environment.value.aptPackages`. Rendering errors appear in
 `environmentError` and leave the previous document in place.
+
+Language-specific versions, installation sources, mise inventory, and probe
+states are in `.components.environment.value.languages`. Runtime update
+policy is in `.components.environment.value.policy`. The default document
+selects installed/update or missing/install guidance and explains automatic
+updates and the user-owned shared Python workspace.

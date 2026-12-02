@@ -47,15 +47,37 @@ to receive new bundled defaults, or remove the entire first line before
 customizing it. A status refresh renders this Go `text/template` to
 `~/.local/share/lumiqot/docs/ENVIRONMENT.md`. The template receives the same
 status JSON as AGENTS, plus `.home`. The
-`.components.environment.value` object contains `versions` (a map of managed
-tool names to version strings), `managedBin` (their command directory), and
-`aptPackages` (installed package names and versions, one per line).
-The bundled template documents dependency installation policies and current
-tool/package versions. You can add directory layout and local policies to
-your custom template.
+`.components.environment.value` object contains `versions` (a map of shared
+tool names to version strings, including the user-owned `python-analysis`),
+`managedBin` (Manager's command directory),
+`aptPackages` (installed package names and versions, one per line), `languages`,
+and `policy`. Each language reports its ID, name, executable, version, detected
+installation source, mise installations, and state: `installed`, `not-selected`,
+`missing`, `error`, or `unknown`. PATH-visible runtimes and installed but
+unselected mise versions are distinguished. A failed version check or inventory
+does not turn into a claim that the language is uninstalled. Version probes run
+outside the calling project. The policy comes from Manager's
+`runtime-policy.json`, so major pins and release ages are not duplicated in
+the template.
 
-The generated document replaces the old Manager-created symlink without
-modifying its target. Manager remains responsible for installing tools;
+The default document covers Python, Node.js/JavaScript/TypeScript, Go, Rust,
+Java/Kotlin, .NET, and Ruby. Installed runtimes get their version, source, and
+update guidance; missing runtimes get a recommended installer with user and
+project instructions taking precedence. It omits generic library-management
+tutorials and PHP/C++ guidance. JavaScript package managers follow each
+project's existing configuration and lockfile. Updater's default daily timing,
+random delay, catch-up behavior, current timer state, and the distinction
+between shared automatic updates and project-owned versions are documented.
+
+`python-analysis` is a user-owned uv project under
+`~/.local/share/lumiqot/python-analysis`, seeded once by Manager. Python libraries
+requested without a project context go there via `uv add --project`; actual
+project dependencies stay in their project and Python CLI tools use `uv tool`.
+Manager does not reset its manifest, lockfile, Python pin, or an existing venv
+on updates. It restores a missing venv from user configuration. There is no
+legacy environment migration or `~/.venvs/analysis` compatibility alias.
+
+Manager remains responsible for installing shared tools;
 Lumiqot supplies and renders the documentation. Unavailable probes are
 reported in the default document. Invalid template syntax or missing data
 fields set `environmentError` in status and preserve the last good document.

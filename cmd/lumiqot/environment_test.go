@@ -35,14 +35,14 @@ func TestEnvironmentTemplateLifecycle(t *testing.T) {
 	}
 	status := statusHistory{SchemaVersion: 1, statusSnapshot: statusSnapshot{
 		Components: map[string]json.RawMessage{
-			"environment": json.RawMessage(`{"state":"available","value":{"managedBin":"/fixture/bin","versions":{"node":"v24.10.0","uv":"uv 0.13.9"},"aptPackages":"git 1.2.3\n"}}`),
+			"environment": json.RawMessage(`{"state":"available","value":{"managedBin":"/fixture/bin","versions":{"uv":"uv 0.13.9"},"languages":[{"id":"node","name":"JavaScript / TypeScript (Node.js)","state":"installed","version":"v24.10.0","path":"/fixture/bin/node","source":"manager","installations":[]}],"policy":{"nodeMajor":24,"goMajor":1,"minimumReleaseAgeDays":7},"inventoryError":"","aptPackages":"git 1.2.3\n"}}`),
 		},
 	}}
 	if err := updateEnvironment(home, status); err != nil {
 		t.Fatal(err)
 	}
 	got := read(output)
-	for _, want := range []string{"# Lumiqot CLI environment", "node: v24.10.0", "uv: uv 0.13.9", "```text\ngit 1.2.3\n```"} {
+	for _, want := range []string{"# Lumiqot environment", "Current version: `v24.10.0`", "Node.js 24.x", "at least 7 days ago", "uv: uv 0.13.9", "```text\ngit 1.2.3\n```"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("rendered document missing %q: %s", want, got)
 		}
@@ -63,11 +63,11 @@ func TestEnvironmentTemplateLifecycle(t *testing.T) {
 	if err := updateEnvironment(home, status); err != nil || read(path) != string(defaultEnvironmentTemplate) {
 		t.Fatalf("managed template was not updated: %v", err)
 	}
-	write("{{ .home }} {{ .schemaVersion }} {{ .components.environment.value.versions.node }}")
+	write("{{ .home }} {{ .schemaVersion }} {{ .components.environment.value.versions.uv }}")
 	if err := installEnvironmentTemplate(home); err != nil {
 		t.Fatal(err)
 	}
-	if err := updateEnvironment(home, status); err != nil || read(output) != home+" 1 v24.10.0" {
+	if err := updateEnvironment(home, status); err != nil || read(output) != home+" 1 uv 0.13.9" {
 		t.Fatalf("custom template or its data was not preserved: %v", err)
 	}
 	previous := read(output)
@@ -87,14 +87,14 @@ func TestEnvironmentUnavailable(t *testing.T) {
 		nil,
 		{},
 		{"environment": json.RawMessage(`{"state":"unavailable"}`)},
-		{"environment": json.RawMessage(`{"state":"available","value":{"managedBin":"/missing","versions":{},"aptPackages":""}}`)},
+		{"environment": json.RawMessage(`{"state":"available","value":{"managedBin":"/missing","versions":{},"languages":[],"policy":null,"inventoryError":"","aptPackages":""}}`)},
 	} {
 		home := t.TempDir()
 		if err := updateEnvironment(home, statusHistory{SchemaVersion: 1, statusSnapshot: statusSnapshot{Components: components}}); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(filepath.Join(home, ".local", "share", "lumiqot", "docs", "ENVIRONMENT.md"))
-		if err != nil || !strings.Contains(string(data), "Managed version information is unavailable.") || !strings.Contains(string(data), "Package information is unavailable.") {
+		if err != nil || !strings.Contains(string(data), "Shared tool version information is unavailable.") || !strings.Contains(string(data), "Package information is unavailable.") {
 			t.Fatalf("missing environment facts were not handled: %s, %v", data, err)
 		}
 	}
@@ -144,6 +144,7 @@ func TestEnvironmentMigratesManagerSymlink(t *testing.T) {
 
 func TestStatusEnvironment(t *testing.T) {
 	bin := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
 	write := func(name, text string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+text+"\n"), 0700); err != nil {
@@ -159,12 +160,107 @@ func TestStatusEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := value.(environmentStatus)
-	if got.ManagedBin != bin || got.Versions["node"] != "v24.10.0" || got.Versions["go"] != "go version go1.27.3 linux/amd64" || len(got.Versions) != 2 || got.AptPackages != "git 1.2.3\n" {
+	if got.ManagedBin != bin || got.Languages[1].Version != "v24.10.0" || got.Languages[2].Version != "go version go1.27.3 linux/amd64" || got.Languages[2].Source != "manager" || got.Languages[6].State != "missing" || got.AptPackages != "git 1.2.3\n" {
 		t.Fatalf("unexpected managed environment facts: %+v", got)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := statusEnvironment(ctx, bin); err == nil {
 		t.Fatal("cancelled probe was reported as available")
+	}
+}
+
+func TestRuntimeInventoryAndProbeFailures(t *testing.T) {
+	bin := t.TempDir()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", bin)
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("mise", `case "$1" in
+ls) printf '{"dotnet":[{"version":"10.0.100","install_path":"/user/mise/dotnet/10.0.100","installed":true}]}' ;;
+*) printf 'mise fixture\n' ;;
+esac`)
+	write("java", `[ "$1" = -version ] || exit 1
+[ "$PWD" = / ] && [ "$MISE_AUTO_INSTALL" = 0 ] && [ "$GOTOOLCHAIN" = local ] || exit 2
+printf 'openjdk version "1.8.0"\n' >&2`)
+	write("ruby", "exit 42")
+	if err := os.WriteFile(filepath.Join(filepath.Dir(bin), "runtime-policy.json"), []byte(`{"nodeMajor":26,"goMajor":1,"minimumReleaseAgeDays":9}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	read := func() environmentStatus {
+		t.Helper()
+		value, err := statusEnvironment(context.Background(), bin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value.(environmentStatus)
+	}
+	got := read()
+	if got.InventoryError != "" || got.Policy == nil || got.Policy.NodeMajor != 26 || got.Policy.MinimumReleaseAgeDays != 9 || got.Languages[4].State != "installed" || got.Languages[4].Version != `openjdk version "1.8.0"` || got.Languages[5].State != "not-selected" || got.Languages[5].Installations[0].Version != "10.0.100" || got.Languages[6].State != "error" {
+		t.Fatalf("unexpected inventory or probe states: %+v", got)
+	}
+	write("mise", "printf 'not JSON\\n'")
+	got = read()
+	if got.InventoryError == "" || got.Languages[1].State != "unknown" || got.Languages[6].State != "error" {
+		t.Fatalf("failed inventory was confused with absent runtimes: %+v", got)
+	}
+}
+
+func TestRuntimeGuidanceByStateAndOwner(t *testing.T) {
+	for _, tc := range []struct {
+		name, id, state, source, want, absent string
+	}{
+		{"managed", "go", "installed", "manager", "Manager controls this shared installation", "Not detected."},
+		{"missing", "ruby", "missing", "", "Not detected.", "Current version:"},
+		{"unselected", "dotnet", "not-selected", "mise", "no executable is currently selected", "Not detected."},
+		{"broken", "java", "error", "external", "version check failed", "Not detected."},
+		{"unknown", "node", "unknown", "", "installed-version inventory failed", "Not detected."},
+		{"external", "go", "installed", "external", "installer could not be identified", "Manager controls this shared installation"},
+		{"mise rust", "rust", "installed", "mise", "mise use rust@VERSION", "rustup toolchain install"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			component, err := json.Marshal(statusComponent{State: "available", Value: environmentStatus{
+				Versions:  map[string]string{},
+				Languages: []languageStatus{{ID: tc.id, Name: "Fixture runtime", State: tc.state, Source: tc.source, Version: "1.2.3", Path: "/fixture/runtime"}},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			home := t.TempDir()
+			if err := updateEnvironment(home, statusHistory{SchemaVersion: 1, statusSnapshot: statusSnapshot{Components: map[string]json.RawMessage{"environment": component}}}); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(filepath.Join(home, ".local", "share", "lumiqot", "docs", "ENVIRONMENT.md"))
+			if err != nil || !strings.Contains(string(data), tc.want) || strings.Contains(string(data), tc.absent) {
+				t.Fatalf("incorrect guidance: %s (%v)", data, err)
+			}
+		})
+	}
+}
+
+func TestRuntimeSource(t *testing.T) {
+	root := t.TempDir()
+	managed := filepath.Join(root, "managed-go")
+	if err := os.WriteFile(managed, []byte("fixture"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "go")
+	if err := os.Symlink(managed, alias); err != nil {
+		t.Fatal(err)
+	}
+	if got := runtimeSource(alias, managed, nil); got != "manager" {
+		t.Fatalf("Manager symlink source = %q", got)
+	}
+	userBin := filepath.Join(root, "user-install", "bin", "go")
+	if got := runtimeSource(userBin, managed, []runtimeInstallation{{Path: filepath.Join(root, "user-install")}}); got != "mise" {
+		t.Fatalf("user mise installation source = %q", got)
+	}
+	if got := runtimeSource(filepath.Join(root, ".cargo", "bin", "rustc"), managed, nil); got != "rustup" {
+		t.Fatalf("rustup source = %q", got)
 	}
 }
