@@ -13,8 +13,7 @@
   as required by the task. Record intentional changes in project configuration.
 - Keep project runtimes and dependencies separate from Manager's shared tools.
   For mise-managed projects, use `mise exec -- COMMAND` in noninteractive jobs.
-- Install a project's Python libraries in that project. For Python libraries
-  requested without a project context, use the shared `python-analysis` project.
+- Install a project's Python libraries in that project.
   Install standalone Python CLI tools with `uv tool install TOOL`.
 
 ## Language runtimes
@@ -109,30 +108,6 @@ alone does not establish that a runtime is uninstalled.
 Runtime detection is unavailable. Check installed versions before installing
 or updating runtimes.
 {{- end }}
-
-## Shared Python workspace
-
-- `python-analysis` runs Python from the user-owned uv project at
-  `{{ .home }}/.local/share/lumiqot/python-analysis`.
-- For a request to install a Python library without a project context, use:
-
-  ```sh
-  uv add --project ~/.local/share/lumiqot/python-analysis PACKAGE
-  ```
-
-- Update a library with `uv lock --project ~/.local/share/lumiqot/python-analysis
-  --upgrade-package PACKAGE`, then `uv sync --project
-  ~/.local/share/lumiqot/python-analysis --locked`.
-- To change this workspace's Python, update its `requires-python` constraint
-  if needed, run `uv python pin --project ~/.local/share/lumiqot/python-analysis
-  VERSION`, and sync the project. Manager does not change that selection.
-- `pyproject.toml`, `uv.lock`, `.python-version`, and `.venv` belong to the user.
-  Manager seeds the project only on first setup. Updates do not overwrite its
-  configuration, re-sync an existing venv, or automatically upgrade this
-  project's Python or libraries. If the venv is missing, Manager restores it
-  using the user's lockfile and Python pin.
-- Use this workspace for standalone analysis and ad hoc scripts. Project builds
-  and tests should use their project's own declared dependencies.
 
 ## Automatic environment updates
 

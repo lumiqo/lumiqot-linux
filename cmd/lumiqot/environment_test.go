@@ -50,6 +50,9 @@ func TestEnvironmentTemplateLifecycle(t *testing.T) {
 	if strings.Contains(got, "LUMIQOT-AUTO-UPDATE") {
 		t.Fatal("template marker leaked into the rendered document")
 	}
+	if strings.Contains(got, "python-analysis") {
+		t.Fatal("rendered document advertises the retired analysis environment")
+	}
 	before, _ := os.Stat(output)
 	if err := updateEnvironment(home, status); err != nil {
 		t.Fatal(err)

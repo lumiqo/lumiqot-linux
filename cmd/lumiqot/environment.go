@@ -211,7 +211,7 @@ func statusEnvironment(ctx context.Context, bin string) (any, error) {
 			status.Languages[i] = probeLanguage(ctx, bin, home, spec.id, spec.name, spec.commands, spec.arg, inventory[spec.id], inventoryError)
 		})
 	}
-	for _, name := range []string{"uv", "mise", "duckdb", "python-analysis"} {
+	for _, name := range []string{"uv", "mise", "duckdb"} {
 		if data, err := environmentCommand(ctx, filepath.Join(bin, name), "--version"); err == nil {
 			if value := strings.TrimSpace(string(data)); value != "" {
 				status.Versions[name] = value

@@ -48,7 +48,7 @@ customizing it. A status refresh renders this Go `text/template` to
 `~/.local/share/lumiqot/docs/ENVIRONMENT.md`. The template receives the same
 status JSON as AGENTS, plus `.home`. The
 `.components.environment.value` object contains `versions` (a map of shared
-tool names to version strings, including the user-owned `python-analysis`),
+tool names to version strings),
 `managedBin` (Manager's command directory),
 `aptPackages` (installed package names and versions, one per line), `languages`,
 and `policy`. Each language reports its ID, name, executable, version, detected
@@ -68,14 +68,6 @@ tutorials and PHP/C++ guidance. JavaScript package managers follow each
 project's existing configuration and lockfile. Updater's default daily timing,
 random delay, catch-up behavior, current timer state, and the distinction
 between shared automatic updates and project-owned versions are documented.
-
-`python-analysis` is a user-owned uv project under
-`~/.local/share/lumiqot/python-analysis`, seeded once by Manager. Python libraries
-requested without a project context go there via `uv add --project`; actual
-project dependencies stay in their project and Python CLI tools use `uv tool`.
-Manager does not reset its manifest, lockfile, Python pin, or an existing venv
-on updates. It restores a missing venv from user configuration. There is no
-legacy environment migration or `~/.venvs/analysis` compatibility alias.
 
 Manager remains responsible for installing shared tools;
 Lumiqot supplies and renders the documentation. Unavailable probes are
