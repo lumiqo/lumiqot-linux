@@ -111,11 +111,169 @@ Exit status `0` means success, `2` indicates invalid arguments, and `1`
 indicates a registry error. Diagnostics go to stderr. Unknown and retired IDs
 have distinct diagnostics when resolving.
 
-The Registry lives in `~/.config/lumiqot/shortcuts.yaml`. Update it only with
-`lumiqot shortcut`. Keep the adjacent `shortcuts.yaml.lock` in place while
+The Registry lives in `~/.config/lumiqot/shortcuts.yaml`. Manage entries with
+`lumiqot shortcut` or their resource command. Retire Workflow IDs with
+`lumiqot workflow uninstall`. Keep the adjacent `shortcuts.yaml.lock` in place while
 the CLI is in use. Back up the complete YAML file, including retired entries.
 When restoring, use a snapshot that includes every registration and retirement
 that has already occurred. Losing those records can make old IDs reusable.
+
+## Workflow packages
+
+A Workflow package is a trusted GitHub repository with a
+`.lumiqo/workflow.yaml` at its root. Install it as the managed Linux user
+with an authenticated `gh` CLI. Setup and services run arbitrary package
+code with that user's access. Review the exact revision before installing
+and pass credentials through your application's normal secret store.
+Parameters and manifest arguments are plain strings and are recorded on disk.
+
+```yaml
+version: 1
+name: product-discovery
+description: Product discovery workflow
+parameters:
+  target_repository:
+    required: true
+  cadence:
+    default: weekly
+repositories:
+  research:
+    template: tasks/research
+  feedback:
+    template: tasks/feedback
+  proposal:
+    template: tasks/proposal
+setup:
+  - [npm, ci]
+services:
+  - name: discovery
+    command: [node, src/workflow.js]
+```
+
+```sh
+lumiqot workflow install lumiqo/product-discovery-workflow --param target_repository=lumiqo/lumiqot-project
+lumiqot workflow install lumiqo/product-discovery-workflow --id pd --ref v1.0.0 --param target_repository=lumiqo/lumiqot-project
+lumiqot workflow list --json
+lumiqot workflow info pd
+lumiqot workflow info pd --json
+```
+
+The default revision is the GitHub repository's HEAD. The installer resolves
+the requested ref to a full commit SHA and downloads that commit's archive.
+Archives accept directories and regular files, including dotfiles and
+executable files. Links, special files, `.git` entries and escaping paths
+are rejected. Templates are package-relative directories. Each produces
+one independent root commit on `main`, including ignored and hidden files
+such as `AGENTS.md` and `.lumiqo/artifacts.yaml`. Git tracks files, so empty
+directories do not appear in the resulting repo. Templates are copied once.
+
+Parameter keys must be nonblank strings without equals signs or control
+characters. A `required: true` parameter needs a nonempty value. A string
+`default` may supply it. Unknown and repeated keys are rejected. Quote
+manifest strings that YAML would otherwise interpret as numbers or booleans.
+A parameter can refer to any related repository. The installer treats it as
+a string and leaves that repository alone.
+
+Workflow IDs use 2–32 ASCII letters or digits. The Shortcut Registry folds
+case and assigns IDs such as `w1` if `--id` is omitted. Repository keys
+and service names use 1–32 characters from lowercase ASCII letters, digits,
+underscores and hyphens. They start with a letter or digit. IDs are permanent even after
+uninstall. Multiple instances have separate directories, repos and units.
+
+Packages that declare repositories require the Worker-managed Gitea configured
+in `~/.config/lumiqot/worker.json`. If necessary, initialize it with the
+bundled Worker before installing.
+
+```sh
+/opt/lumiqo/distribution/current/libexec/lumiqot/lumiqo-worker \
+  -config "$HOME/.config/lumiqot/worker.json" -mode gitea-setup
+```
+
+The installer uses Worker's existing Gitea credentials and Git login helper.
+It creates a dedicated private `workflow` organization on first use, then private
+repos such as `workflow/pd-research`. A pre-existing unrelated namespace or repo
+blocks installation. Preserve the organization and repository description
+markers while an installation may need to resume. Worker discovers the
+nonempty, Issue-enabled repos on its normal next scan and provisions the
+`codex` label. Existing Worker Issue admission and authorization apply.
+
+Each instance lives under `~/.config/lumiqot/workflows/<id>/`, with
+`program/`, `state/` and `installation.yaml`. Setup and services receive
+the absolute paths through `LUMIQOT_WORKFLOW_CONFIG` and
+`LUMIQOT_WORKFLOW_STATE_DIR`. Use the state directory for durable data.
+The Shortcut Registry points to the configuration file. For example, an
+installed `pd` instance has a record like the following excerpt.
+
+```yaml
+version: 1
+id: pd
+source: lumiqo/product-discovery-workflow
+revision: 0123456789abcdef0123456789abcdef01234567
+name: product-discovery
+status: installed
+parameters:
+  target_repository: lumiqo/lumiqot-project
+  cadence: weekly
+repositories:
+  research:
+    provider: gitea
+    host: http://127.0.0.1:3031
+    instance_id: 0123456789abcdef0123456789abcdef
+    name: workflow/pd-research
+    repository_id: 123
+    initial_commit: 89abcdef0123456789abcdef0123456789abcdef
+    published: true
+    template: tasks/research
+services:
+  discovery:
+    unit: lumiqot-workflow-pd-discovery.service
+    command: [node, src/workflow.js]
+    executable: /usr/local/bin/node
+state_directory: /home/lumiqo/.config/lumiqot/workflows/pd/state
+setup_done: 1
+```
+
+Setup steps run noninteractively in manifest order after task repositories are
+initialized.
+Setup and service commands are argv arrays with `program/` as their working
+directory. A service executable can be a bare name on the managed PATH, an
+absolute path or a package-relative path such as `./bin/discovery`. Use
+`systemctl` and `journalctl` for runtime operations as usual.
+
+```sh
+sudo systemctl start lumiqot-workflow-pd-discovery.service
+sudo systemctl stop lumiqot-workflow-pd-discovery.service
+journalctl -u lumiqot-workflow-pd-discovery.service
+```
+
+The installer uses sudo to register system units and reload systemd.
+Install leaves the units disabled and stopped. Units run as the managed
+Linux user with `Restart=on-failure`. Ordering uses `docker.service` for
+Managed Gitea and `lumiqo-nats.service` for JetStream. The Gitea container
+has its own Docker restart policy. The Workflow program is responsible for
+readiness checks and reconnection. Worker can run independently.
+
+If installation stops partway through, inspect `workflow info ID` and its
+`status` and `stage`. Fix the reported error and resume the same instance.
+
+```sh
+lumiqot workflow install --resume pd
+lumiqot workflow uninstall pd
+```
+
+Resume keeps the recorded revision and parameters. It checks Gitea identity,
+creation markers and repository IDs before using saved resources. Completed
+setup steps are skipped. A failed or interrupted step may run again, so
+write setup steps that can resume safely after partial completion. Install
+and uninstall operations are serialized for the managed user.
+
+Uninstall stops, disables and removes the instance's units, deletes
+`program/` and retires the shortcut. Rerun uninstall if a step fails.
+Task repos, Issues, Artifacts, `state/` and the installation record are
+retained. Installed and retained instances both appear in `workflow list`.
+NATS consumers belong to the Workflow program and remain in place. This
+installer handles distribution and deployment. Workflows implement their own
+processing and event handling.
 
 ## Worker maintenance
 

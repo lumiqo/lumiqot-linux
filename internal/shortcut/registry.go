@@ -54,6 +54,14 @@ func validReference(value string) bool {
 }
 
 func (r Registry) Register(id, prefix, resourceType, target string) (Record, error) {
+	if !validReference(target) {
+		return Record{}, fmt.Errorf("%w: type and target must be nonblank strings without control characters", ErrInput)
+	}
+	return r.RegisterTarget(id, prefix, resourceType, func(string) (string, error) { return target, nil })
+}
+
+// RegisterTarget resolves the target with the allocated ID while the registry is locked.
+func (r Registry) RegisterTarget(id, prefix, resourceType string, targetFor func(string) (string, error)) (Record, error) {
 	if (id == "") == (prefix == "") {
 		return Record{}, fmt.Errorf("%w: provide exactly one of --id and --prefix", ErrInput)
 	}
@@ -66,11 +74,11 @@ func (r Registry) Register(id, prefix, resourceType, target string) (Record, err
 	} else if !prefixPattern.MatchString(prefix) {
 		return Record{}, fmt.Errorf("%w: prefix must contain only ASCII letters", ErrInput)
 	}
-	if !validReference(resourceType) || !validReference(target) {
+	if !validReference(resourceType) {
 		return Record{}, fmt.Errorf("%w: type and target must be nonblank strings without control characters", ErrInput)
 	}
 
-	record := Record{Entry: Entry{Type: resourceType, Target: target}}
+	record := Record{Entry: Entry{Type: resourceType}}
 	err := r.withEntries(func(entries map[string]Entry) (bool, error) {
 		if id == "" {
 			id = nextID(entries, strings.ToLower(prefix))
@@ -81,7 +89,14 @@ func (r Registry) Register(id, prefix, resourceType, target string) (Record, err
 			}
 			return false, fmt.Errorf("%w: %s", ErrExists, id)
 		}
-		record.ID = id
+		target, err := targetFor(id)
+		if err != nil {
+			return false, err
+		}
+		if !validReference(target) {
+			return false, fmt.Errorf("%w: type and target must be nonblank strings without control characters", ErrInput)
+		}
+		record.ID, record.Target = id, target
 		entries[id] = record.Entry
 		return true, nil
 	})
