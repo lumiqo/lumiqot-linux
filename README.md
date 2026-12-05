@@ -139,10 +139,13 @@ Use the bundled [lumiqot-workflow skill](skills/lumiqot-workflow/SKILL.md)
 for package development and examples that connect Issue Worker, Artifacts,
 and JetStream. Package activation registers it under `~/.agents/skills`.
 
-A Workflow package is a trusted GitHub repository with a
-`.lumiqo/workflow.yaml` at its root. Install it as the managed Linux user
-with an authenticated `gh` CLI. Setup and services run arbitrary package
-code with that user's access. Review the exact revision before installing
+A Workflow package is a trusted GitHub or Internal Gitea repository with a
+`.lumiqo/workflow.yaml` at its root. Run the installer as the managed Linux
+user. GitHub is the default provider and uses the active `gh` login. Select
+`--provider gitea` to use the Worker's managed Gitea connection and credentials
+for a package repository that account can read, including private repositories.
+Setup and services run arbitrary package code with that user's access. Review
+the exact revision before installing
 and pass credentials through your application's normal secret store.
 Parameters and manifest arguments are plain strings and are recorded on disk.
 
@@ -177,13 +180,15 @@ services:
 ```sh
 lumiqot workflow install lumiqo/product-discovery-workflow --param target_repository=lumiqo/lumiqot-project
 lumiqot workflow install lumiqo/product-discovery-workflow --id pd --ref v1.0.0 --param target_repository=lumiqo/lumiqot-project
+lumiqot workflow install --provider gitea --id localpd --ref v1.0.0 --param target_repository=lumiqo/lumiqot-project lumiqo/internal-discovery-workflow
 lumiqot workflow list --json
 lumiqot workflow info pd
 lumiqot workflow info pd --json
 ```
 
-The default revision is the GitHub repository's HEAD. The installer resolves
-the requested ref to a full commit SHA and downloads that commit's archive.
+Without `--ref`, the installer uses GitHub HEAD or the head of the Gitea
+repository's default branch. The installer resolves the ref to a full commit
+SHA and downloads that commit's archive.
 Archives accept directories and regular files, including dotfiles and
 executable files. Links, special files, `.git` entries and escaping paths
 are rejected. Templates are package-relative directories. Each produces
@@ -233,6 +238,7 @@ An installed `pd` instance has a record like the following excerpt.
 version: 1
 id: pd
 source: lumiqo/product-discovery-workflow
+source_provider: github
 revision: 0123456789abcdef0123456789abcdef01234567
 name: product-discovery
 status: installed
@@ -257,6 +263,11 @@ services:
 state_directory: /home/lumiqo/.local/share/lumiqot/workflows/pd/state
 setup_done: 1
 ```
+
+Gitea packages also record `source_instance_id` for the Worker's managed
+Gitea instance. Older records without `source_provider` are read as GitHub
+installations. Source credentials stay in the existing authentication
+configuration.
 
 Setup steps run noninteractively in manifest order after task repositories are
 initialized.
@@ -310,9 +321,10 @@ lumiqot workflow install --resume pd
 lumiqot workflow uninstall pd
 ```
 
-Resume keeps the recorded revision and parameters. It checks Gitea identity,
-creation markers and repository IDs before using saved resources. Completed
-setup steps are skipped. A failed or interrupted step may run again, so
+Resume uses the saved package files, revision and parameters. It makes no
+new request to the package source. It checks the task repositories' Gitea
+identity, creation markers and repository IDs before using saved resources.
+Completed setup steps are skipped. A failed or interrupted step may run again, so
 write setup steps that can resume safely after partial completion. Install
 and uninstall operations are serialized for the managed user.
 

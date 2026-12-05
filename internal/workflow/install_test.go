@@ -73,6 +73,7 @@ type fakeGitea struct {
 	loseCreateResponse bool
 	creates            int
 	backend            http.Handler
+	packageSource      http.Handler
 }
 
 func newFakeGitea(t *testing.T) *fakeGitea {
@@ -108,6 +109,10 @@ func (f *fakeGitea) serve(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	if r.Header.Get("Authorization") != "token test-token" {
 		http.Error(w, "unauthorized", 401)
+		return
+	}
+	if f.packageSource != nil && strings.HasPrefix(r.URL.Path, "/api/v1/repos/owner/workflow/") {
+		f.packageSource.ServeHTTP(w, r)
 		return
 	}
 	output := json.NewEncoder(w)
@@ -261,29 +266,71 @@ fi
 }
 
 func TestWorkflowLifecycle(t *testing.T) {
+	for _, provider := range []string{"github", "gitea"} {
+		t.Run(provider, func(t *testing.T) { testWorkflowLifecycle(t, provider) })
+	}
+}
+
+func testWorkflowLifecycle(t *testing.T, provider string) {
 	ctx := t.Context()
 	t.Setenv("NATS_URL", "nats://inherited.invalid:4222")
 	t.Setenv("NATS_TOKEN", "inherited-token")
-	i, units := makeInstaller(t, demoArchive(t))
+	data := demoArchive(t)
+	i, units := makeInstaller(t, data)
 	fake := newFakeGitea(t)
+	revision := strings.Repeat("f", 40)
+	var sourceInstanceID string
+	if provider == "gitea" {
+		sourceInstanceID = fake.g.InstanceID
+		fake.packageSource = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.EscapedPath() {
+			case "GET /api/v1/repos/owner/workflow/git/commits/release%2Fv1":
+				_ = json.NewEncoder(w).Encode(map[string]string{"sha": revision})
+			case "GET /api/v1/repos/owner/workflow/archive/" + revision + ".tar.gz":
+				_, _ = w.Write(data)
+			default:
+				t.Errorf("unexpected source request %s %s", r.Method, r.URL)
+				http.NotFound(w, r)
+			}
+		})
+	}
+	install := func(id string, params map[string]string) (*Installation, error) {
+		return i.InstallFrom(ctx, provider, "owner/workflow", "release/v1", id, params)
+	}
 	fake.loseCreateResponse = true
 	i.gitea = func(context.Context) (*gitea, error) { return fake.g, nil }
 	dir := filepath.Join(i.home, ".local", "share", "lumiqot", "workflows", "pd")
 	registry := shortcut.Registry{Path: filepath.Join(i.home, ".config", "lumiqot", "shortcuts.yaml")}
 	params := map[string]string{"target_repository": "unrelated/existing"}
-	if _, err := i.Install(ctx, "owner/workflow", "", "", nil); err == nil {
+	if _, err := install("", nil); err == nil {
 		t.Fatal("accepted missing parameter")
 	}
 	if _, err := os.Stat(i.root); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("invalid manifest changed local state: %v", err)
 	}
-	cfg, err := i.Install(ctx, "owner/workflow", "", "PD", params)
+	cfg, err := install("PD", params)
 	if err == nil || cfg == nil || cfg.ID != "pd" || cfg.Status != "failed" || cfg.Stage != "repositories" {
 		t.Fatalf("lost create response: %+v, %v", cfg, err)
 	}
 	record, err := registry.Resolve("pd")
 	if err != nil || record.Type != "workflow" || record.Target != filepath.Join(dir, recordName) {
 		t.Fatalf("registry: %+v, %v", record, err)
+	}
+	packageSource := fake.packageSource
+	if provider == "gitea" {
+		fake.mu.Lock()
+		fake.packageSource = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			t.Errorf("resume requested the source again: %s", r.URL)
+			http.NotFound(w, r)
+		})
+		fake.mu.Unlock()
+		other := *fake.g
+		other.InstanceID = "replacement-instance"
+		i.gitea = func(context.Context) (*gitea, error) { return &other, nil }
+		if _, err := i.Resume(ctx, "pd"); err == nil || !strings.Contains(err.Error(), "identity changed") {
+			t.Fatalf("resume with replaced task repository server: %v", err)
+		}
+		i.gitea = func(context.Context) (*gitea, error) { return fake.g, nil }
 	}
 	cfg, err = i.Resume(ctx, "pd")
 	if err == nil || cfg.Status != "failed" || cfg.Stage != "setup" || !cfg.Repositories["research"].Published {
@@ -316,6 +363,10 @@ func TestWorkflowLifecycle(t *testing.T) {
 	if err != nil || cfg.Status != "installed" || cfg.Parameters["target_repository"] != params["target_repository"] {
 		t.Fatalf("resume: %+v, %v", cfg, err)
 	}
+	if cfg.Source != "owner/workflow" || cfg.SourceProvider != provider ||
+		cfg.SourceInstanceID != sourceInstanceID || cfg.Revision != revision {
+		t.Fatalf("saved source changed during resume: %+v", cfg)
+	}
 	stateDir := filepath.Join(dir, "state")
 	if cfg.StateDirectory != stateDir {
 		t.Fatalf("state directory: got %q, want %q", cfg.StateDirectory, stateDir)
@@ -335,8 +386,8 @@ func TestWorkflowLifecycle(t *testing.T) {
 	if err != nil || string(count) != "run\nrun\n" {
 		t.Fatalf("unexpected setup retries: %q, %v", count, err)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, recordName))
-	if err != nil || bytes.Contains(data, []byte(fake.g.token)) || !bytes.Contains(data, []byte(cfg.Revision)) {
+	saved, err := os.ReadFile(filepath.Join(dir, recordName))
+	if err != nil || bytes.Contains(saved, []byte(fake.g.token)) || !bytes.Contains(saved, []byte(cfg.Revision)) {
 		t.Fatalf("bad installation record: %v", err)
 	}
 	units.failRemove = true
@@ -365,7 +416,10 @@ func TestWorkflowLifecycle(t *testing.T) {
 			t.Errorf("lost retained data %s: %v", retained, err)
 		}
 	}
-	if _, err := i.Install(ctx, "owner/workflow", "", "pd", params); !errors.Is(err, shortcut.ErrRetired) {
+	fake.mu.Lock()
+	fake.packageSource = packageSource
+	fake.mu.Unlock()
+	if _, err := install("pd", params); !errors.Is(err, shortcut.ErrRetired) {
 		t.Fatalf("reused retired shortcut: %v", err)
 	}
 }

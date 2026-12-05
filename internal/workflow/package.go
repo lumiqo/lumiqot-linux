@@ -24,6 +24,7 @@ import (
 var (
 	sourcePattern      = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]*/[a-zA-Z0-9_.-]+$`)
 	shaPattern         = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	gitObjectIDPattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 	markerPattern      = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	idPattern          = regexp.MustCompile(`^[a-z0-9]{2,32}$`)
 	requestedIDPattern = regexp.MustCompile(`^[a-zA-Z0-9]{2,32}$`)
@@ -290,6 +291,7 @@ func extractPackage(input io.Reader, destination string) error {
 	defer gzipReader.Close()
 	reader := tar.NewReader(gzipReader)
 	var root string
+	var sawGitHeader bool
 	seen := make(map[string]bool)
 	for {
 		header, err := reader.Next()
@@ -300,6 +302,16 @@ func extractPackage(input io.Reader, destination string) error {
 		}
 		if err != nil {
 			return err
+		}
+		// git archive includes the commit ID in a leading global PAX header.
+		// Accept only that metadata, without allowing global path overrides.
+		if header.Typeflag == tar.TypeXGlobalHeader {
+			if root != "" || sawGitHeader || header.Name != "pax_global_header" ||
+				len(header.PAXRecords) != 1 || !gitObjectIDPattern.MatchString(header.PAXRecords["comment"]) {
+				return errors.New("invalid global archive metadata")
+			}
+			sawGitHeader = true
+			continue
 		}
 		name := strings.TrimSuffix(header.Name, "/")
 		if !validPath(name) || seen[name] {

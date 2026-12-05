@@ -12,8 +12,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -84,6 +86,15 @@ func (g *gitea) request(ctx context.Context, method, endpoint string, input, out
 		}
 		body = bytes.NewReader(data)
 	}
+	return g.withResponse(ctx, method, endpoint, body, func(body io.Reader) error {
+		if output != nil {
+			return json.NewDecoder(io.LimitReader(body, 1<<20)).Decode(output)
+		}
+		return nil
+	})
+}
+
+func (g *gitea) withResponse(ctx context.Context, method, endpoint string, body io.Reader, read func(io.Reader) error) error {
 	req, err := http.NewRequestWithContext(ctx, method, g.URL+"/api/v1/"+endpoint, body)
 	if err != nil {
 		return err
@@ -104,8 +115,52 @@ func (g *gitea) request(ctx context.Context, method, endpoint string, input, out
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return fmt.Errorf("Managed Gitea %s %s returned HTTP %d", method, endpoint, response.StatusCode)
 	}
-	if output != nil {
-		return json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(output)
+	return read(response.Body)
+}
+
+var giteaSourcePattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$`)
+
+func validGiteaSource(source string) bool {
+	owner, repo, _ := strings.Cut(source, "/")
+	return giteaSourcePattern.MatchString(source) && owner != "." && owner != ".." && repo != "." && repo != ".."
+}
+
+func (g *gitea) resolveRevision(ctx context.Context, source, ref string) (string, error) {
+	if ref == "" {
+		repo, err := g.repository(ctx, source)
+		if err != nil {
+			return "", fmt.Errorf("read Managed Gitea package repository %s: %w", source, err)
+		}
+		if repo.DefaultBranch == "" {
+			return "", fmt.Errorf("Managed Gitea package repository %s has no default branch", source)
+		}
+		ref = "refs/heads/" + repo.DefaultBranch
+	}
+	if strings.TrimSpace(ref) == "" || strings.ContainsFunc(ref, unicode.IsControl) || ref == "." || ref == ".." {
+		return "", errors.New("invalid Gitea revision")
+	}
+	var commit struct {
+		SHA string `json:"sha"`
+	}
+	endpoint := "repos/" + source + "/git/commits/" + url.PathEscape(ref) + "?stat=false&verification=false&files=false"
+	if err := g.request(ctx, http.MethodGet, endpoint, nil, &commit); err != nil {
+		return "", fmt.Errorf("resolve Managed Gitea revision for %s: %w", source, err)
+	}
+	if !gitObjectIDPattern.MatchString(commit.SHA) {
+		return "", fmt.Errorf("Managed Gitea returned an invalid commit SHA for %s", source)
+	}
+	return commit.SHA, nil
+}
+
+func (g *gitea) downloadPackage(ctx context.Context, source, revision, destination string) error {
+	if !gitObjectIDPattern.MatchString(revision) {
+		return errors.New("Managed Gitea archive requires a full commit SHA")
+	}
+	endpoint := "repos/" + source + "/archive/" + revision + ".tar.gz"
+	if err := g.withResponse(ctx, http.MethodGet, endpoint, nil, func(body io.Reader) error {
+		return extractPackage(body, destination)
+	}); err != nil {
+		return fmt.Errorf("Managed Gitea archive for %s: %w", source, err)
 	}
 	return nil
 }

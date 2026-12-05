@@ -17,7 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const workflowUsage = `  lumiqot workflow install OWNER/REPOSITORY [--id ID] [--ref REVISION] [--param KEY=VALUE]...
+const workflowUsage = `  lumiqot workflow install OWNER/REPOSITORY [--provider github|gitea] [--id ID] [--ref REVISION] [--param KEY=VALUE]...
   lumiqot workflow install --resume ID
   lumiqot workflow list [--json]
   lumiqot workflow info ID [--json]
@@ -27,7 +27,8 @@ const workflowUsage = `  lumiqot workflow install OWNER/REPOSITORY [--id ID] [--
 func workflowCommand(args []string) error {
 	help := func() {
 		fmt.Print("Usage:\n" + workflowUsage + `
-Install trusted GitHub packages only. Setup and services execute arbitrary code
+Install trusted packages from GitHub (default) or Internal Gitea.
+Setup and services execute arbitrary code
 as the non-root Lumiqot user. Never pass credentials in --param.
 Archives must contain regular files and directories within the package root.
 Install registers systemd services without starting or enabling them.
@@ -50,6 +51,7 @@ LUMIQOT_WORKFLOW_CONFIG points to ~/.local/share/lumiqot/workflows/w1/installati
 Example fields in that file
   id: w1
   source: lumiqo/product-discovery-workflow
+  source_provider: github
   status: installed
   state_directory: /home/lumiqo/.local/share/lumiqot/workflows/w1/state
 
@@ -64,13 +66,14 @@ See the README for the complete record and package constraints.
 	flags := flag.NewFlagSet("workflow "+action, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.Usage = func() {}
-	var position, id, ref, resume string
+	var position, id, ref, resume, provider string
 	var asJSON bool
 	params := make(map[string]string)
 	switch action {
 	case "install":
 		flags.StringVar(&id, "id", "", "explicit instance ID")
-		flags.StringVar(&ref, "ref", "", "GitHub revision")
+		flags.StringVar(&ref, "ref", "", "source revision")
+		flags.StringVar(&provider, "provider", "github", "source provider (github or gitea)")
 		flags.StringVar(&resume, "resume", "", "resume an interrupted instance")
 		flags.Func("param", "instance parameter KEY=VALUE", func(value string) error {
 			key, value, found := strings.Cut(value, "=")
@@ -116,6 +119,9 @@ See the README for the complete record and package constraints.
 				}
 			}
 		})
+		if provider != "github" && provider != "gitea" {
+			return fmt.Errorf("%w: workflow provider must be github or gitea", errUsage)
+		}
 		if emptyOption || (resumeSet && (resume == "" || position != "" || otherOption)) || (!resumeSet && position == "") {
 			return fmt.Errorf("%w: provide a source or --resume ID; see lumiqot workflow --help", errUsage)
 		}
@@ -149,7 +155,7 @@ See the README for the complete record and package constraints.
 		if resume != "" {
 			cfg, err = installer.Resume(ctx, resume)
 		} else {
-			cfg, err = installer.Install(ctx, position, ref, id, params)
+			cfg, err = installer.InstallFrom(ctx, provider, position, ref, id, params)
 		}
 		if err != nil {
 			return err

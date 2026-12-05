@@ -41,24 +41,26 @@ type servicePlan struct {
 }
 
 type Installation struct {
-	Version        int                       `yaml:"version" json:"version"`
-	ID             string                    `yaml:"id" json:"id"`
-	Source         string                    `yaml:"source" json:"source"`
-	Revision       string                    `yaml:"revision" json:"revision"`
-	Name           string                    `yaml:"name" json:"name"`
-	Description    string                    `yaml:"description,omitempty" json:"description,omitempty"`
-	Status         string                    `yaml:"status" json:"status"`
-	Stage          string                    `yaml:"stage,omitempty" json:"stage,omitempty"`
-	CreatedAt      time.Time                 `yaml:"created_at" json:"created_at"`
-	Parameters     map[string]string         `yaml:"parameters" json:"parameters"`
-	Repositories   map[string]taskRepository `yaml:"repositories" json:"repositories"`
-	Services       map[string]servicePlan    `yaml:"services" json:"services"`
-	StateDirectory string                    `yaml:"state_directory" json:"state_directory"`
-	Setup          [][]literal               `yaml:"setup,omitempty" json:"-"`
-	SetupDone      int                       `yaml:"setup_done" json:"setup_done"`
-	UID            int                       `yaml:"uid" json:"uid"`
-	Home           string                    `yaml:"home" json:"-"`
-	Ownership      string                    `yaml:"ownership" json:"-"`
+	Version          int                       `yaml:"version" json:"version"`
+	ID               string                    `yaml:"id" json:"id"`
+	Source           string                    `yaml:"source" json:"source"`
+	SourceProvider   string                    `yaml:"source_provider" json:"source_provider"`
+	SourceInstanceID string                    `yaml:"source_instance_id,omitempty" json:"source_instance_id,omitempty"`
+	Revision         string                    `yaml:"revision" json:"revision"`
+	Name             string                    `yaml:"name" json:"name"`
+	Description      string                    `yaml:"description,omitempty" json:"description,omitempty"`
+	Status           string                    `yaml:"status" json:"status"`
+	Stage            string                    `yaml:"stage,omitempty" json:"stage,omitempty"`
+	CreatedAt        time.Time                 `yaml:"created_at" json:"created_at"`
+	Parameters       map[string]string         `yaml:"parameters" json:"parameters"`
+	Repositories     map[string]taskRepository `yaml:"repositories" json:"repositories"`
+	Services         map[string]servicePlan    `yaml:"services" json:"services"`
+	StateDirectory   string                    `yaml:"state_directory" json:"state_directory"`
+	Setup            [][]literal               `yaml:"setup,omitempty" json:"-"`
+	SetupDone        int                       `yaml:"setup_done" json:"setup_done"`
+	UID              int                       `yaml:"uid" json:"uid"`
+	Home             string                    `yaml:"home" json:"-"`
+	Ownership        string                    `yaml:"ownership" json:"-"`
 }
 
 func (cfg *Installation) marker() string {
@@ -120,6 +122,22 @@ func (i *Installer) Info(id string) (*Installation, error) {
 	if cfg.Version != 1 || cfg.ID != id || cfg.UID <= 0 || cfg.Home != i.home ||
 		cfg.StateDirectory != filepath.Join(i.path(id), "state") || !markerPattern.MatchString(cfg.Ownership) {
 		return nil, fmt.Errorf("invalid installation identity for %s", id)
+	}
+	// Records created before provider selection always came from GitHub.
+	if cfg.SourceProvider == "" {
+		cfg.SourceProvider = "github"
+	}
+	switch cfg.SourceProvider {
+	case "github":
+		if cfg.SourceInstanceID != "" {
+			return nil, fmt.Errorf("invalid saved GitHub source for %s", id)
+		}
+	case "gitea":
+		if cfg.SourceInstanceID == "" || !validGiteaSource(cfg.Source) || !gitObjectIDPattern.MatchString(cfg.Revision) {
+			return nil, fmt.Errorf("invalid saved Managed Gitea source for %s", id)
+		}
+	default:
+		return nil, fmt.Errorf("invalid saved source provider for %s", id)
 	}
 	for alias, plan := range cfg.Services {
 		if !namePattern.MatchString(alias) || plan.Unit != unitName(id, alias) || validateCommand(plan.Command) != nil {
@@ -236,6 +254,10 @@ func syncDirectory(path string) error {
 }
 
 func (i *Installer) Install(ctx context.Context, source, ref, id string, params map[string]string) (*Installation, error) {
+	return i.InstallFrom(ctx, "github", source, ref, id, params)
+}
+
+func (i *Installer) InstallFrom(ctx context.Context, provider, source, ref, id string, params map[string]string) (*Installation, error) {
 	if id != "" {
 		var err error
 		id, err = normalizeID(id)
@@ -246,7 +268,26 @@ func (i *Installer) Install(ctx context.Context, source, ref, id string, params 
 	if err := requireNonRoot(); err != nil {
 		return nil, err
 	}
-	revision, err := i.resolve(ctx, source, ref)
+	resolve, download := i.resolve, i.download
+	var g *gitea
+	var sourceInstanceID string
+	switch provider {
+	case "github":
+	case "gitea":
+		if !validGiteaSource(source) {
+			return nil, errors.New("expected a Managed Gitea owner/repository")
+		}
+		var err error
+		g, err = i.gitea(ctx)
+		if err != nil {
+			return nil, err
+		}
+		sourceInstanceID = g.InstanceID
+		resolve, download = g.resolveRevision, g.downloadPackage
+	default:
+		return nil, errors.New("workflow provider must be github or gitea")
+	}
+	revision, err := resolve(ctx, source, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +296,7 @@ func (i *Installer) Install(ctx context.Context, source, ref, id string, params 
 		return nil, err
 	}
 	defer os.RemoveAll(packageDir)
-	if err := i.download(ctx, source, revision, packageDir); err != nil {
+	if err := download(ctx, source, revision, packageDir); err != nil {
 		return nil, err
 	}
 	m, effective, err := readManifest(packageDir, params)
@@ -269,11 +310,12 @@ func (i *Installer) Install(ctx context.Context, source, ref, id string, params 
 				return err
 			}
 		}
-		var g *gitea
 		if len(m.Repositories) != 0 {
-			g, err = i.gitea(ctx)
-			if err != nil {
-				return err
+			if g == nil {
+				g, err = i.gitea(ctx)
+				if err != nil {
+					return err
+				}
 			}
 			if err := g.organization(ctx, false); err != nil {
 				return err
@@ -302,7 +344,8 @@ func (i *Installer) Install(ctx context.Context, source, ref, id string, params 
 				return "", err
 			}
 			record := &Installation{
-				Version: 1, ID: allocated, Source: source, Revision: revision, Name: string(m.Name), Description: string(m.Description),
+				Version: 1, ID: allocated, Source: source, SourceProvider: provider, SourceInstanceID: sourceInstanceID,
+				Revision: revision, Name: string(m.Name), Description: string(m.Description),
 				Status: "reserved", CreatedAt: time.Now().UTC().Truncate(time.Second), Parameters: effective,
 				Repositories: make(map[string]taskRepository), Services: make(map[string]servicePlan),
 				Setup: m.Setup, UID: os.Getuid(), Home: i.home,
@@ -367,6 +410,8 @@ func (i *Installer) Resume(ctx context.Context, id string) (*Installation, error
 		if cfg.Status == "installed" {
 			return nil
 		}
+		// The reserved program was extracted before saving the record. Resume
+		// uses that local copy without resolving a ref or contacting its source.
 		return i.finishInstall(ctx, cfg, nil)
 	})
 	return cfg, err

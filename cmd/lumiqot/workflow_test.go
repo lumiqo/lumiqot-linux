@@ -27,6 +27,7 @@ func TestWorkflowCLI(t *testing.T) {
 	}
 	if out, err := command("--help").CombinedOutput(); err != nil ||
 		!strings.Contains(string(out), ".lumiqo/workflow.yaml") || !strings.Contains(string(out), "--resume") ||
+		!strings.Contains(string(out), "--provider github|gitea") ||
 		!strings.Contains(string(out), "~/.local/share/lumiqot/workflows/w1/installation.yaml") {
 		t.Fatalf("help: %q, %v", out, err)
 	}
@@ -36,6 +37,9 @@ func TestWorkflowCLI(t *testing.T) {
 	for _, args := range [][]string{
 		{"install"},
 		{"install", "--resume="},
+		{"install", "--resume", "ab", "--provider", "github"},
+		{"install", "--provider", "other", "owner/repo"},
+		{"install", "owner/repo", "--provider="},
 		{"install", "--resume", "ab", "--id", "ab"},
 		{"install", "owner/repo", "--resume", "ab"},
 		{"install", "owner/repo", "--param", "key=one", "--param", "key=two"},
@@ -64,8 +68,11 @@ home: `+home+"\nstate_directory: "+filepath.Join(dir, "state")+"\n"), 0600); err
 		t.Fatal(err)
 	}
 	out, err := command("info", "PD", "--json").Output()
-	var info struct{ ID, Status string }
-	if err != nil || json.Unmarshal(out, &info) != nil || info.ID != "pd" || info.Status != "installed" {
+	var info struct {
+		ID, Status     string
+		SourceProvider string `json:"source_provider"`
+	}
+	if err != nil || json.Unmarshal(out, &info) != nil || info.ID != "pd" || info.Status != "installed" || info.SourceProvider != "github" {
 		t.Fatalf("info: %q, %v", out, err)
 	}
 	if out, err := command("list").Output(); err != nil || string(out) != "pd\tinstalled\tlumiqo/workflow\n" {

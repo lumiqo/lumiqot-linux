@@ -60,18 +60,20 @@ func TestGitHubPackageCLI(t *testing.T) {
 	t.Setenv("TEST_ARCHIVE", tarPath)
 	script := `#!/bin/sh
 case "$*" in
-  "api --hostname github.com repos/lumiqo/example/commits/feature%2Ftest") printf '{"sha":"` + revision + `"}';;
+  "api --hostname github.com repos/lumiqo/example/commits/feature%2Ftest"|"api --hostname github.com repos/lumiqo/example/commits/HEAD") printf '{"sha":"` + revision + `"}';;
   "api --hostname github.com repos/lumiqo/example/tarball/` + revision + `") cat "$TEST_ARCHIVE";;
   *) exit 19;;
 esac
 `
 	writeFile(t, filepath.Join(dir, "gh"), script, 0755)
-	got, err := resolveRevision(t.Context(), source, "feature/test")
-	if err != nil || got != revision {
-		t.Fatalf("resolveRevision = %q, %v", got, err)
+	for _, ref := range []string{"", "feature/test"} {
+		got, err := resolveRevision(t.Context(), source, ref)
+		if err != nil || got != revision {
+			t.Fatalf("resolveRevision(%q) = %q, %v", ref, got, err)
+		}
 	}
 	dest := t.TempDir()
-	if err := downloadPackage(t.Context(), source, got, dest); err != nil {
+	if err := downloadPackage(t.Context(), source, revision, dest); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(filepath.Join(dest, "scripts/start")); err != nil || info.Mode().Perm() != 0755 {
