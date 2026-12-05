@@ -30,8 +30,11 @@ const usage = `Usage:
   lumiqot gateway route add --path PATH --auth POLICY [OPTIONS]
   lumiqot gateway route remove PATH
   lumiqot gateway domain list
-  lumiqot gateway domain add --host HOST --upstream URL --auth public [--route-host HOST]
+  lumiqot gateway domain add --host HOST --upstream URL --auth {public|session} [--route-host HOST]
   lumiqot gateway domain remove --host HOST
+  lumiqot gateway session issue --host HOST [--path PATH]
+  lumiqot gateway session list
+  lumiqot gateway session revoke --id ID
   lumiqot gateway pairing issue
   lumiqot gateway pairing check
   lumiqot gateway api-key list

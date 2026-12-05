@@ -159,6 +159,12 @@ func gatewayCLI(args []string) error {
 		default:
 			return errUsage
 		}
+	case "session":
+		switch args[1] {
+		case "list", "issue", "revoke":
+		default:
+			return errUsage
+		}
 	case "pairing":
 		if (args[1] != "issue" && args[1] != "check") || len(args) != 2 {
 			return errUsage

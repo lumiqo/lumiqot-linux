@@ -530,10 +530,20 @@ The first registration uses the hostname from Gateway's `public_url` for
 its existing path routes. If that URL is unset, pass `--route-host HOST` with
 the hostname or IP your path clients already use. Existing path routes
 continue to answer on that host, including after the last domain is removed.
-The forwarding rule is public. Any application login is handled by the
-upstream service.
+With `--auth public`, the upstream service handles application login.
 
-Package with a Gateway commit that provides `domain add/list/remove`.
+For browser sign-in through Gateway, configure a dedicated `session_tls`
+HTTPS listener and a certificate that covers the service hostname. Then use
+`--auth session` in the domain registration and manage access with the
+following commands. [Gateway setup and constraints](https://github.com/lumiqo/lumiqo-gateway#sign-in-to-a-web-service-with-a-one-time-link)
+
+```sh
+lumiqot gateway session issue --host app.example.net --path /viewer
+lumiqot gateway session list
+lumiqot gateway session revoke --id ID
+```
+
+Use a Gateway build that supports session domains with these commands.
 Use `local` or `home-relay` connectivity. Configure
 the public DNS, TLS, and ingress mapping separately. The ingress must preserve
 the request's Host header.
