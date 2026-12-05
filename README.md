@@ -120,6 +120,10 @@ that has already occurred. Losing those records can make old IDs reusable.
 
 ## Workflow packages
 
+Use the bundled [lumiqot-workflow skill](skills/lumiqot-workflow/SKILL.md)
+for package development and examples that connect Issue Worker, Artifacts,
+and JetStream. Package activation registers it under `~/.agents/skills`.
+
 A Workflow package is a trusted GitHub repository with a
 `.lumiqo/workflow.yaml` at its root. Install it as the managed Linux user
 with an authenticated `gh` CLI. Setup and services run arbitrary package
