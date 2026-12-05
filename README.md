@@ -152,8 +152,11 @@ Parameters and manifest arguments are plain strings and are recorded on disk.
 Use one task repository per Workflow instance by default, separate from the
 distribution repository. Issues in the same task repo run serially. Select
 the output contract with `/ai artifact-type <type>` in the initial Issue body.
-For downstream tasks, the daemon records the upstream Issue numbers and
-verified commits in the new Issue body. See the [Issue and Artifact example](skills/lumiqot-workflow/references/issues-and-artifacts.md)
+Keep definitions in the task repo and enable Persistent Local for typed Issues.
+Worker saves outputs under `results/<issue_number>/` in the task repo's private
+`+local` companion. The daemon uses the completion event's `artifact_commit`
+to verify that snapshot and records its repository, SHA, and output paths in
+downstream Issues. See the [Issue and Artifact example](skills/lumiqot-workflow/references/issues-and-artifacts.md)
 for Git inputs, fan-out/fan-in, and validation with the bundled
 `artifact-collector`. The installer supports multiple task repositories
 through multiple entries in `repositories`.
