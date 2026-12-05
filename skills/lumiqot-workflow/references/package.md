@@ -2,13 +2,14 @@
 
 ## 最小パッケージ
 
-以下を配布用 GitHub repo の同じ revision に含める。例のサービスは状態ディレクトリに動作確認用ファイルを残す短いコマンドで、定期実行にも使える。
+配布用 GitHub repo とタスク repo を分け、通常は Workflow インスタンスにタスク repo を1つ用意する。この例では各工程の Issue を同じタスク repo で直列実行し、工程ごとに Artifact Type を選ぶ。以下を配布用 GitHub repo の同じ revision に含める。例のサービスは状態ディレクトリに動作確認用ファイルを残す短いコマンドで、定期実行にも使える。
 
 ```text
 .lumiqo/workflow.yaml
 src/run.py
 tasks/report/AGENTS.md
-tasks/report/.lumiqo/artifacts.yaml
+tasks/report/.lumiqo/artifacts/review.yaml
+tasks/report/.lumiqo/artifacts/report.yaml
 ```
 
 `.lumiqo/workflow.yaml`
@@ -42,9 +43,9 @@ state = Path(os.environ["LUMIQOT_WORKFLOW_STATE_DIR"])
 (state / "ran.txt").write_text("ok\n", encoding="utf-8")
 ```
 
-テンプレート内の `AGENTS.md` には用途と成果物の規約を、`.lumiqo/artifacts.yaml` には [Artifact Set の例](issues-and-artifacts.md#artifact-の検証) を置く。Installer は GitHub の ref を commit SHA に解決し、archive の通常ファイルとディレクトリを展開する。dotfile と実行ビットを含められる。テンプレートのパスはパッケージルートからの相対ディレクトリで、キーごとに managed Gitea の private repo（この例では `workflow/w4-report`）の `main` に初回だけ展開される。既存の無関係な名前空間や同名 repo は衝突として扱う。再実行や新しいパッケージ revision を既存 repo の更新に使わない。
+テンプレート内の `AGENTS.md` には用途と成果物の規約を、`.lumiqo/artifacts/<type>.yaml` には [型ごとの Artifact Set 定義](issues-and-artifacts.md#artifact-の検証) を置く。Installer は GitHub の ref を commit SHA に解決し、archive の通常ファイルとディレクトリを展開する。dotfile と実行ビットを含められる。テンプレートのパスはパッケージルートからの相対ディレクトリで、キーごとに managed Gitea の private repo（この例では `workflow/w4-report`）の `main` に初回だけ展開される。複数のタスク repo が必要な構成では、既存仕様どおり `repositories` にキーとテンプレートを追加できる。既存の無関係な名前空間や同名 repo は衝突として扱う。再実行や新しいパッケージ revision を既存 repo の更新に使わない。
 
-`parameters` は文字列を受け取る。既定値は `default: weekly` のように指定でき、数値や真偽値に見える文字列は引用する。関連 repo の値は `installation.yaml` に記録される設定で、クローン、権限付与、Worker workspace への追加は起こらない。関連 repo を読む場合は既存の読み取り権限を使う。タスク workspace に関連 repo が必要なら、別途認可された構成として Worker の workspace manifest を使う。
+`parameters` は文字列を受け取る。既定値は `default: weekly` のように指定でき、数値や真偽値に見える文字列は引用する。関連 repo の値は `installation.yaml` に記録される設定で、クローン、権限付与、Worker workspace への追加は起こらない。関連 repo を読む場合は既存の読み取り権限を使う。Issue で関連 repo を参照する場合は、Worker の workspace manifest で認可済みの member として設定する。読み取りだけなら `read` を使い、Issue 本文で指定された入力コミットを member の worktree で確認する。
 
 ## インストールとショートカット
 

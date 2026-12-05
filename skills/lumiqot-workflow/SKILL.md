@@ -7,7 +7,11 @@ description: Lumiqot Workflow の配布用 GitHub repo を設計し、Workflow I
 
 Workflow は通常の Node.js / Python / Go プログラムとして実装する。決定論的な処理はコードで実行し、判断や生成が必要な部分だけを、独立して実行できる Issue として Worker に委任する。入力、期待する Artifact、完了条件を Issue ごとに明記する。
 
-固定の依存は `/ai needs`、実行時の分岐・起票・fan-out/fan-in はプログラムが扱う。確定した Git commit の Artifact を受け渡しに使う。AI 同士の通信や無条件の AI 再試行を前提にしない。常駐・定期実行・ログには systemd service / timer / journald を使う。
+原則として Workflow インスタンスごとに、配布用 GitHub repo とは別のタスク repo を1つ用意する。同じ repo の Issue は Worker が直列実行する前提で設計し、成果の種類は起票本文の `/ai artifact-type <type>` で選ぶ。定義はタスク repo の `.lumiqo/artifacts/<type>.yaml` に置く。
+
+固定の依存は `/ai needs`、動的な分岐・起票・fan-out/fan-in は Daemon が扱う。Daemon は後続 Issue の本文に入力元の Issue 番号を記載し、Worker は確定した Git commit の `results/<issue_number>/` を参照する。関連 repo は認可済みの workspace 経由で参照する。
+
+Daemon は JetStream の `artifact_type` を起票時の型と照合し、`completed` を受けた後に、期待するコミット・成果ファイル・標準配布の `artifact-collector scan --json` の結果を確認する。AI 同士の通信や無条件の AI 再試行を前提にしない。常駐・定期実行・ログには systemd service / timer / journald を使う。
 
 - 配布 repo の構成、導入、短い指示「W4」からの解決、運用には [配布と運用](references/package.md) を読む。
 - タスク投入、認可、静的依存、成果物の検証には [Issue と Artifact](references/issues-and-artifacts.md) を読む。

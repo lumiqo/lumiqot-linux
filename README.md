@@ -146,6 +146,15 @@ code with that user's access. Review the exact revision before installing
 and pass credentials through your application's normal secret store.
 Parameters and manifest arguments are plain strings and are recorded on disk.
 
+Use one task repository per Workflow instance by default, separate from the
+distribution repository. Issues in the same task repo run serially. Select
+the output contract with `/ai artifact-type <type>` in the initial Issue body.
+For downstream tasks, the daemon records the upstream Issue numbers and
+verified commits in the new Issue body. See the [Issue and Artifact example](skills/lumiqot-workflow/references/issues-and-artifacts.md)
+for Git inputs, fan-out/fan-in, and validation with the bundled
+`artifact-collector`. The installer supports multiple task repositories
+through multiple entries in `repositories`.
+
 ```yaml
 version: 1
 name: product-discovery
@@ -158,10 +167,6 @@ parameters:
 repositories:
   research:
     template: tasks/research
-  feedback:
-    template: tasks/feedback
-  proposal:
-    template: tasks/proposal
 setup:
   - [npm, ci]
 services:
@@ -183,7 +188,7 @@ Archives accept directories and regular files, including dotfiles and
 executable files. Links, special files, `.git` entries and escaping paths
 are rejected. Templates are package-relative directories. Each produces
 one independent root commit on `main`, including ignored and hidden files
-such as `AGENTS.md` and `.lumiqo/artifacts.yaml`. Git tracks files, so empty
+such as `AGENTS.md` and `.lumiqo/artifacts/<type>.yaml`. Git tracks files, so empty
 directories do not appear in the resulting repo. Templates are copied once.
 
 Parameter keys must be nonblank strings without equals signs or control
