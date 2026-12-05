@@ -89,7 +89,7 @@ routes:
   - path: /hooks/github
     endpoint: worker.github-webhook
     auth: github-webhook
-    events: [issues, issue_comment]
+    events: [issues, issue_comment, repository, installation, installation_repositories, push, label]
     installations: [1]
     secret_files:
       - "$check_dir/key"

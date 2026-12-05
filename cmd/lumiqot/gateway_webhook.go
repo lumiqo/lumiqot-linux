@@ -24,7 +24,9 @@ func registerWorkerWebhook(args []string) error {
 	args = []string{"route", "ensure", "--path", workerWebhookPath,
 		"--endpoint", "worker.github-webhook", "--auth", "github-webhook",
 		"--secret-file", *secret, "--installation", strconv.FormatInt(*installation, 10),
-		"--event", "issues", "--event", "issue_comment"}
+		"--event", "issues", "--event", "issue_comment",
+		"--event", "repository", "--event", "installation", "--event", "installation_repositories",
+		"--event", "push", "--event", "label"}
 	cmd, err := newGatewayCommand(context.Background(), args...)
 	if err != nil {
 		return err
