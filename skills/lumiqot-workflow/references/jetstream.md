@@ -6,6 +6,8 @@ Manager は loopback の `nats://127.0.0.1:4222` で JetStream を運用する�
 
 Worker の Issue イベントは `lumiqo.events.issue.started`、`lumiqo.events.issue.completed`、`lumiqo.events.issue.failed`。v1 JSON は `version`、`event_id`、`type`、`timestamp`、`provider`、`repository`、`issue_number`、`job_id`、`turn`、`attempt`、`status` と、省略可能な `commits`、`artifact_type`、`artifact_commit` を持つ。購読側は version・type と必須項目を検証し、台帳の対象 provider、Worker の repo 識別名、Issue 番号と突き合わせる。未知フィールドは無視する。通知の `completed` は Worker の正常完了を示し、回答のみの完了も含む。`artifact_type` は初回受付で確定した型で、`started`、`completed`、`failed` に共通する。型なしの Issue やフィールド追加前のイベントでは省略される。購読自体は省略を許容し、型付き成果を待つタスクでは起票記録の型と一致する場合に成果検証へ進む。型付きの正常完了で取得先を特定できる場合、`artifact_commit` に primary の `+local` の `repository`、`branch`、公開済みの `sha` が入る。Daemon は [確定 commit と Artifact](issues-and-artifacts.md#確定-commit-から読む) を検証し、期待する `+local`・branch のコミット、成果ファイル、scan の成功がそろってから後続処理に使う。保留や手動 close は完了通知の根拠にできない。Worker が AI を起動する入力は認可された Issue で、JetStream は確定した状態遷移の通知に使う。[Worker のイベント仕様と実行可能な Node.js 購読例](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/ISSUE_EVENTS.md)
 
+`failed` は Worker が処理を断念したことを示す。クオータや個別の失敗原因はこの通知から推定しない。待機や自動再試行中のロック解除は失敗通知の根拠にしない。SDK は失敗を永続化し、Reduce の進捗を `blocked` として報告する。独自の購読側でも失敗を台帳に記録し、検証済み成果がそろうまで Reduce を起動しない。`turn` と `attempt` をこの順で比較し、古い試行の遅延通知や同じ試行の遅延した `started` で確定済みの状態を巻き戻さない。同じ試行の復旧後に `completed` が届いた場合も成果を検証してから成功に更新する。
+
 ## Consumer の作成と実行
 
 接続環境変数を設定した隔離 broker で試す argv。stream が事前に用意されていることが前提。

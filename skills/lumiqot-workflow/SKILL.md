@@ -13,6 +13,8 @@ Workflow は通常の Node.js / Python / Go プログラムとして実装する
 
 Daemon は JetStream の `artifact_type` を起票時の型と照合し、`completed` を受けた後に、`artifact_commit` で指定された `+local` の公開済み SHA、成果ファイル、標準配布の `artifact-collector scan --json` の結果を確認する。AI 同士の通信や無条件の AI 再試行を前提にしない。常駐・定期実行・ログには systemd service / timer / journald を使う。
 
+Daemon は `failed` を台帳に保存し、失敗で停止したタスクを成果待ちと区別する。Reduce の成功条件には検証済み成果だけを使う。
+
 - 配布 repo の構成、導入、短い指示「W4」からの解決、運用には [配布と運用](references/package.md) を読む。
 - タスク投入、認可、静的依存、成果物の検証には [Issue と Artifact](references/issues-and-artifacts.md) を読む。
 - イベントで駆動する場合は [JetStream 購読](references/jetstream.md) を読む。
