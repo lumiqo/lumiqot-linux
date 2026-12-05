@@ -48,7 +48,7 @@ customizing it. A status refresh renders this Go `text/template` to
 `~/.local/share/lumiqot/docs/ENVIRONMENT.md`. The template receives the same
 status JSON as AGENTS, plus `.home`. The
 `.components.environment.value` object contains `versions` (a map of shared
-tool names to version strings, including the user-owned `python-analysis`),
+tool names to version strings),
 `managedBin` (Manager's command directory),
 `aptPackages` (installed package names and versions, one per line), `languages`,
 and `policy`. Each language reports its ID, name, executable, version, detected
@@ -69,20 +69,236 @@ project's existing configuration and lockfile. Updater's default daily timing,
 random delay, catch-up behavior, current timer state, and the distinction
 between shared automatic updates and project-owned versions are documented.
 
-`python-analysis` is a user-owned uv project under
-`~/.local/share/lumiqot/python-analysis`, seeded once by Manager. Python libraries
-requested without a project context go there via `uv add --project`; actual
-project dependencies stay in their project and Python CLI tools use `uv tool`.
-Manager does not reset its manifest, lockfile, Python pin, or an existing venv
-on updates. It restores a missing venv from user configuration. There is no
-legacy environment migration or `~/.venvs/analysis` compatibility alias.
-
 Manager remains responsible for installing shared tools;
 Lumiqot supplies and renders the documentation. Unavailable probes are
 reported in the default document. Invalid template syntax or missing data
 fields set `environmentError` in status and preserve the last good document.
 Unchanged output is not rewritten. To restore automatic template updates,
 delete the custom template and refresh status.
+
+## Global Shortcut Registry
+
+Shortcuts share one ID namespace across all resource types for the managed
+Linux user. IDs contain at least two ASCII letters or digits. IDs and
+letter-only prefixes are normalized to lowercase. An automatic ID appends
+the next positive integer after the largest numeric suffix already used for
+that prefix, including retired IDs. The first suffix is 1.
+
+```sh
+lumiqot shortcut register --prefix w --type workflow --target /path/to/workflow
+lumiqot shortcut register --id pd --type workflow --target /path/to/workflow
+lumiqot shortcut resolve w1 --json
+lumiqot shortcut list
+lumiqot shortcut retire w1
+```
+
+Supply exactly one of `--id` and `--prefix` when registering. Type and target
+are required nonblank strings without control characters. The caller manages
+the referenced resource and can reserve an ID before the resource exists.
+Retirement is permanent and leaves the resource in place. Repeating retirement
+of a retired ID succeeds.
+
+- `register` prints the assigned ID, or `{"id":"w1"}` with `--json`.
+- `resolve` prints the type and target separated by a tab. JSON includes
+  `id`, `type`, `target`, and `retired: false`.
+- `list` sorts by ID in lexicographic order. Text output uses tab-separated
+  ID and state (`active` or `retired`), followed by type and target for
+  active records. JSON returns an array with the same fields as `resolve`
+  for active entries and just `id` and `retired: true` for retired entries.
+- `retire` returns no output on success.
+
+Exit status `0` means success, `2` indicates invalid arguments, and `1`
+indicates a registry error. Diagnostics go to stderr. Unknown and retired IDs
+have distinct diagnostics when resolving.
+
+The Registry lives in `~/.config/lumiqot/shortcuts.yaml`. Manage entries with
+`lumiqot shortcut` or their resource command. Retire Workflow IDs with
+`lumiqot workflow uninstall`. Keep the adjacent `shortcuts.yaml.lock` in place while
+the CLI is in use. Back up the complete YAML file, including retired entries.
+When restoring, use a snapshot that includes every registration and retirement
+that has already occurred. Losing those records can make old IDs reusable.
+
+## Workflow packages
+
+A Workflow package is a trusted GitHub repository with a
+`.lumiqo/workflow.yaml` at its root. Install it as the managed Linux user
+with an authenticated `gh` CLI. Setup and services run arbitrary package
+code with that user's access. Review the exact revision before installing
+and pass credentials through your application's normal secret store.
+Parameters and manifest arguments are plain strings and are recorded on disk.
+
+```yaml
+version: 1
+name: product-discovery
+description: Product discovery workflow
+parameters:
+  target_repository:
+    required: true
+  cadence:
+    default: weekly
+repositories:
+  research:
+    template: tasks/research
+  feedback:
+    template: tasks/feedback
+  proposal:
+    template: tasks/proposal
+setup:
+  - [npm, ci]
+services:
+  - name: discovery
+    command: [node, src/workflow.js]
+```
+
+```sh
+lumiqot workflow install lumiqo/product-discovery-workflow --param target_repository=lumiqo/lumiqot-project
+lumiqot workflow install lumiqo/product-discovery-workflow --id pd --ref v1.0.0 --param target_repository=lumiqo/lumiqot-project
+lumiqot workflow list --json
+lumiqot workflow info pd
+lumiqot workflow info pd --json
+```
+
+The default revision is the GitHub repository's HEAD. The installer resolves
+the requested ref to a full commit SHA and downloads that commit's archive.
+Archives accept directories and regular files, including dotfiles and
+executable files. Links, special files, `.git` entries and escaping paths
+are rejected. Templates are package-relative directories. Each produces
+one independent root commit on `main`, including ignored and hidden files
+such as `AGENTS.md` and `.lumiqo/artifacts.yaml`. Git tracks files, so empty
+directories do not appear in the resulting repo. Templates are copied once.
+
+Parameter keys must be nonblank strings without equals signs or control
+characters. A `required: true` parameter needs a nonempty value. A string
+`default` may supply it. Unknown and repeated keys are rejected. Quote
+manifest strings that YAML would otherwise interpret as numbers or booleans.
+A parameter can refer to any related repository. The installer treats it as
+a string and leaves that repository alone.
+
+Workflow IDs use 2–32 ASCII letters or digits. The Shortcut Registry folds
+case and assigns IDs such as `w1` if `--id` is omitted. Repository keys
+and service names use 1–32 characters from lowercase ASCII letters, digits,
+underscores and hyphens. They start with a letter or digit. IDs are permanent even after
+uninstall. Multiple instances have separate directories, repos and units.
+
+Packages that declare repositories require the Worker-managed Gitea configured
+in `~/.config/lumiqot/worker.json`. If necessary, initialize it with the
+bundled Worker before installing.
+
+```sh
+/opt/lumiqo/distribution/current/libexec/lumiqot/lumiqo-worker \
+  -config "$HOME/.config/lumiqot/worker.json" -mode gitea-setup
+```
+
+The installer uses Worker's existing Gitea credentials and Git login helper.
+It creates a dedicated private `workflow` organization on first use, then private
+repos such as `workflow/pd-research`. A pre-existing unrelated namespace or repo
+blocks installation. Preserve the organization and repository description
+markers while an installation may need to resume. Worker discovers the
+nonempty, Issue-enabled repos on its normal next scan and provisions the
+`codex` label. Existing Worker Issue admission and authorization apply.
+
+Each instance lives under `~/.local/share/lumiqot/workflows/<id>/`, with
+`program/`, `state/` and `installation.yaml`. Setup and services receive
+the absolute paths through `LUMIQOT_WORKFLOW_CONFIG` and
+`LUMIQOT_WORKFLOW_STATE_DIR`. Use the state directory for durable data.
+The Global Shortcut Registry at `~/.config/lumiqot/shortcuts.yaml` stores
+the absolute path to each Workflow’s `installation.yaml` as its target.
+An installed `pd` instance has a record like the following excerpt.
+
+```yaml
+version: 1
+id: pd
+source: lumiqo/product-discovery-workflow
+revision: 0123456789abcdef0123456789abcdef01234567
+name: product-discovery
+status: installed
+parameters:
+  target_repository: lumiqo/lumiqot-project
+  cadence: weekly
+repositories:
+  research:
+    provider: gitea
+    host: http://127.0.0.1:3031
+    instance_id: 0123456789abcdef0123456789abcdef
+    name: workflow/pd-research
+    repository_id: 123
+    initial_commit: 89abcdef0123456789abcdef0123456789abcdef
+    published: true
+    template: tasks/research
+services:
+  discovery:
+    unit: lumiqot-workflow-pd-discovery.service
+    command: [node, src/workflow.js]
+    executable: /usr/local/bin/node
+state_directory: /home/lumiqo/.local/share/lumiqot/workflows/pd/state
+setup_done: 1
+```
+
+Setup steps run noninteractively in manifest order after task repositories are
+initialized.
+Setup and service commands are argv arrays with `program/` as their working
+directory. A service executable can be a bare name on the managed PATH, an
+absolute path or a package-relative path such as `./bin/discovery`. Use
+`systemctl` and `journalctl` for runtime operations as usual.
+
+```sh
+sudo systemctl start lumiqot-workflow-pd-discovery.service
+sudo systemctl stop lumiqot-workflow-pd-discovery.service
+journalctl -u lumiqot-workflow-pd-discovery.service
+```
+
+The installer uses sudo to register system units and reload systemd.
+Install leaves the units disabled and stopped. Units run as the managed
+Linux user with `Restart=on-failure`. They are ordered after Docker and
+JetStream. The Workflow program handles service readiness and reconnection.
+JetStream enablement is managed separately by Manager.
+
+Setup commands and systemd services receive `NATS_URL` and `NATS_TOKEN` from
+the connection file that Manager provisions for the runtime account. The
+Workflow can use these variables with any NATS client to publish events,
+subscribe and manage its own streams and Consumers. For example, a Workflow
+command can use `nats --no-context stream info LUMIQO_EVENTS` with the
+Manager-provided CLI. Keep the token out of parameters, files in the program
+tree and log output. Processes running under the same OS user, and root, can
+read the environment or access the mode `0600` connection file.
+
+When a package declares setup commands or services, its install requires
+valid Manager connection information. If the file is missing or unreadable,
+apply `sudo lumiqo-manager install nats` and run the Installer as the managed
+`lumiqo` user. A previously registered service with a missing connection file
+fails during startup. Packages containing only task repository templates can
+be installed without a NATS connection file.
+
+To test authenticated setup against a temporary broker with a random loopback
+port, run the following as a non-root user.
+
+```sh
+LUMIQO_NATS_SERVER_TEST="$(command -v nats-server)" \
+LUMIQO_NATS_CLI_TEST="$(command -v nats)" \
+  go test ./internal/workflow -run '^TestWorkflowNATSJetStream$' -count=1
+```
+
+If installation stops partway through, inspect `workflow info ID` and its
+`status` and `stage`. Fix the reported error and resume the same instance.
+
+```sh
+lumiqot workflow install --resume pd
+lumiqot workflow uninstall pd
+```
+
+Resume keeps the recorded revision and parameters. It checks Gitea identity,
+creation markers and repository IDs before using saved resources. Completed
+setup steps are skipped. A failed or interrupted step may run again, so
+write setup steps that can resume safely after partial completion. Install
+and uninstall operations are serialized for the managed user.
+
+Uninstall stops, disables and removes the instance's units, deletes
+`program/` and retires the shortcut. Rerun uninstall if a step fails.
+Task repos, Issues, Artifacts, `state/` and the installation record are
+retained. Installed and retained instances both appear in `workflow list`.
+NATS consumers belong to the Workflow program and remain in place. This
+installer handles distribution and deployment. Workflows implement their own
+processing and event handling.
 
 ## Worker maintenance
 

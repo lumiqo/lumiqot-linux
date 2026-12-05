@@ -45,7 +45,7 @@ func TestAgentsFilesAndStatusRendering(t *testing.T) {
 	if err := updateAgents(home, status); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(generated); !strings.Contains(got, "`gh` CLI is signed in") {
+	if got := read(generated); !strings.Contains(got, "`gh` CLI is signed in") || strings.Contains(got, "python-analysis") {
 		t.Fatalf("unexpected instructions: %q", got)
 	}
 
