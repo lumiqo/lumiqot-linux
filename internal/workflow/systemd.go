@@ -62,7 +62,7 @@ func renderUnit(cfg *Installation, dir, name, executable string, argv []literal)
 	return fmt.Sprintf(`# %s
 [Unit]
 Description=Lumiqot Workflow %s
-Wants=docker.service lumiqo-nats.service
+Wants=docker.service
 After=docker.service lumiqo-nats.service
 
 [Service]
@@ -72,6 +72,7 @@ WorkingDirectory=%s
 Environment=%s
 Environment=%s
 Environment=%s
+EnvironmentFile=%s
 ExecStart=:%s
 Restart=on-failure
 RestartSec=5s
@@ -83,7 +84,7 @@ WantedBy=multi-user.target
 `, cfg.marker(), name, cfg.UID, strings.ReplaceAll(filepath.Join(dir, "program"), "%", "%%"),
 		unitQuote("LUMIQOT_WORKFLOW_CONFIG="+filepath.Join(dir, recordName)),
 		unitQuote("LUMIQOT_WORKFLOW_STATE_DIR="+cfg.StateDirectory),
-		unitQuote("PATH="+workflowPath(cfg.Home)), strings.Join(command, " "))
+		unitQuote("PATH="+workflowPath(cfg.Home)), natsEnvironmentPath(cfg.UID), strings.Join(command, " "))
 }
 
 func workflowPath(home string) string {

@@ -210,10 +210,14 @@ func makeInstaller(t *testing.T, data []byte) (*Installer, *fakeUnits) {
 	installer.download = func(_ context.Context, _, _, directory string) error {
 		return extractPackage(bytes.NewReader(data), directory)
 	}
+	installer.natsEnvironment = filepath.Join(t.TempDir(), "client.env")
+	writeFile(t, installer.natsEnvironment, "NATS_URL=nats://127.0.0.1:12345\nNATS_TOKEN="+workflowTestToken+"\n", 0600)
 	units := &fakeUnits{files: make(map[string]string)}
 	installer.units = units
 	return installer, units
 }
+
+const workflowTestToken = "abababababababababababababababababababababababababababababababab"
 
 const demoManifest = `version: 1
 name: demo
@@ -243,6 +247,8 @@ test "$#" -eq 3
 test "$1" = '$HOME'
 test "$2" = ';'
 test "$3" = 'two words'
+test "$NATS_URL" = nats://127.0.0.1:12345
+test "$NATS_TOKEN" = ` + workflowTestToken + `
 test -f "$LUMIQOT_WORKFLOW_CONFIG"
 test -f .lumiqo/workflow.yaml
 printf 'run\n' >> "$LUMIQOT_WORKFLOW_STATE_DIR/count"
@@ -256,6 +262,8 @@ fi
 
 func TestWorkflowLifecycle(t *testing.T) {
 	ctx := t.Context()
+	t.Setenv("NATS_URL", "nats://inherited.invalid:4222")
+	t.Setenv("NATS_TOKEN", "inherited-token")
 	i, units := makeInstaller(t, demoArchive(t))
 	fake := newFakeGitea(t)
 	fake.loseCreateResponse = true

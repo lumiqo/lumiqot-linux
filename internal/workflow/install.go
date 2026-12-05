@@ -66,13 +66,14 @@ func (cfg *Installation) marker() string {
 }
 
 type Installer struct {
-	root     string
-	home     string
-	registry shortcut.Registry
-	units    units
-	gitea    func(context.Context) (*gitea, error)
-	resolve  func(context.Context, string, string) (string, error)
-	download func(context.Context, string, string, string) error
+	root            string
+	home            string
+	natsEnvironment string
+	registry        shortcut.Registry
+	units           units
+	gitea           func(context.Context) (*gitea, error)
+	resolve         func(context.Context, string, string) (string, error)
+	download        func(context.Context, string, string, string) error
 }
 
 func New(home, worker, workerConfig string) (*Installer, error) {
@@ -82,11 +83,12 @@ func New(home, worker, workerConfig string) (*Installer, error) {
 	home = filepath.Clean(home)
 	config := filepath.Join(home, ".config", "lumiqot")
 	return &Installer{
-		root:     filepath.Join(home, ".local", "share", "lumiqot", "workflows"),
-		home:     home,
-		registry: shortcut.Registry{Path: filepath.Join(config, "shortcuts.yaml")},
-		units:    systemUnits{directory: "/etc/systemd/system", call: systemCall},
-		resolve:  resolveRevision, download: downloadPackage,
+		root:            filepath.Join(home, ".local", "share", "lumiqot", "workflows"),
+		home:            home,
+		natsEnvironment: natsEnvironmentPath(os.Getuid()),
+		registry:        shortcut.Registry{Path: filepath.Join(config, "shortcuts.yaml")},
+		units:           systemUnits{directory: "/etc/systemd/system", call: systemCall},
+		resolve:         resolveRevision, download: downloadPackage,
 		gitea: func(ctx context.Context) (*gitea, error) { return managedGitea(ctx, worker, workerConfig) },
 	}, nil
 }
@@ -262,6 +264,11 @@ func (i *Installer) Install(ctx context.Context, source, ref, id string, params 
 	}
 	var cfg *Installation
 	err = i.locked(ctx, func() error {
+		if len(m.Setup)+len(m.Services) != 0 {
+			if _, err := readNATSEnvironment(i.natsEnvironment); err != nil {
+				return err
+			}
+		}
 		var g *gitea
 		if len(m.Repositories) != 0 {
 			g, err = i.gitea(ctx)
@@ -390,6 +397,13 @@ func (i *Installer) finishInstall(ctx context.Context, cfg *Installation, g *git
 			err = errors.Join(err, save(dir, cfg))
 		}
 	}()
+	var natsEnv []string
+	if cfg.SetupDone < len(cfg.Setup) || len(cfg.Services) != 0 {
+		natsEnv, err = readNATSEnvironment(i.natsEnvironment)
+		if err != nil {
+			return err
+		}
+	}
 	if err := cfg.progress(dir, "repositories"); err != nil {
 		return err
 	}
@@ -419,7 +433,7 @@ func (i *Installer) finishInstall(ctx context.Context, cfg *Installation, g *git
 	}
 	program := filepath.Join(dir, "program")
 	for cfg.SetupDone < len(cfg.Setup) {
-		if err := runSetup(ctx, cfg, dir, cfg.Setup[cfg.SetupDone]); err != nil {
+		if err := runSetup(ctx, cfg, dir, cfg.Setup[cfg.SetupDone], natsEnv); err != nil {
 			return fmt.Errorf("setup step %d: %w", cfg.SetupDone+1, err)
 		}
 		cfg.SetupDone++
@@ -512,7 +526,7 @@ func installRepository(ctx context.Context, cfg *Installation, g *gitea, dir, al
 	return save(dir, cfg)
 }
 
-func runSetup(ctx context.Context, cfg *Installation, dir string, command []literal) error {
+func runSetup(ctx context.Context, cfg *Installation, dir string, command []literal, natsEnv []string) error {
 	args := make([]string, len(command))
 	for k, arg := range command {
 		args[k] = string(arg)
@@ -530,6 +544,8 @@ func runSetup(ctx context.Context, cfg *Installation, dir string, command []lite
 	cmd.Env = append(os.Environ(),
 		"LUMIQOT_WORKFLOW_CONFIG="+filepath.Join(dir, recordName),
 		"LUMIQOT_WORKFLOW_STATE_DIR="+cfg.StateDirectory)
+	// Go exec uses the last value for duplicate keys.
+	cmd.Env = append(cmd.Env, natsEnv...)
 	// Reserve stdout for the CLI result.
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	return cmd.Run()

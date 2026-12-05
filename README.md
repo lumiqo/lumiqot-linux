@@ -249,10 +249,34 @@ journalctl -u lumiqot-workflow-pd-discovery.service
 
 The installer uses sudo to register system units and reload systemd.
 Install leaves the units disabled and stopped. Units run as the managed
-Linux user with `Restart=on-failure`. Ordering uses `docker.service` for
-Managed Gitea and `lumiqo-nats.service` for JetStream. The Gitea container
-has its own Docker restart policy. The Workflow program is responsible for
-readiness checks and reconnection. Worker can run independently.
+Linux user with `Restart=on-failure`. They are ordered after Docker and
+JetStream. The Workflow program handles service readiness and reconnection.
+JetStream enablement is managed separately by Manager.
+
+Setup commands and systemd services receive `NATS_URL` and `NATS_TOKEN` from
+the connection file that Manager provisions for the runtime account. The
+Workflow can use these variables with any NATS client to publish events,
+subscribe and manage its own streams and Consumers. For example, a Workflow
+command can use `nats --no-context stream info LUMIQO_EVENTS` with the
+Manager-provided CLI. Keep the token out of parameters, files in the program
+tree and log output. Processes running under the same OS user, and root, can
+read the environment or access the mode `0600` connection file.
+
+When a package declares setup commands or services, its install requires
+valid Manager connection information. If the file is missing or unreadable,
+apply `sudo lumiqo-manager install nats` and run the Installer as the managed
+`lumiqo` user. A previously registered service with a missing connection file
+fails during startup. Packages containing only task repository templates can
+be installed without a NATS connection file.
+
+To test authenticated setup against a temporary broker with a random loopback
+port, run the following as a non-root user.
+
+```sh
+LUMIQO_NATS_SERVER_TEST="$(command -v nats-server)" \
+LUMIQO_NATS_CLI_TEST="$(command -v nats)" \
+  go test ./internal/workflow -run '^TestWorkflowNATSJetStream$' -count=1
+```
 
 If installation stops partway through, inspect `workflow info ID` and its
 `status` and `stage`. Fix the reported error and resume the same instance.

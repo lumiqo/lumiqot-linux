@@ -197,7 +197,7 @@ func TestSystemdRendering(t *testing.T) {
 	writeFile(t, executable, "#!/bin/sh\n", 0755)
 	unit := renderUnit(cfg, dir, "lumiqot-workflow-pd-service.service", executable, argv)
 	for _, want := range []string{
-		"User=1000", "Wants=docker.service lumiqo-nats.service", "Restart=on-failure",
+		"User=1000", "Wants=docker.service", "After=docker.service lumiqo-nats.service", "EnvironmentFile=/etc/lumiqo/nats/clients/1000.env", "Restart=on-failure",
 		`WorkingDirectory=` + strings.ReplaceAll(dir, "%", "%%") + `/program`,
 		`ExecStart=:/usr/bin/nice -n 0 -- ` + unitQuote(executable) + ` "%%s" "$HOME" \; "" "line\x0a[Service]" "back\\slash\"quote" "スペース 空白"`,
 		`LUMIQOT_WORKFLOW_CONFIG=`, `LUMIQOT_WORKFLOW_STATE_DIR=`,

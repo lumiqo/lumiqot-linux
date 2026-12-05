@@ -31,6 +31,8 @@ Install trusted GitHub packages only. Setup and services execute arbitrary code
 as the non-root Lumiqot user. Never pass credentials in --param.
 Archives must contain regular files and directories within the package root.
 Install registers systemd services without starting or enabling them.
+Setup and services require Manager NATS provisioning and receive NATS_URL and
+NATS_TOKEN. Workflow programs manage their own Consumers.
 Resume retries the unfinished step. Uninstall keeps task repositories and state.
 
 Example .lumiqo/workflow.yaml
