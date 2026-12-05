@@ -82,7 +82,7 @@ func New(home, worker, workerConfig string) (*Installer, error) {
 	home = filepath.Clean(home)
 	config := filepath.Join(home, ".config", "lumiqot")
 	return &Installer{
-		root:     filepath.Join(config, "workflows"),
+		root:     filepath.Join(home, ".local", "share", "lumiqot", "workflows"),
 		home:     home,
 		registry: shortcut.Registry{Path: filepath.Join(config, "shortcuts.yaml")},
 		units:    systemUnits{directory: "/etc/systemd/system", call: systemCall},

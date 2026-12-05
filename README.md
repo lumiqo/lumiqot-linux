@@ -197,12 +197,13 @@ markers while an installation may need to resume. Worker discovers the
 nonempty, Issue-enabled repos on its normal next scan and provisions the
 `codex` label. Existing Worker Issue admission and authorization apply.
 
-Each instance lives under `~/.config/lumiqot/workflows/<id>/`, with
+Each instance lives under `~/.local/share/lumiqot/workflows/<id>/`, with
 `program/`, `state/` and `installation.yaml`. Setup and services receive
 the absolute paths through `LUMIQOT_WORKFLOW_CONFIG` and
 `LUMIQOT_WORKFLOW_STATE_DIR`. Use the state directory for durable data.
-The Shortcut Registry points to the configuration file. For example, an
-installed `pd` instance has a record like the following excerpt.
+The Global Shortcut Registry at `~/.config/lumiqot/shortcuts.yaml` stores
+the absolute path to each Workflow’s `installation.yaml` as its target.
+An installed `pd` instance has a record like the following excerpt.
 
 ```yaml
 version: 1
@@ -229,7 +230,7 @@ services:
     unit: lumiqot-workflow-pd-discovery.service
     command: [node, src/workflow.js]
     executable: /usr/local/bin/node
-state_directory: /home/lumiqo/.config/lumiqot/workflows/pd/state
+state_directory: /home/lumiqo/.local/share/lumiqot/workflows/pd/state
 setup_done: 1
 ```
 

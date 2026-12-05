@@ -26,7 +26,8 @@ func TestWorkflowCLI(t *testing.T) {
 		return cmd
 	}
 	if out, err := command("--help").CombinedOutput(); err != nil ||
-		!strings.Contains(string(out), ".lumiqo/workflow.yaml") || !strings.Contains(string(out), "--resume") {
+		!strings.Contains(string(out), ".lumiqo/workflow.yaml") || !strings.Contains(string(out), "--resume") ||
+		!strings.Contains(string(out), "~/.local/share/lumiqot/workflows/w1/installation.yaml") {
 		t.Fatalf("help: %q, %v", out, err)
 	}
 	if out, err := command("list", "--json").Output(); err != nil || string(out) != "[]\n" {
@@ -48,7 +49,7 @@ func TestWorkflowCLI(t *testing.T) {
 			t.Errorf("%v: stdout=%q, err=%v", args, out, err)
 		}
 	}
-	dir := filepath.Join(home, ".config", "lumiqot", "workflows", "pd")
+	dir := filepath.Join(home, ".local", "share", "lumiqot", "workflows", "pd")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}

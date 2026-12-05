@@ -260,6 +260,8 @@ func TestWorkflowLifecycle(t *testing.T) {
 	fake := newFakeGitea(t)
 	fake.loseCreateResponse = true
 	i.gitea = func(context.Context) (*gitea, error) { return fake.g, nil }
+	dir := filepath.Join(i.home, ".local", "share", "lumiqot", "workflows", "pd")
+	registry := shortcut.Registry{Path: filepath.Join(i.home, ".config", "lumiqot", "shortcuts.yaml")}
 	params := map[string]string{"target_repository": "unrelated/existing"}
 	if _, err := i.Install(ctx, "owner/workflow", "", "", nil); err == nil {
 		t.Fatal("accepted missing parameter")
@@ -271,8 +273,8 @@ func TestWorkflowLifecycle(t *testing.T) {
 	if err == nil || cfg == nil || cfg.ID != "pd" || cfg.Status != "failed" || cfg.Stage != "repositories" {
 		t.Fatalf("lost create response: %+v, %v", cfg, err)
 	}
-	record, err := i.registry.Resolve("pd")
-	if err != nil || record.Type != "workflow" || record.Target != filepath.Join(i.path("pd"), recordName) {
+	record, err := registry.Resolve("pd")
+	if err != nil || record.Type != "workflow" || record.Target != filepath.Join(dir, recordName) {
 		t.Fatalf("registry: %+v, %v", record, err)
 	}
 	cfg, err = i.Resume(ctx, "pd")
@@ -306,12 +308,26 @@ func TestWorkflowLifecycle(t *testing.T) {
 	if err != nil || cfg.Status != "installed" || cfg.Parameters["target_repository"] != params["target_repository"] {
 		t.Fatalf("resume: %+v, %v", cfg, err)
 	}
-	stateFile := filepath.Join(cfg.StateDirectory, "count")
+	stateDir := filepath.Join(dir, "state")
+	if cfg.StateDirectory != stateDir {
+		t.Fatalf("state directory: got %q, want %q", cfg.StateDirectory, stateDir)
+	}
+	unit := units.files["lumiqot-workflow-pd-discovery.service"]
+	for _, want := range []string{
+		"WorkingDirectory=" + strings.ReplaceAll(filepath.Join(dir, "program"), "%", "%%"),
+		"Environment=" + unitQuote("LUMIQOT_WORKFLOW_CONFIG="+filepath.Join(dir, recordName)),
+		"Environment=" + unitQuote("LUMIQOT_WORKFLOW_STATE_DIR="+stateDir),
+	} {
+		if !strings.Contains(unit, want+"\n") {
+			t.Errorf("generated unit is missing %q", want)
+		}
+	}
+	stateFile := filepath.Join(stateDir, "count")
 	count, err := os.ReadFile(stateFile)
 	if err != nil || string(count) != "run\nrun\n" {
 		t.Fatalf("unexpected setup retries: %q, %v", count, err)
 	}
-	data, err := os.ReadFile(filepath.Join(i.path("pd"), recordName))
+	data, err := os.ReadFile(filepath.Join(dir, recordName))
 	if err != nil || bytes.Contains(data, []byte(fake.g.token)) || !bytes.Contains(data, []byte(cfg.Revision)) {
 		t.Fatalf("bad installation record: %v", err)
 	}
@@ -333,7 +349,7 @@ func TestWorkflowLifecycle(t *testing.T) {
 	if err != nil || cfg.Status != "uninstalled" || len(units.files) != 0 {
 		t.Fatalf("uninstalled state: %+v, %v", cfg, err)
 	}
-	if _, err := os.Stat(filepath.Join(i.path("pd"), "program")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(dir, "program")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("program was retained: %v", err)
 	}
 	for _, retained := range []string{stateFile, gitPath} {

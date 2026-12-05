@@ -44,12 +44,12 @@ Example .lumiqo/workflow.yaml
       command: [node, src/workflow.js]
 
 Start a registered service with sudo systemctl start lumiqot-workflow-w1-discovery.service.
-LUMIQOT_WORKFLOW_CONFIG points to ~/.config/lumiqot/workflows/w1/installation.yaml.
+LUMIQOT_WORKFLOW_CONFIG points to ~/.local/share/lumiqot/workflows/w1/installation.yaml.
 Example fields in that file
   id: w1
   source: lumiqo/product-discovery-workflow
   status: installed
-  state_directory: /home/lumiqo/.config/lumiqot/workflows/w1/state
+  state_directory: /home/lumiqo/.local/share/lumiqot/workflows/w1/state
 
 See the README for the complete record and package constraints.
 `)
