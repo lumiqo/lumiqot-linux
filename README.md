@@ -76,6 +76,47 @@ fields set `environmentError` in status and preserve the last good document.
 Unchanged output is not rewritten. To restore automatic template updates,
 delete the custom template and refresh status.
 
+## Global Shortcut Registry
+
+Shortcuts share one ID namespace across all resource types for the managed
+Linux user. IDs contain at least two ASCII letters or digits. IDs and
+letter-only prefixes are normalized to lowercase. An automatic ID appends
+the next positive integer after the largest numeric suffix already used for
+that prefix, including retired IDs. The first suffix is 1.
+
+```sh
+lumiqot shortcut register --prefix w --type workflow --target /path/to/workflow
+lumiqot shortcut register --id pd --type workflow --target /path/to/workflow
+lumiqot shortcut resolve w1 --json
+lumiqot shortcut list
+lumiqot shortcut retire w1
+```
+
+Supply exactly one of `--id` and `--prefix` when registering. Type and target
+are required nonblank strings without control characters. The caller manages
+the referenced resource and can reserve an ID before the resource exists.
+Retirement is permanent and leaves the resource in place. Repeating retirement
+of a retired ID succeeds.
+
+- `register` prints the assigned ID, or `{"id":"w1"}` with `--json`.
+- `resolve` prints the type and target separated by a tab. JSON includes
+  `id`, `type`, `target`, and `retired: false`.
+- `list` sorts by ID in lexicographic order. Text output uses tab-separated
+  ID and state (`active` or `retired`), followed by type and target for
+  active records. JSON returns an array with the same fields as `resolve`
+  for active entries and just `id` and `retired: true` for retired entries.
+- `retire` returns no output on success.
+
+Exit status `0` means success, `2` indicates invalid arguments, and `1`
+indicates a registry error. Diagnostics go to stderr. Unknown and retired IDs
+have distinct diagnostics when resolving.
+
+The Registry lives in `~/.config/lumiqot/shortcuts.yaml`. Update it only with
+`lumiqot shortcut`. Keep the adjacent `shortcuts.yaml.lock` in place while
+the CLI is in use. Back up the complete YAML file, including retired entries.
+When restoring, use a snapshot that includes every registration and retirement
+that has already occurred. Losing those records can make old IDs reusable.
+
 ## Worker maintenance
 
 Package activation registers bundled skills under `~/.agents/skills` through
