@@ -3,27 +3,28 @@ set -euo pipefail
 export GOWORK=off
 
 if [[ $# != 11 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT ALLINO_REPO ALLINO_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT" >&2
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT COLLECTOR_REPO COLLECTOR_COMMIT" >&2
     exit 2
 fi
 version=$1
 worker_repo=$(cd -- "$2" && pwd)
 worker_ref=$3
-allino_repo=$(cd -- "$4" && pwd)
-allino_commit=$(git -C "$allino_repo" rev-parse --verify "$5^{commit}")
-gateway_repo=$(cd -- "$6" && pwd)
-gateway_ref=$7
-librarian_repo=$(cd -- "$8" && pwd)
-librarian_ref=$9
-remote_repo=$(cd -- "${10}" && pwd)
-remote_ref=${11}
+gateway_repo=$(cd -- "$4" && pwd)
+gateway_ref=$5
+librarian_repo=$(cd -- "$6" && pwd)
+librarian_ref=$7
+remote_repo=$(cd -- "$8" && pwd)
+remote_ref=$9
+collector_repo=$(cd -- "${10}" && pwd)
+collector_commit=$(git -C "$collector_repo" rev-parse --verify --end-of-options "${11}^{commit}")
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
 output=$(realpath -- "$output")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
-mkdir -p "$build_dir/worker/.deps/allino" "$build_dir/gateway" "$build_dir/librarian" "$build_dir/remote"
+mkdir -p "$build_dir/worker" "$build_dir/gateway" "$build_dir/librarian" \
+    "$build_dir/remote" "$build_dir/artifact-collector"
 copy_source() {
     local repo=$1 ref=$2 destination=$3 commit
     if [[ $ref == WORKTREE ]]; then
@@ -38,19 +39,16 @@ copy_source() {
     fi
 }
 copy_source "$worker_repo" "$worker_ref" "$build_dir/worker"
-git -C "$allino_repo" archive "$allino_commit" | tar -x -C "$build_dir/worker/.deps/allino"
 copy_source "$gateway_repo" "$gateway_ref" "$build_dir/gateway"
 copy_source "$librarian_repo" "$librarian_ref" "$build_dir/librarian"
 copy_source "$remote_repo" "$remote_ref" "$build_dir/remote"
-if [[ ! -f "$build_dir/worker/.deps/allino/job_queue.go" ]]; then
-    (cd "$build_dir/worker/.deps/allino" && patch -p1 < "$build_dir/worker/patches/allino-sql-queue.patch")
-fi
+copy_source "$collector_repo" "$collector_commit" "$build_dir/artifact-collector"
 
 # A disabled installation does not execute Worker during activation. Verify
 # that the selected source supports managed operation before creating releases.
 if ! worker_help=$(
     cd "$build_dir/worker"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go run ./cmd/lumiqo-worker -help 2>&1
+    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go run -buildvcs=false ./cmd/lumiqo-worker -help 2>&1
 ); then
     printf '%s\n' "$worker_help" >&2
     exit 1
@@ -67,7 +65,7 @@ fi
 
 if ! remote_help=$(
     cd "$build_dir/remote"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go run ./cmd/lumiqo-remote -help 2>&1
+    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go run -buildvcs=false ./cmd/lumiqo-remote -help 2>&1
 ); then
     printf '%s\n' "$remote_help" >&2
     exit 1
@@ -101,8 +99,8 @@ routes:
 EOF
 if ! (
     cd "$build_dir/gateway"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -o "$check_dir/bin/lumiqo-gateway" .
-    "$check_dir/bin/lumiqo-gateway" drain &&
+    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$check_dir/bin/lumiqo-gateway" . &&
+        "$check_dir/bin/lumiqo-gateway" drain &&
         XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/bin/lumiqo-gateway" validate -config "$check_dir/gateway.yaml" &&
         "$check_dir/bin/lumiqo-gateway" init --bundled-routes -config "$check_dir/bundled-routes.yaml" &&
         XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/bin/lumiqo-gateway" validate -config "$check_dir/bundled-routes.yaml"
@@ -114,7 +112,7 @@ fi
 copy_module_licenses() (
     target=$1
     license_root=$2
-    go list -deps -f '{{with .Module}}{{if not .Main}}{{printf "%s\t%s" .Path .Dir}}{{end}}{{end}}' \
+    go list -buildvcs=false -deps -f '{{with .Module}}{{if not .Main}}{{printf "%s\t%s" .Path .Dir}}{{end}}{{end}}' \
         "$target" | sort -u > "$build_dir/modules"
     shopt -s nullglob
     while IFS=$'\t' read -r module directory; do
@@ -160,8 +158,15 @@ for arch in amd64 arm64; do
             -o "$package/libexec/lumiqot/lumiqo-remote" ./cmd/lumiqo-remote
         copy_module_licenses ./cmd/lumiqo-remote "$package/licenses/remote"
     )
+    (
+        cd "$build_dir/artifact-collector"
+        go build -trimpath -buildvcs=false -ldflags="-s -w" \
+            -o "$package/bin/artifact-collector" .
+        copy_module_licenses . "$package/licenses/artifact-collector"
+    )
     cp cmd/lumiqot/services.json "$package/services.json"
     mkdir -p "$package/share/lumiqot"
+    printf '%s\n' "$collector_commit" > "$package/share/lumiqot/artifact-collector.commit"
     cp cmd/lumiqot/AGENTS-template.md cmd/lumiqot/AGENTS-Lumiqot-README.md \
         cmd/lumiqot/ENVIRONMENT-template.md "$package/share/lumiqot/"
     cp -a skills "$package/share/lumiqot/"

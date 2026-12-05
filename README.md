@@ -1,22 +1,37 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Librarian, Remote, and Gateway. Worker, Allino,
-Gateway, Librarian, and Remote inputs come from explicit Git commits and can use private repositories.
+Build the Linux CLI with the bundled Worker, Librarian, Remote, Gateway, and
+Artifact Collector. Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
 
 ```sh
 go test ./...
-scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT /path/to/allino ALLINO_COMMIT \
+scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/gateway GATEWAY_COMMIT /path/to/librarian LIBRARIAN_COMMIT \
-    /path/to/remote REMOTE_COMMIT
+    /path/to/remote REMOTE_COMMIT /path/to/artifact-collector COLLECTOR_COMMIT
 ```
 
-Build on Linux with Go 1.26 or newer, Python 3.11 or newer, Git, tar, and patch.
+Build on Linux with Go 1.26 or newer, Python 3.11 or newer, Git, and tar.
 The script archives the five input commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
 the active symlink. The installed Gateway is available at
 `/opt/lumiqo/distribution/current/bin/lumiqo-gateway`. Gateway configuration is prepared separately from package installation.
+
+Manager publishes `artifact-collector` on PATH through
+`/usr/local/bin/artifact-collector`, which points to the active package's
+`bin/artifact-collector`. The same command is available to managed Worker jobs.
+The archive records the full Collector source commit in
+`share/lumiqot/artifact-collector.commit`, a file covered by the package manifest.
+Use a Manager release that supports this link before installing the distribution.
+
+```sh
+artifact-collector --help
+artifact-collector scan /path/to/artifacts --definition /path/to/definition.yaml --json
+```
+
+Worker jobs with `LUMIQO_ARTIFACT_DIR` and `LUMIQO_ARTIFACT_DEFINITION` can use
+`artifact-collector` directly or pass `--json` for machine-readable results.
 
 ## Settings overview
 

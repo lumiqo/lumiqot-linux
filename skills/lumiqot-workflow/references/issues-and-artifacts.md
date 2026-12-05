@@ -59,7 +59,7 @@ artifacts:
 
 Worker は Issue 所属 repo の `results/<issue_number>/` を作り、AI プロセスに `LUMIQO_ARTIFACT_DIR` と `LUMIQO_ARTIFACT_DEFINITION`（いずれも絶対パス）、`LUMIQO_ISSUE_NUMBER`、`LUMIQO_REPOSITORY` を渡す。Issue に「`$LUMIQO_ARTIFACT_DIR/summary.report.md` に保存し、Git に反映する」と明記する。Gitea の Worker 識別名は `workflow.gitea/w4-report`、REST の slug は `workflow/w4-report`。リポジトリと Issue 番号を組み合わせて出力先を識別する。
 
-artifact-collector が PATH にある環境では `["artifact-collector", "scan", "--json"]` で上記の環境変数を使える。下流で検証する際は `["artifact-collector", "scan", str(output_dir), "--definition", str(definition), "--json"]` のように確定版のパスを明示する。終了コード 0 と JSON の `valid: true` を確認する。1 は成果物・件数の検証失敗、2 は引数・定義・I/O の失敗。scan が始まる前の失敗では JSON が出ない。collector は suffix・件数や任意の JSON Schema による検査を行う。Worker は定義の存在から出力先を割り当てるが、内容の解釈や collector の実行を完了条件にしない。実装と設定の正本は [Worker の Artifact 出力](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/WORKSPACES_V2.md#issue-の-artifact-出力) と [artifact-collector](https://github.com/lumiqo/artifact-collector)。
+Artifact Collector 同梱版の Lumiqot Linux では `["artifact-collector", "scan", "--json"]` で上記の環境変数を使える。下流で検証する際は `["artifact-collector", "scan", str(output_dir), "--definition", str(definition), "--json"]` のように確定版のパスを明示する。終了コード 0 と JSON の `valid: true` を確認する。1 は成果物・件数の検証失敗、2 は引数・定義・I/O の失敗。scan が始まる前の失敗では JSON が出ない。collector は suffix・件数や任意の JSON Schema による検査を行う。Worker は定義の存在から出力先を割り当てるが、内容の解釈や collector の実行を完了条件にしない。実装と設定の正本は [Worker の Artifact 出力](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/WORKSPACES_V2.md#issue-の-artifact-出力) と [artifact-collector](https://github.com/lumiqo/artifact-collector)。
 
 ## 確定 commit から読む
 
