@@ -76,6 +76,12 @@ fields set `environmentError` in status and preserve the last good document.
 Unchanged output is not rewritten. To restore automatic template updates,
 delete the custom template and refresh status.
 
+## Worker issue manual
+
+Package installation and updates install the bundled [Worker manual](cmd/lumiqot/WORKER.md)
+to `~/.local/share/lumiqot/docs/WORKER.md` for the managed Linux user. It covers
+issue submission, progress checks, and the `/ai` settings accepted by Worker.
+
 ## Global Shortcut Registry
 
 Shortcuts share one ID namespace across all resource types for the managed

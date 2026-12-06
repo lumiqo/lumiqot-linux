@@ -23,6 +23,17 @@ import (
 //go:embed lumiqot-worker.service
 var workerUnitFile []byte
 
+//go:embed WORKER.md
+var workerManual []byte
+
+func installWorkerManual(home string) error {
+	path := filepath.Join(home, ".local", "share", "lumiqot", "docs", "WORKER.md")
+	if err := writeAgentsFile(path, workerManual, true); err != nil {
+		return fmt.Errorf("install WORKER.md: %w", err)
+	}
+	return nil
+}
+
 const workerUnit = "lumiqot-worker.service"
 const packageRoot = "/opt/lumiqo/distribution"
 
@@ -86,6 +97,9 @@ func lifecycle(args []string) error {
 				return err
 			}
 			if err := installEnvironmentTemplate(home); err != nil {
+				return err
+			}
+			if err := installWorkerManual(home); err != nil {
 				return err
 			}
 			if err := syncBundledSkills(home, packageRoot, true); err != nil {
