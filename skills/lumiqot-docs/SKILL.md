@@ -17,5 +17,6 @@ These manuals describe the Lumiqot configuration for `{{ .Home }}`.
 
 - For troubleshooting stuck jobs, retained work, and repository renames, consult [Worker troubleshooting](references/worker-diagnose.md).
 - Before publishing services or APIs externally, consult [Gateway publication](references/gateway-publish.md).
+- For optional authenticated browser access to managed Gitea, consult [Gitea web access](references/gitea-web-access.md).
 
 Execute CLI commands as argument arrays and use exit status and JSON / REST contracts. Issue writes require an explicitly authorized workflow caller. AI agents running inside Worker save results in the worktree and leave publishing and issue responses to Worker. Install trusted scripts and dependencies.
