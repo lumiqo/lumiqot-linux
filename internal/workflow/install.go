@@ -32,6 +32,7 @@ type taskRepository struct {
 
 type registration struct {
 	Metadata
+	RootAuthor   int64          `json:"root_author"`
 	Version      int            `json:"version"`
 	WorkflowID   string         `json:"workflow_id"`
 	Digest       string         `json:"source_sha256"`
@@ -55,12 +56,11 @@ type workerResources struct {
 }
 
 type RootIssue struct {
-	URL        string            `json:"url"`
-	Label      string            `json:"label"`
-	LabelID    int64             `json:"label_id"`
-	Marker     string            `json:"marker"`
-	AuthorIDs  []int64           `json:"author_ids"`
-	BodyByType map[string]string `json:"body_by_type"`
+	URL       string  `json:"url"`
+	Label     string  `json:"label"`
+	LabelID   int64   `json:"label_id"`
+	AuthorIDs []int64 `json:"author_ids"`
+	Body      string  `json:"body"`
 }
 
 type Result struct {
@@ -81,15 +81,11 @@ type Result struct {
 
 func (r registration) result(resources workerResources) Result {
 	url := r.Repository.Host + "/" + r.Repository.Name
+	marker := "<!-- lumiqot-workflow-root:" + r.WorkflowID + " -->"
 	root := RootIssue{
 		URL:   r.Repository.Host + "/api/v1/repos/" + r.Repository.Name + "/issues",
-		Label: "codex", LabelID: resources.CodexLabelID, AuthorIDs: r.RootAuthors,
-		Marker: "<!-- lumiqot-workflow-root:" + r.WorkflowID + " -->", BodyByType: make(map[string]string),
-	}
-	for _, kind := range r.RootTypes {
-		root.BodyByType[kind] = root.Marker + "\n/ai artifact-type " + kind + "\n\n" +
-			"Write the requested output under `$LUMIQO_ARTIFACT_DIR` at these relative paths:\n\n- " +
-			strings.Join(r.Artifacts[kind], "\n- ") + "\n"
+		Label: "codex", LabelID: resources.CodexLabelID, AuthorIDs: []int64{r.RootAuthor},
+		Body: marker + "\n/ai artifact-type " + artifactType + "\n\n" + outputInstructions + "\n",
 	}
 	return Result{
 		Name: r.Name, Description: r.Description, WorkflowID: r.WorkflowID, Repository: "workflow.gitea/" + r.Name,
@@ -210,7 +206,7 @@ func load(dir string) (registration, error) {
 	if err != nil {
 		return r, err
 	}
-	if json.Unmarshal(data, &r) != nil || r.Version != 1 || r.Name != filepath.Base(dir) ||
+	if json.Unmarshal(data, &r) != nil || (r.Version != 1 && r.Version != 2) || r.Name != filepath.Base(dir) ||
 		r.Metadata.validate() != nil || r.UID != os.Getuid() ||
 		r.StateDir != filepath.Join(dir, "state") ||
 		!instancePattern.MatchString(strings.TrimPrefix(r.WorkflowID, "wf-")) || !strings.HasPrefix(r.WorkflowID, "wf-") ||
@@ -284,7 +280,7 @@ func (i *Installer) Install(ctx context.Context, source []byte) (Result, error) 
 				return err
 			}
 			r = registration{
-				Version: 1, Metadata: meta, WorkflowID: fmt.Sprintf("wf-%x", randBytes()), Digest: digest,
+				Version: 2, Metadata: meta, WorkflowID: fmt.Sprintf("wf-%x", randBytes()), Digest: digest,
 				Status: "installing", CreatedAt: time.Now().UTC().Truncate(time.Second),
 				Repository: taskRepository{Name: namespace + "/" + meta.Name},
 				StateDir:   filepath.Join(dir, "state"), WorkerPath: i.worker, WorkerConfig: i.workerConfig,
@@ -295,6 +291,9 @@ func (i *Installer) Install(ctx context.Context, source []byte) (Result, error) 
 			}
 		} else if err != nil {
 			return err
+		}
+		if r.Version != 2 {
+			return errors.New("workflow name belongs to a previous SDK registration; use a new name")
 		}
 		if r.Status == "retired" || r.Status == "retiring" {
 			return errors.New("workflow name is retired; use a new name")
@@ -383,6 +382,20 @@ func (i *Installer) provision(ctx context.Context, dir string, r *registration, 
 	if repo.InstanceID != g.InstanceID || repo.Host != g.URL {
 		return resources, errors.New("managed Gitea instance differs from the registration")
 	}
+	var actor struct {
+		ID int64 `json:"id"`
+	}
+	if err := g.request(ctx, "GET", "user", nil, &actor); err != nil || actor.ID <= 0 {
+		return resources, errors.New("cannot verify managed Gitea account for root Issue admission")
+	}
+	if r.RootAuthor == 0 {
+		r.RootAuthor = actor.ID
+		if err := save(dir, *r); err != nil {
+			return resources, err
+		}
+	} else if r.RootAuthor != actor.ID {
+		return resources, errors.New("managed Gitea account differs from the registered root author")
+	}
 	if !repo.Published {
 		if _, err := i.workerCall(ctx, "-mode", "workflow-organization"); err != nil {
 			return resources, errors.New("Worker could not reserve the private workflow organization")
@@ -460,14 +473,12 @@ func writeTree(tree string, m Metadata, source []byte) error {
 	if err := os.WriteFile(filepath.Join(tree, "workflow.py"), source, 0600); err != nil {
 		return err
 	}
-	for kind, paths := range m.Artifacts {
-		data, err := artifactDefinition(kind, paths)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(artifacts, kind+".yaml"), data, 0600); err != nil {
-			return err
-		}
+	data, err := artifactDefinition()
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(artifacts, artifactType+".yaml"), data, 0600); err != nil {
+		return err
 	}
 	if len(m.Repositories) == 0 {
 		return nil

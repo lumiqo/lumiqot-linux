@@ -6,7 +6,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -19,19 +18,22 @@ const MaxSourceSize = 1 << 20
 
 var (
 	namePattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
-	artifactPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 	shaPattern      = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	instancePattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	identityPattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$`)
 )
 
+const artifactType = "workflow-results"
+
+const outputInstructions = "Write `$LUMIQO_ARTIFACT_DIR/results.jsonl` as UTF-8 with one JSON value per line. " +
+	"Create a zero-byte file for zero results. Do not include blank lines. " +
+	"Put attachments under `$LUMIQO_ARTIFACT_DIR/files/` and list their relative paths " +
+	"in the relevant JSON object's `files` array (for example, `files/report.md`)."
+
 type Metadata struct {
-	Name         string              `toml:"name" json:"name"`
-	Description  string              `toml:"description" json:"description"`
-	Repositories []string            `toml:"repositories" json:"repositories,omitempty"`
-	RootTypes    []string            `toml:"root_types" json:"root_types"`
-	RootAuthors  []int64             `toml:"root_authors" json:"root_authors"`
-	Artifacts    map[string][]string `toml:"artifacts" json:"artifacts"`
+	Name         string   `toml:"name" json:"name"`
+	Description  string   `toml:"description" json:"description"`
+	Repositories []string `toml:"repositories" json:"repositories,omitempty"`
 }
 
 // inlineBlocks extracts PEP 723 comment blocks as data. The UV resolver
@@ -129,45 +131,11 @@ func Parse(source []byte) (Metadata, error) {
 }
 
 func (m Metadata) validate() error {
-	if !namePattern.MatchString(m.Name) || strings.TrimSpace(m.Description) == "" ||
-		len(m.Description) > 1024 || strings.ContainsFunc(m.Description, unicode.IsControl) {
-		return errors.New("lumiqot requires a 2–63 character lowercase name and a nonempty, single-line description")
+	if !namePattern.MatchString(m.Name) {
+		return errors.New("lumiqot requires a 2–63 character lowercase name")
 	}
-	if len(m.RootTypes) == 0 || len(m.RootAuthors) == 0 || len(m.Artifacts) > 32 {
-		return errors.New("lumiqot requires root_types, root_authors and at most 32 artifact types")
-	}
-	authors := make(map[int64]bool)
-	for _, author := range m.RootAuthors {
-		if author <= 0 || authors[author] {
-			return errors.New("root_authors must contain distinct positive Gitea user IDs")
-		}
-		authors[author] = true
-	}
-	roots := make(map[string]bool)
-	for _, kind := range m.RootTypes {
-		if len(m.Artifacts[kind]) == 0 || roots[kind] {
-			return errors.New("root_types must be distinct and included in artifacts")
-		}
-		roots[kind] = true
-	}
-	for kind, paths := range m.Artifacts {
-		if !artifactPattern.MatchString(kind) || len(paths) == 0 || len(paths) > 32 {
-			return errors.New("artifact types require a lowercase name and 1–32 file paths")
-		}
-		seen := make(map[string]bool)
-		for _, file := range paths {
-			if !validPath(file) || len(file) > 255 || strings.TrimSpace(path.Base(file)) == "" || seen[file] {
-				return errors.New("artifact paths must be distinct, safe relative file paths")
-			}
-			seen[file] = true
-		}
-		for file := range seen {
-			for parent := path.Dir(file); parent != "."; parent = path.Dir(parent) {
-				if seen[parent] {
-					return errors.New("an artifact file cannot also be an artifact directory")
-				}
-			}
-		}
+	if len(m.Description) > 1024 || strings.ContainsFunc(m.Description, unicode.IsControl) {
+		return errors.New("description must be a single line of at most 1024 bytes")
 	}
 	if len(m.Repositories) > 16 {
 		return errors.New("at most 16 related repositories are supported")
@@ -219,17 +187,12 @@ func (m Metadata) workspace() ([]byte, error) {
 	return yaml.Marshal(map[string]any{"version": 2, "repositories": repos})
 }
 
-func artifactDefinition(kind string, paths []string) ([]byte, error) {
-	suffixes := make([]string, len(paths))
-	for index, file := range paths {
-		suffixes[index] = path.Base(file)
-	}
-	slices.Sort(suffixes)
-	suffixes = slices.Compact(suffixes)
+func artifactDefinition() ([]byte, error) {
 	return yaml.Marshal(map[string]any{
-		"version": 1, "name": kind,
-		"artifacts": map[string]any{kind: map[string]any{
-			"suffixes": suffixes, "min_count": len(paths), "max_count": len(paths),
+		"version": 1, "name": artifactType,
+		"artifacts": map[string]any{artifactType: map[string]any{
+			"suffixes": []string{"results.jsonl"}, "min_count": 1, "max_count": 1,
+			"schema": map[string]any{},
 		}},
 	})
 }

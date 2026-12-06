@@ -141,12 +141,9 @@ Workflow SDK uses the managed tea login and `artifact-collector` on the
 service PATH. Install runs dependency builds and Python with the runtime
 user's permissions. Keep credentials out of scripts and dependency URLs.
 
-Use the [report example](https://github.com/lumiqo/lumiqot-workflow-sdk-python/blob/main/examples/workflow.py).
-Set `root_authors` to the numeric IDs of the managed Gitea accounts that
-will submit root Issues. The authenticated Gitea API `GET /api/v1/user` returns
-the calling account's `id`. The example uses the SDK's Git distribution and
-the installer locks the resolved dependency revisions locally. You can use
-a Git commit in the dependency reference to pin the SDK before installing.
+Use the [Map/Reduce script](https://github.com/lumiqo/lumiqot-workflow-sdk-python/blob/main/examples/workflow.py).
+Its PEP 723 dependency uses the SDK's Git distribution. You can pin the SDK
+commit in the dependency URL. The installer locks resolved dependencies.
 
 ```sh
 lumiqot workflow install < workflow.py > installed.json
@@ -159,55 +156,48 @@ blocks. The PEP 723 `script` block specifies `requires-python` and
 | Field | Value |
 | --- | --- |
 | `name` | 2–63 lowercase ASCII letters, digits or hyphens, starting with a letter or digit |
-| `description` | Nonempty single-line description |
+| `description` | Optional single-line description |
 | `repositories` | Optional Worker identifiers in `owner/repo` (GitHub) or `owner.gitea/repo` (Internal Gitea) form. Up to 16 existing repos become read-only workspace members on `main`, with aliases `related-1`, `related-2`, etc. An alias matching the primary name gets a `-repo` suffix. Worker resolves these repos and verifies access when it prepares the Issue workspace. |
-| `root_authors` | Nonempty list of permitted managed Gitea numeric user IDs |
-| `root_types` | Nonempty list of artifact types that can start a workflow |
-| `[artifacts]` | Each type maps to the expected relative file paths. Include root and any follow-up types. The installer generates a Worker definition per type and the SDK checks the exact paths of published artifacts. |
 
-The installer validates metadata before running Python, resolves dependencies
-with the shared uv cache and initializes the private `workflow/NAME`
-repository on `main`. The initial commit contains the original script,
-generated artifact definitions and, when configured, the workspace v2
-manifest. Worker prepares the `codex` label and the `+local` repository.
-The script uses `script_workflow()` and `await workflow.run()` to load the
-registered repository, SQLite state, and NATS configuration. The daemon uses
-the same NATS credentials file as Worker, including an explicit
-`nats.credentials_file` override in Worker configuration. The SDK
-signals readiness to systemd after binding its durable JetStream consumer.
-Install returns one JSON object on stdout after that signal. Stage timings
-go to stderr and program logs go to the unit journal.
+The installer validates metadata, resolves dependencies with the shared uv
+cache and initializes a private `workflow/NAME` repository on `main`. The
+initial commit contains the submitted script, the common
+`.lumiqo/artifacts/workflow-results.yaml` definition, and a workspace v2
+manifest when related repositories are configured. Worker prepares the
+`codex` label and the `+local` repository.
+
+Call the script's `@workflow` entry point from the Python main block. The
+SDK configures the registered Gitea identity, SQLite state and durable
+JetStream consumer. The service uses the same NATS credentials file as
+Worker, including an explicit `nats.credentials_file` override. Install
+returns one JSON object on stdout after SDK readiness. Stage timings go
+to stderr and program logs go to the unit journal.
 
 ### Submit a root Issue
 
-Use a managed Gitea account listed in `root_issue.author_ids` that can create
-an Issue and apply the label in the private repository. In the Gitea UI, open
-the returned `url` and create an Issue with the `codex` label. For the report
-example, use the contents of `root_issue.body_by_type.report` as the first
-part of the Issue body. Append the work to perform, for example, “Write
-a short Markdown report summarizing the initial workflow commit.”
+Create a labeled Issue in the returned repository using the managed Gitea
+account identified in `root_issue.author_ids`. The installer derives this
+ID from the Worker's managed Gitea credentials. Use `root_issue.body` as
+the first part of the Issue body and append the work for the root task.
+The returned body includes the root marker, the artifact directive and the
+common JSONL output instructions.
 
-REST callers can POST to `root_issue.url` with this payload shape
-(`jq` reads fields directly from the install result). Use the caller's
-existing authenticated Gitea client to send the payload.
+REST callers can POST this payload to `root_issue.url` using an existing
+authenticated Gitea client.
 
 ```sh
-jq --arg title 'Verify script workflow' \
-   --arg task 'Write a short Markdown report summarizing the initial workflow commit.' \
-   '{title: $title,
-     body: (.root_issue.body_by_type.report + "\n" + $task),
-     labels: [.root_issue.label_id]}' installed.json
+jq --arg title 'Competitive research brief' \
+   --arg task 'Write one JSON record with the product category and comparison criteria.' \
+   '{title: $title, body: (.root_issue.body + "\n" + $task), labels: [.root_issue.label_id]}' \
+   installed.json
 ```
 
-The exact marker and `/ai artifact-type report` each occupy a separate line.
-The user posting the Issue must match the SDK allowlist. The Worker admits
-the labeled Issue and provides `$LUMIQO_ARTIFACT_DIR` to its execution. Check
-the completion event's `artifact_commit` for the published SHA and
-`results/<issue_number>/report.md` in the returned `artifact_repository`.
-The sample logs `Verified report for Issue` after the SDK reads and validates
-the published artifact. The install result also identifies the managed
-Gitea instance, source repository, initial `commit_sha`, `workflow_id` and
-the systemd `unit`. The installer does not submit a root Issue.
+Worker provides `$LUMIQO_ARTIFACT_DIR` for the root and each child Issue.
+A verified `results/<issue_number>/results.jsonl` in the companion
+repository becomes the task's result. The SDK starts the async workflow
+with the verified root records and generates subsequent Issue bodies.
+The install response identifies the Gitea instance, repository, initial
+`commit_sha`, `workflow_id`, `artifact_repository` and systemd `unit`.
 
 ### Retry, restart and uninstall
 
@@ -230,7 +220,8 @@ the systemd `unit`. The installer does not submit a root Issue.
   Issues, `+local` artifacts, JetStream consumers and the local registration
   and state under `~/.local/share/lumiqot/script-workflows` are retained.
   Registrations from earlier versions remain on disk and their units
-  continue to be managed through systemd.
+  continue to be managed through systemd. Use a fresh name to install the
+  v2 script.
 
 ## Worker maintenance
 

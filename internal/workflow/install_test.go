@@ -128,6 +128,8 @@ func (f *fakeGitea) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	output := json.NewEncoder(w)
 	switch r.Method + " " + r.URL.Path {
+	case "GET /api/v1/user":
+		_ = output.Encode(map[string]int{"id": 17})
 	case "POST /api/v1/orgs/workflow/repos":
 		var body struct {
 			Name          string `json:"name"`
@@ -214,10 +216,6 @@ const demoScript = `# /// script
 # name = "demo"
 # description = "Workflow test"
 # repositories = ["other.gitea/review", "owner/shared"]
-# root_types = ["report"]
-# root_authors = [1]
-# [artifacts]
-# report = ["report.md"]
 # ///
 raise AssertionError("The fixture must never execute this source")
 `
@@ -291,11 +289,13 @@ func TestScriptInstallerResumesAndRetires(t *testing.T) {
 		t.Fatalf("same script did not converge on one service and repo: %+v, %v", result, err)
 	}
 	if result.Repository != "workflow.gitea/demo" || result.RootIssue.LabelID != 42 ||
-		!strings.Contains(result.RootIssue.BodyByType["report"], result.RootIssue.Marker+"\n/ai artifact-type report\n") {
+		!reflect.DeepEqual(result.RootIssue.AuthorIDs, []int64{17}) ||
+		!strings.Contains(result.RootIssue.Body, "<!-- lumiqot-workflow-root:"+result.WorkflowID+" -->\n/ai artifact-type workflow-results\n") ||
+		!strings.Contains(result.RootIssue.Body, "results.jsonl") {
 		t.Fatalf("invalid root issue contract: %+v", result)
 	}
 	for file, want := range map[string]string{
-		"workflow.py": demoScript, ".lumiqo/artifacts/report.yaml": "report.md",
+		"workflow.py": demoScript, ".lumiqo/artifacts/workflow-results.yaml": "results.jsonl",
 		".lumiqo/workspace.yaml": "provider: gitea",
 	} {
 		out, err := git(ctx, f.gitPath(result.Slug), nil, "show", result.CommitSHA+":"+file)
@@ -350,10 +350,7 @@ func TestScriptMetadata(t *testing.T) {
 		{"invalid repo", "other.gitea/review", "https://gitea/review"},
 		{"duplicate repo", "owner/shared", "OTHER.gitea/review"},
 		{"local repo", "other.gitea/review", "other.local.gitea/review"},
-		{"invalid author", "root_authors = [1]", "root_authors = [0]"},
-		{"undefined root", `root_types = ["report"]`, `root_types = ["missing"]`},
-		{"unsafe artifact", `["report.md"]`, `["../report.md"]`},
-		{"conflicting paths", `["report.md"]`, `["report.md", "report.md/other.md"]`},
+		{"legacy metadata", `name = "demo"`, "name = \"demo\"\n# root_types = [\"report\"]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := Parse([]byte(strings.Replace(demoScript, tc.old, tc.replacement, 1))); err == nil {
@@ -362,6 +359,11 @@ func TestScriptMetadata(t *testing.T) {
 		})
 	}
 	if _, err := Parse([]byte(strings.ReplaceAll(demoScript, "\n", "\r\n"))); err != nil {
+		t.Fatal(err)
+	}
+	minimal := "# /// script\n# requires-python = \">=3.11\"\n# dependencies = []\n# ///\n\n" +
+		"# /// lumiqot\n# name = \"minimal\"\n# ///\n"
+	if _, err := Parse([]byte(minimal)); err != nil {
 		t.Fatal(err)
 	}
 }
