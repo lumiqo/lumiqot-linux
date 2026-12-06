@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type fakeUnits struct {
@@ -303,9 +304,61 @@ func TestScriptInstallerResumesAndRetires(t *testing.T) {
 			t.Fatalf("committed %s: %q, %v", file, out, err)
 		}
 	}
+	agents, err := git(ctx, f.gitPath(result.Slug), nil, "show", result.CommitSHA+":AGENTS.md")
+	if err != nil || agents != string(taskAgents) {
+		t.Fatalf("initial commit lacks the task instructions: %v", err)
+	}
+	// The generated file must describe the same output used by the root
+	// Issue and SDK child Issues, including the stricter SDK verification.
+	for _, want := range []string{
+		"both root and child Issues", "workflow-results",
+		"$LUMIQO_ARTIFACT_DIR/results.jsonl", "UTF-8", "one valid JSON value per physical line",
+		"no blank lines", "zero-byte", "8 MiB", "files/report.md", "Git LFS pointer",
+		"LUMIQO_ARTIFACT_TYPE", "LUMIQO_ARTIFACT_DEFINITION", "LUMIQO_ISSUE_NUMBER", "LUMIQO_REPOSITORY",
+		"repository, commit SHA, and path", "one-based physical JSONL line",
+	} {
+		if !strings.Contains(agents, want) {
+			t.Errorf("committed AGENTS.md lacks %q", want)
+		}
+	}
+	_, example, ok := strings.Cut(agents, "```jsonl\n")
+	example, _, closed := strings.Cut(example, "\n```")
+	if !ok || !closed {
+		t.Fatal("AGENTS.md lacks a fenced JSONL example")
+	}
+	for _, line := range strings.Split(example, "\n") {
+		if !json.Valid([]byte(line)) {
+			t.Errorf("invalid JSONL example line: %q", line)
+		}
+	}
+	bare := f.gitPath(result.Slug)
+	userTree := filepath.Join(t.TempDir(), "user-tree")
+	if _, err := git(ctx, bare, nil, "worktree", "add", "--detach", userTree, "main"); err != nil {
+		t.Fatal(err)
+	}
+	const userInstructions = "# User-maintained task instructions\n"
+	writeFile(t, filepath.Join(userTree, "AGENTS.md"), userInstructions, 0644)
+	if _, err := git(ctx, userTree, nil, "add", "AGENTS.md"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(ctx, userTree, nil, "-c", "user.name=Test User", "-c", "user.email=user@example.test",
+		"commit", "-m", "Customize task instructions"); err != nil {
+		t.Fatal(err)
+	}
+	userHead, err := git(ctx, userTree, nil, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(ctx, bare, nil, "update-ref", "refs/heads/main", strings.TrimSpace(userHead), result.CommitSHA); err != nil {
+		t.Fatal(err)
+	}
 	again, err := i.Install(ctx, source)
 	if err != nil || !reflect.DeepEqual(again, result) || units.starts != 1 {
 		t.Fatalf("active retry changed the result: %+v, %v", again, err)
+	}
+	agents, err = git(ctx, bare, nil, "show", "main:AGENTS.md")
+	if err != nil || agents != userInstructions {
+		t.Fatalf("reinstall changed user instructions: %q, %v", agents, err)
 	}
 	if _, err := i.Install(ctx, append([]byte(demoScript), '\n')); err == nil {
 		t.Fatal("accepted a different source under the same name")
@@ -336,6 +389,33 @@ func TestScriptInstallerResumesAndRetires(t *testing.T) {
 	cfg, err := load(filepath.Join(i.root, result.Name))
 	if err != nil || cfg.Status != "retired" {
 		t.Fatalf("missing tombstone: %v, %v", cfg.Status, err)
+	}
+}
+
+func TestInitialTaskCommitResumesLegacyIntent(t *testing.T) {
+	source := []byte(demoScript)
+	meta, err := Parse(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := filepath.Join(t.TempDir(), "tree")
+	if err := writeTree(tree, meta, source); err != nil {
+		t.Fatal(err)
+	}
+	r := registration{CreatedAt: time.Unix(1700000000, 0), Repository: taskRepository{Name: "workflow/demo"}}
+	legacy, err := initialCommit(t.Context(), t.TempDir(), tree, r.Repository.Name, r.CreatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Repository.Commit = legacy
+	bare := t.TempDir()
+	got, err := initialTaskCommit(t.Context(), bare, tree, r)
+	if err != nil || got != legacy {
+		t.Fatalf("changed the saved creation intent: %q, %v", got, err)
+	}
+	paths, err := git(t.Context(), bare, nil, "ls-tree", "--name-only", got)
+	if err != nil || strings.Contains(paths, "AGENTS.md") {
+		t.Fatalf("unexpected legacy commit tree: %q, %v", paths, err)
 	}
 }
 

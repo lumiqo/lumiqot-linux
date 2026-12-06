@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,9 @@ import (
 )
 
 const recordName = "registration.json"
+
+//go:embed task-agents.md
+var taskAgents []byte
 
 type taskRepository struct {
 	Host       string `json:"host"`
@@ -436,7 +440,7 @@ func publishSource(ctx context.Context, dir string, r *registration, g *gitea, s
 		return err
 	}
 	repo := &r.Repository
-	commit, err := initialCommit(ctx, bare, tree, repo.Name, r.CreatedAt)
+	commit, err := initialTaskCommit(ctx, bare, tree, *r)
 	if err != nil {
 		return err
 	}
@@ -463,6 +467,23 @@ func publishSource(ctx context.Context, dir string, r *registration, g *gitea, s
 	}
 	repo.Published = true
 	return save(dir, *r)
+}
+
+func initialTaskCommit(ctx context.Context, bare, tree string, r registration) (string, error) {
+	repo := r.Repository
+	if repo.Commit != "" {
+		// An older installer may have saved the original commit before
+		// finishing publication. Resume with that exact tree if it matches.
+		commit, err := initialCommit(ctx, bare, tree, repo.Name, r.CreatedAt)
+		if err != nil || commit == repo.Commit {
+			return commit, err
+		}
+	}
+	if err := writeSource(filepath.Join(tree, "AGENTS.md"), taskAgents); err != nil {
+		return "", err
+	}
+	// When resuming, the index already contains the other task files.
+	return initialCommit(ctx, bare, tree, repo.Name, r.CreatedAt)
 }
 
 func writeTree(tree string, m Metadata, source []byte) error {
