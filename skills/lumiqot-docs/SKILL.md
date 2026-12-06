@@ -1,16 +1,21 @@
 ---
 name: lumiqot-docs
-description: Use the local Lumiqot manuals to submit Worker issues, configure execution directives, build Python workflows, consume issue events, and read Git artifacts.
+description: Reference manuals for Lumiqot. Consult when you need to understand Issue Worker or Workflow specifications, troubleshoot Lumiqot, or publish services and APIs externally.
 ---
 
 # Lumiqot documentation
 
+Consult only the relevant reference when additional information is needed. Routine operations using known commands do not require reading these manuals.
+
 These manuals describe the Lumiqot configuration for `{{ .Home }}`.
 
-- For managed repositories, issue submission, `/ai` directives, branches, and dependencies, read [Worker](references/worker.md).
-- For Python workflow design and SDK behavior, read [Workflow](references/workflow.md).
-- For script installation and service operation, read [Distribution and operation](references/package.md).
-- For task submission, authorization, and artifact validation, read [Issues and artifacts](references/issues-and-artifacts.md).
-- For SDK subscriptions and event recovery, read [JetStream subscriptions](references/jetstream.md).
+- For details about managed repositories, issue submission, `/ai` directives, branches, and dependencies, consult [Worker](references/worker.md).
+- For Python workflow design and SDK behavior, consult [Workflow](references/workflow.md).
+- For script installation and service operation, consult [Distribution and operation](references/package.md).
+- For task submission, authorization, and artifact validation, consult [Issues and artifacts](references/issues-and-artifacts.md).
+- For SDK subscriptions and event recovery, consult [JetStream subscriptions](references/jetstream.md).
+
+- For troubleshooting stuck jobs, retained work, and repository renames, consult [Worker troubleshooting](references/worker-diagnose.md).
+- Before publishing services or APIs externally, consult [Gateway publication](references/gateway-publish.md).
 
 Execute CLI commands as argument arrays and use exit status and JSON / REST contracts. Issue writes require an explicitly authorized workflow caller. AI agents running inside Worker save results in the worktree and leave publishing and issue responses to Worker. Install trusted scripts and dependencies.

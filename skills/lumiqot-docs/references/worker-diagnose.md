@@ -1,15 +1,10 @@
----
-name: lumiqot-worker-diagnose
-description: Diagnose stuck Lumiqot Worker jobs and repository rename problems, inspect retained work, and perform authorized recovery of jobs or persistent-local repository mappings.
----
-
 # Diagnose Lumiqot Worker jobs
 
 Determine where processing stopped, what work survives, and which recovery path applies. A healthy Worker service does not imply that an issue is progressing. A bot comment saying “Codex run finished” or `Status: implementing` is a report of the agent run, not proof of commit, push, or issue completion.
 
-Use [inspection.md](references/inspection.md) for commands and targeted database queries. Run them on the host and as the user that actually runs Worker. Discover the active service command, config, package and `state_dir`; do not assume the current checkout or a connected remote is that deployment. If the user names `lumiqot-test-deploy`, inspect its installed script and transport and use `--check`; do not invoke its default deployment mode to diagnose. Use the deployment's connection records when necessary. Do not hardcode a particular machine, account, repository, issue, or job ID into the investigation.
+Use [inspection.md](inspection.md) for commands and targeted database queries. Run them on the host and as the user that actually runs Worker. Discover the active service command, config, package and `state_dir`; do not assume the current checkout or a connected remote is that deployment. If the user names `lumiqot-test-deploy`, inspect its installed script and transport and use `--check`; do not invoke its default deployment mode to diagnose. Use the deployment's connection records when necessary. Do not hardcode a particular machine, account, repository, issue, or job ID into the investigation.
 
-For a repository rename/transfer, an old persistent-local name, or a companion name collision, read [rename-recovery.md](references/rename-recovery.md). Distinguish source-repository continuity from renaming its internal storage. Verify immutable identities before changing mappings; a successful rename in `tea` alone does not update Worker state.
+For a repository rename/transfer, an old persistent-local name, or a companion name collision, read [rename-recovery.md](rename-recovery.md). Distinguish source-repository continuity from renaming its internal storage. Verify immutable identities before changing mappings; a successful rename in `tea` alone does not update Worker state.
 
 ## Gather evidence
 
@@ -33,7 +28,7 @@ Start with targeted time windows and jobs. State, patches, sessions, and config 
 | Cleanup/archive failure | Diagnose storage, permissions, process identity and blocks. Operator `cleanup` only retries evidence preservation/worktree removal; it does not run Codex or publish changes. |
 | `done`/pushed but issue still appears open | Compare the actual remote, close/outbox state, and latest turn. Do not rerun implementation just to repeat delivery or close. |
 | Persistent `repo_blocks` entry | A comment or restart does not clear it. Inspect all relevant processes, PID namespace, boot/start identity, worktrees and remote state before considering manual repair. |
-| Repository renamed/transferred, stale companion name, or companion name collision | Follow [rename recovery](references/rename-recovery.md). Check identity, saved references and duplicate intake before repairing names; restarting alone does not migrate jobs. |
+| Repository renamed/transferred, stale companion name, or companion name collision | Follow [rename recovery](rename-recovery.md). Check identity, saved references and duplicate intake before repairing names; restarting alone does not migrate jobs. |
 
 ### Can a comment recover this issue?
 

@@ -243,9 +243,7 @@ The install response identifies the Gitea instance, repository, initial
 
 Package activation registers bundled skills under `~/.agents/skills` through
 links to the active package, with `lumiqot-docs` linked to its rendered
-user-local generation. `lumiqot-worker-diagnose` covers stuck issue/job
-investigation, retained artifacts, and choosing between a follow-up comment and
-operator recovery. Its source is [SKILL.md](skills/lumiqot-worker-diagnose/SKILL.md).
+user-local generation. `lumiqot-docs` includes [Worker troubleshooting](skills/lumiqot-docs/references/worker-diagnose.md) and [Gateway publication](skills/lumiqot-docs/references/gateway-publish.md). Consult the relevant manual as needed.
 New directories under `skills/` are packaged and registered automatically;
 existing user-owned entries with the same name are preserved.
 

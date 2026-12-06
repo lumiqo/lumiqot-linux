@@ -1,8 +1,3 @@
----
-name: lumiqot-gateway-publish
-description: Inspect and publish HTTP services through Lumiqot Gateway using the lumiqot CLI. Use for Bearer-authenticated API and MCP routes, GitHub App webhooks, and public hostname forwarding to local web services.
----
-
 # Publish services through Lumiqot Gateway
 
 Lumiqo Gateway runs as a Linux user service, including on WSL. It handles Bearer-authenticated API and MCP paths, signed GitHub webhook paths, and public forwarding by hostname. Run the CLI as the user who runs the Gateway. Its configuration is stored in `~/.config/lumiqo-gateway/gateway.yaml`.

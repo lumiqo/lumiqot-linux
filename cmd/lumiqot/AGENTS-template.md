@@ -27,4 +27,4 @@
 
 ## Service publishing
 
-- When publishing a local service to the internet, use Lumiqot Gateway and follow the `lumiqot-gateway-publish` skill.
+- When publishing a local service to the internet, use Lumiqot Gateway and consult the Gateway publication reference in the `lumiqot-docs` skill.
