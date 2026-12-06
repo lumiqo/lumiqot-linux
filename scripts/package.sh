@@ -2,8 +2,8 @@
 set -euo pipefail
 export GOWORK=off
 
-if [[ $# != 11 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT COLLECTOR_REPO COLLECTOR_COMMIT" >&2
+if [[ $# != 9 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT" >&2
     exit 2
 fi
 version=$1
@@ -15,8 +15,6 @@ librarian_repo=$(cd -- "$6" && pwd)
 librarian_ref=$7
 remote_repo=$(cd -- "$8" && pwd)
 remote_ref=$9
-collector_repo=$(cd -- "${10}" && pwd)
-collector_commit=$(git -C "$collector_repo" rev-parse --verify --end-of-options "${11}^{commit}")
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
@@ -24,7 +22,7 @@ output=$(realpath -- "$output")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
 mkdir -p "$build_dir/worker" "$build_dir/gateway" "$build_dir/librarian" \
-    "$build_dir/remote" "$build_dir/artifact-collector"
+    "$build_dir/remote"
 copy_source() {
     local repo=$1 ref=$2 destination=$3 commit
     if [[ $ref == WORKTREE ]]; then
@@ -42,7 +40,6 @@ copy_source "$worker_repo" "$worker_ref" "$build_dir/worker"
 copy_source "$gateway_repo" "$gateway_ref" "$build_dir/gateway"
 copy_source "$librarian_repo" "$librarian_ref" "$build_dir/librarian"
 copy_source "$remote_repo" "$remote_ref" "$build_dir/remote"
-copy_source "$collector_repo" "$collector_commit" "$build_dir/artifact-collector"
 
 # A disabled installation does not execute Worker during activation. Verify
 # that the selected source supports managed operation before creating releases.
@@ -158,15 +155,8 @@ for arch in amd64 arm64; do
             -o "$package/libexec/lumiqot/lumiqo-remote" ./cmd/lumiqo-remote
         copy_module_licenses ./cmd/lumiqo-remote "$package/licenses/remote"
     )
-    (
-        cd "$build_dir/artifact-collector"
-        go build -trimpath -buildvcs=false -ldflags="-s -w" \
-            -o "$package/bin/artifact-collector" .
-        copy_module_licenses . "$package/licenses/artifact-collector"
-    )
     cp cmd/lumiqot/services.json "$package/services.json"
     mkdir -p "$package/share/lumiqot"
-    printf '%s\n' "$collector_commit" > "$package/share/lumiqot/artifact-collector.commit"
     cp cmd/lumiqot/AGENTS-template.md cmd/lumiqot/AGENTS-Lumiqot-README.md \
         cmd/lumiqot/ENVIRONMENT-template.md "$package/share/lumiqot/"
     cp -a skills "$package/share/lumiqot/"

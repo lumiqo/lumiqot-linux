@@ -1,37 +1,22 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Librarian, Remote, Gateway, and
-Artifact Collector. Each dependency can be built from an explicit Git commit.
+Build the Linux CLI with the bundled Worker, Librarian, Remote, and Gateway.
+Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
 
 ```sh
 go test ./...
 scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/gateway GATEWAY_COMMIT /path/to/librarian LIBRARIAN_COMMIT \
-    /path/to/remote REMOTE_COMMIT /path/to/artifact-collector COLLECTOR_COMMIT
+    /path/to/remote REMOTE_COMMIT
 ```
 
 Build on Linux with Go 1.26 or newer, Python 3.11 or newer, Git, and tar.
-The script archives the five input commits, builds for Linux amd64 and arm64,
+The script archives the four input commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
 the active symlink. The installed Gateway is available at
 `/opt/lumiqo/distribution/current/bin/lumiqo-gateway`. Gateway configuration is prepared separately from package installation.
-
-Manager publishes `artifact-collector` on PATH through
-`/usr/local/bin/artifact-collector`, which points to the active package's
-`bin/artifact-collector`. The same command is available to managed Worker jobs.
-The archive records the full Collector source commit in
-`share/lumiqot/artifact-collector.commit`, a file covered by the package manifest.
-Use a Manager release that supports this link before installing the distribution.
-
-```sh
-artifact-collector --help
-artifact-collector scan /path/to/artifacts --definition /path/to/definition.yaml --json
-```
-
-Worker jobs with `LUMIQO_ARTIFACT_DIR` and `LUMIQO_ARTIFACT_DEFINITION` can use
-`artifact-collector` directly or pass `--json` for machine-readable results.
 
 ## Settings overview
 
@@ -137,9 +122,13 @@ that has already occurred. Losing those records can make old IDs reusable.
 Run the CLI as the trusted Lumiqot runtime user on a host with bundled
 Worker, managed Gitea and Persistent Local enabled, Manager-provisioned NATS
 with the `LUMIQO_EVENTS` stream, `uv`, and systemd with noninteractive sudo access. The
-Workflow SDK uses the managed tea login and `artifact-collector` on the
-service PATH. Install runs dependency builds and Python with the runtime
-user's permissions. Keep credentials out of scripts and dependency URLs.
+Workflow SDK uses the managed tea login. SDK versions that call
+`artifact-collector scan` to validate Git Artifacts require a separately
+provisioned executable on the workflow service PATH, such as in the runtime
+user's `~/.local/bin`. Before switching to this package, verify Git Artifact
+validation with that executable or migrate the workflows to an SDK version that
+validates without the CLI. Install runs dependency builds and Python with the
+runtime user's permissions. Keep credentials out of scripts and dependency URLs.
 
 Use the [Map/Reduce script](https://github.com/lumiqo/lumiqot-workflow-sdk-python/blob/main/examples/workflow.py).
 Its PEP 723 dependency uses the SDK's Git distribution. You can pin the SDK
