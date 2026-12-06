@@ -10,6 +10,13 @@ import (
 func syncBundledSkills(home, root string, register bool) error {
 	bundled := filepath.Join(root, "current", "share", "lumiqot", "skills")
 	userSkills := filepath.Join(home, ".agents", "skills")
+	docs := filepath.Join(home, ".local", "share", "lumiqot", "skills", "lumiqot-docs")
+	if register {
+		// A disabled fresh installation may not have Worker settings yet.
+		if err := updateDocs(home, root); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
 	wanted := make(map[string]bool)
 	if register {
 		entries, err := os.ReadDir(bundled)
@@ -17,6 +24,13 @@ func syncBundledSkills(home, root string, register bool) error {
 			return err
 		}
 		for _, entry := range entries {
+			if entry.Name() == "lumiqot-docs" {
+				if _, err := os.Stat(docs); errors.Is(err, fs.ErrNotExist) {
+					continue
+				} else if err != nil {
+					return err
+				}
+			}
 			if !entry.IsDir() {
 				continue
 			}
@@ -55,14 +69,18 @@ func syncBundledSkills(home, root string, register bool) error {
 			return err
 		}
 		// A managed link points to the same name under the active package.
-		if target == filepath.Join(bundled, entry.Name()) {
+		if target == filepath.Join(bundled, entry.Name()) || (entry.Name() == "lumiqot-docs" && target == docs) {
 			if err := os.Remove(link); err != nil {
 				return err
 			}
 		}
 	}
 	for name := range wanted {
-		err := os.Symlink(filepath.Join(bundled, name), filepath.Join(userSkills, name))
+		target := filepath.Join(bundled, name)
+		if name == "lumiqot-docs" {
+			target = docs
+		}
+		err := os.Symlink(target, filepath.Join(userSkills, name))
 		if err != nil && !errors.Is(err, fs.ErrExist) {
 			return err
 		}

@@ -76,11 +76,32 @@ fields set `environmentError` in status and preserve the last good document.
 Unchanged output is not rewritten. To restore automatic template updates,
 delete the custom template and refresh status.
 
-## Worker issue manual
+## Local Lumiqot documentation
 
-Package installation and updates install the bundled [Worker manual](cmd/lumiqot/WORKER.md)
-to `~/.local/share/lumiqot/docs/WORKER.md` for the managed Linux user. It covers
-issue submission, progress checks, and the `/ai` settings accepted by Worker.
+Package activation renders every file under [skills/lumiqot-docs](skills/lumiqot-docs/SKILL.md),
+including `SKILL.md`, using the managed user's Worker configuration. The generated
+skill is stored at `~/.local/share/lumiqot/skills/lumiqot-docs` and registered
+under `~/.agents/skills/lumiqot-docs`. The [Worker manual](skills/lumiqot-docs/references/worker.md)
+covers issue submission, progress, and `/ai` directives; other references cover
+Python workflows, artifacts, and JetStream.
+
+All files are Go text templates, including files without substitutions. The
+available fields are `.Home` and `.Worker` (`Discovery`, `Repositories`,
+`GiteaEnabled`, `GiteaURL`, `PersistentLocal`, `TimeoutSeconds`, `Provider`).
+Only these allowlisted settings are exposed; credentials are not template data.
+Add files under this directory to include them automatically, preserving paths.
+AGENTS and ENVIRONMENT retain their separate template mechanisms.
+
+`lumiqot status` regenerates the documentation, including after settings
+changes. Activation and rollback render the active package's templates. A failed
+render preserves the previous complete generation; status reports `docsError`.
+A fresh installation without Worker configuration defers documentation
+registration until settings are available and status is refreshed.
+Unchanged output is not rewritten, and removed source files disappear from the
+next generation. Generated documentation is replaced automatically; edit the
+repository templates to make lasting changes. The former `lumiqot-workflow`
+skill is replaced by `lumiqot-docs`; the old standalone
+`~/.local/share/lumiqot/docs/WORKER.md` is no longer maintained.
 
 ## Global Shortcut Registry
 
@@ -221,7 +242,8 @@ The install response identifies the Gitea instance, repository, initial
 ## Worker maintenance
 
 Package activation registers bundled skills under `~/.agents/skills` through
-links to the active package. `lumiqot-worker-diagnose` covers stuck issue/job
+links to the active package, with `lumiqot-docs` linked to its rendered
+user-local generation. `lumiqot-worker-diagnose` covers stuck issue/job
 investigation, retained artifacts, and choosing between a follow-up comment and
 operator recovery. Its source is [SKILL.md](skills/lumiqot-worker-diagnose/SKILL.md).
 New directories under `skills/` are packaged and registered automatically;

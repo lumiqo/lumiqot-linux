@@ -79,28 +79,3 @@ esac
 		t.Fatalf("unexpected stop sequence: %q %v", data, err)
 	}
 }
-
-func TestInstallWorkerManual(t *testing.T) {
-	home := t.TempDir()
-	path := filepath.Join(home, ".local", "share", "lumiqot", "docs", "WORKER.md")
-
-	for _, activation := range []string{"fresh install", "update"} {
-		t.Run(activation, func(t *testing.T) {
-			if activation == "update" {
-				if err := os.WriteFile(path, []byte("previous release"), 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := installWorkerManual(home); err != nil {
-				t.Fatal(err)
-			}
-			got, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if string(got) != string(workerManual) || !strings.Contains(string(got), "/ai needs") {
-				t.Fatal("installed WORKER.md does not contain the bundled manual")
-			}
-		})
-	}
-}
