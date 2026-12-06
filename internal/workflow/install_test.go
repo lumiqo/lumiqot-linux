@@ -1,12 +1,9 @@
 package workflow
 
 import (
-	"archive/tar"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/cgi"
 	"net/http/httptest"
@@ -17,14 +14,16 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/lumiqo/lumiqot-linux/internal/shortcut"
 )
 
 type fakeUnits struct {
 	files      map[string]string
 	failReload int
 	failRemove bool
+	failStart  bool
+	starts     int
+	enabled    bool
+	active     bool
 }
 
 func (s *fakeUnits) check(_ context.Context, unit, marker string, allowOwned bool) error {
@@ -51,6 +50,7 @@ func (s *fakeUnits) remove(ctx context.Context, unit, marker string) error {
 		return err
 	}
 	delete(s.files, unit)
+	s.enabled, s.active = false, false
 	return nil
 }
 
@@ -62,6 +62,23 @@ func (s *fakeUnits) reload(context.Context) error {
 	return nil
 }
 
+func (s *fakeUnits) start(context.Context, string) error {
+	if s.failStart {
+		s.failStart = false
+		return errors.New("simulated readiness failure")
+	}
+	if !s.active {
+		s.active = true
+		s.starts++
+	}
+	return nil
+}
+
+func (s *fakeUnits) enable(context.Context, string) error {
+	s.enabled = true
+	return nil
+}
+
 type fakeGitea struct {
 	mu                 sync.Mutex
 	t                  *testing.T
@@ -69,11 +86,9 @@ type fakeGitea struct {
 	server             *httptest.Server
 	g                  *gitea
 	repos              map[string]remoteRepo
-	org                bool
 	loseCreateResponse bool
 	creates            int
 	backend            http.Handler
-	packageSource      http.Handler
 }
 
 func newFakeGitea(t *testing.T) *fakeGitea {
@@ -96,7 +111,7 @@ func newFakeGitea(t *testing.T) *fakeGitea {
 	fake := &fakeGitea{t: t, root: root, repos: make(map[string]remoteRepo), backend: backend}
 	fake.server = httptest.NewServer(http.HandlerFunc(fake.serve))
 	t.Cleanup(fake.server.Close)
-	fake.g = &gitea{URL: fake.server.URL, InstanceID: "test-instance", token: "test-token", Tea: tea}
+	fake.g = &gitea{URL: fake.server.URL, InstanceID: strings.Repeat("a", 32), token: "test-token", Tea: tea}
 	return fake
 }
 
@@ -111,27 +126,8 @@ func (f *fakeGitea) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", 401)
 		return
 	}
-	if f.packageSource != nil && strings.HasPrefix(r.URL.Path, "/api/v1/repos/owner/workflow/") {
-		f.packageSource.ServeHTTP(w, r)
-		return
-	}
 	output := json.NewEncoder(w)
 	switch r.Method + " " + r.URL.Path {
-	case "GET /api/v1/orgs/workflow":
-		if !f.org {
-			http.NotFound(w, r)
-			return
-		}
-		_ = output.Encode(map[string]any{"id": 44, "visibility": "private", "description": orgMarker})
-	case "POST /api/v1/orgs":
-		var body map[string]any
-		if json.NewDecoder(r.Body).Decode(&body) != nil || body["username"] != "workflow" ||
-			body["description"] != orgMarker || body["visibility"] != "private" || f.org {
-			http.Error(w, "invalid organization", 422)
-			return
-		}
-		f.org = true
-		_ = output.Encode(map[string]any{"id": 44, "visibility": "private", "description": orgMarker})
 	case "POST /api/v1/orgs/workflow/repos":
 		var body struct {
 			Name          string `json:"name"`
@@ -141,7 +137,7 @@ func (f *fakeGitea) serve(w http.ResponseWriter, r *http.Request) {
 			Description   string `json:"description"`
 		}
 		if json.NewDecoder(r.Body).Decode(&body) != nil || !body.Private || body.AutoInit ||
-			body.DefaultBranch != "main" || !f.org {
+			body.DefaultBranch != "main" {
 			http.Error(w, "invalid repository", 422)
 			return
 		}
@@ -189,6 +185,8 @@ func (f *fakeGitea) serve(w http.ResponseWriter, r *http.Request) {
 			repo.HasIssues = true
 			f.repos[name] = repo
 		case "GET":
+			_, err := git(r.Context(), f.gitPath(name), nil, "rev-parse", "--verify", "refs/heads/main")
+			repo.Empty = err != nil
 		default:
 			http.Error(w, "unexpected method", 405)
 			return
@@ -201,370 +199,189 @@ func (f *fakeGitea) gitPath(name string) string {
 	return filepath.Join(f.root, name+".git")
 }
 
-func makeInstaller(t *testing.T, data []byte) (*Installer, *fakeUnits) {
+func writeFile(t *testing.T, name, content string, perm os.FileMode) {
+	t.Helper()
+	if err := os.WriteFile(name, []byte(content), perm); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const demoScript = `# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# /// lumiqot
+# name = "demo"
+# description = "Workflow test"
+# repositories = ["other.gitea/review", "owner/shared"]
+# root_types = ["report"]
+# root_authors = [1]
+# [artifacts]
+# report = ["report.md"]
+# ///
+raise AssertionError("The fixture must never execute this source")
+`
+
+func testInstaller(t *testing.T, service *fakeGitea) (*Installer, *fakeUnits) {
 	t.Helper()
 	if os.Getuid() == 0 || os.Geteuid() == 0 {
 		t.Skip("workflow installation requires a non-root user")
 	}
 	home := filepath.Join(t.TempDir(), "home % workflow")
-	installer, err := New(home, "", "")
+	config := filepath.Join(home, "worker.json")
+	installer, err := New(home, "/bin/true", "/bin/true", config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	installer.resolve = func(context.Context, string, string) (string, error) { return strings.Repeat("f", 40), nil }
-	installer.download = func(_ context.Context, _, _, directory string) error {
-		return extractPackage(bytes.NewReader(data), directory)
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0700); err != nil {
+		t.Fatal(err)
 	}
-	installer.natsEnvironment = filepath.Join(t.TempDir(), "client.env")
-	writeFile(t, installer.natsEnvironment, "NATS_URL=nats://127.0.0.1:12345\nNATS_TOKEN="+workflowTestToken+"\n", 0600)
+	writeFile(t, filepath.Join(bin, "uv"), "#!/bin/sh\nexit 0\n", 0755)
 	units := &fakeUnits{files: make(map[string]string)}
 	installer.units = units
+	installer.resolve = func(context.Context, registration, string) error { return nil }
+	credentials := filepath.Join(home, "client.env")
+	data, err := json.Marshal(map[string]any{"nats": map[string]string{"credentials_file": credentials}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, config, string(data), 0600)
+	writeFile(t, credentials, "NATS_URL=nats://127.0.0.1:12345\nNATS_TOKEN="+strings.Repeat("ab", 32)+"\n", 0600)
+	installer.gitea = func(context.Context) (*gitea, error) { return service.g, nil }
+	installer.workerCall = func(_ context.Context, args ...string) ([]byte, error) {
+		switch args[1] {
+		case "workflow-organization":
+			return nil, nil
+		case "workflow-prepare":
+			return []byte(`{"artifact_repository":"workflow.local.gitea/gitea.demo.local","artifact_repository_id":2,"codex_label_id":42}`), nil
+		default:
+			t.Fatalf("unexpected Worker invocation: %v", args)
+			return nil, nil
+		}
+	}
 	return installer, units
 }
 
-const workflowTestToken = "abababababababababababababababababababababababababababababababab"
-
-const demoManifest = `version: 1
-name: demo
-parameters:
-  target_repository:
-    required: true
-repositories:
-  research:
-    template: tasks/research
-setup:
-  - [./prepare, "$HOME", ";", "two words"]
-services:
-  - name: discovery
-    command: [/usr/bin/true, "$HOME", ";"]
-`
-
-func demoArchive(t *testing.T) []byte {
-	t.Helper()
-	return archive(t,
-		archiveFile{"demo/.lumiqo/workflow.yaml", demoManifest, tar.TypeReg, 0644},
-		archiveFile{"demo/tasks/research/AGENTS.md", "# Research\n", tar.TypeReg, 0644},
-		archiveFile{"demo/tasks/research/.lumiqo/artifacts.yaml", "version: 1\n", tar.TypeReg, 0644},
-		archiveFile{"demo/package-only", "not in the template", tar.TypeReg, 0644},
-		archiveFile{"demo/prepare", `#!/bin/sh
-set -eu
-test "$#" -eq 3
-test "$1" = '$HOME'
-test "$2" = ';'
-test "$3" = 'two words'
-test "$NATS_URL" = nats://127.0.0.1:12345
-test "$NATS_TOKEN" = ` + workflowTestToken + `
-test -f "$LUMIQOT_WORKFLOW_CONFIG"
-test -f .lumiqo/workflow.yaml
-printf 'run\n' >> "$LUMIQOT_WORKFLOW_STATE_DIR/count"
-if [ ! -f "$LUMIQOT_WORKFLOW_STATE_DIR/attempted" ]; then
-   touch "$LUMIQOT_WORKFLOW_STATE_DIR/attempted"
-   exit 1
-fi
-`, tar.TypeReg, 0755},
-	)
-}
-
-func TestWorkflowLifecycle(t *testing.T) {
-	for _, provider := range []string{"github", "gitea"} {
-		t.Run(provider, func(t *testing.T) { testWorkflowLifecycle(t, provider) })
-	}
-}
-
-func testWorkflowLifecycle(t *testing.T, provider string) {
+func TestScriptInstallerResumesAndRetires(t *testing.T) {
+	f := newFakeGitea(t)
+	i, units := testInstaller(t, f)
 	ctx := t.Context()
-	t.Setenv("NATS_URL", "nats://inherited.invalid:4222")
-	t.Setenv("NATS_TOKEN", "inherited-token")
-	data := demoArchive(t)
-	i, units := makeInstaller(t, data)
-	fake := newFakeGitea(t)
-	revision := strings.Repeat("f", 40)
-	var sourceInstanceID string
-	if provider == "gitea" {
-		sourceInstanceID = fake.g.InstanceID
-		fake.packageSource = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch r.Method + " " + r.URL.EscapedPath() {
-			case "GET /api/v1/repos/owner/workflow/git/commits/release%2Fv1":
-				_ = json.NewEncoder(w).Encode(map[string]string{"sha": revision})
-			case "GET /api/v1/repos/owner/workflow/archive/" + revision + ".tar.gz":
-				_, _ = w.Write(data)
-			default:
-				t.Errorf("unexpected source request %s %s", r.Method, r.URL)
-				http.NotFound(w, r)
-			}
-		})
+	source := []byte(demoScript)
+
+	resolve := i.resolve
+	i.resolve = func(context.Context, registration, string) error {
+		return errors.New("dependency resolution failed")
 	}
-	install := func(id string, params map[string]string) (*Installation, error) {
-		return i.InstallFrom(ctx, provider, "owner/workflow", "release/v1", id, params)
+	if _, err := i.Install(ctx, source); err == nil || f.creates != 0 || len(units.files) != 0 {
+		t.Fatalf("dependency failure created remote resources or a unit: %v", err)
 	}
-	fake.loseCreateResponse = true
-	i.gitea = func(context.Context) (*gitea, error) { return fake.g, nil }
-	dir := filepath.Join(i.home, ".local", "share", "lumiqot", "workflows", "pd")
-	registry := shortcut.Registry{Path: filepath.Join(i.home, ".config", "lumiqot", "shortcuts.yaml")}
-	params := map[string]string{"target_repository": "unrelated/existing"}
-	if _, err := install("", nil); err == nil {
-		t.Fatal("accepted missing parameter")
+	i.resolve = resolve
+
+	f.loseCreateResponse = true
+	if _, err := i.Install(ctx, source); err == nil || f.creates != 1 {
+		t.Fatalf("lost create response was not recorded: %v", err)
 	}
-	if _, err := os.Stat(i.root); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("invalid manifest changed local state: %v", err)
+	units.failStart = true
+	if _, err := i.Install(ctx, source); err == nil || len(units.files) != 0 || units.enabled {
+		t.Fatalf("readiness failure did not remove the uncommitted unit: %v", err)
 	}
-	cfg, err := install("PD", params)
-	if err == nil || cfg == nil || cfg.ID != "pd" || cfg.Status != "failed" || cfg.Stage != "repositories" {
-		t.Fatalf("lost create response: %+v, %v", cfg, err)
+	result, err := i.Install(ctx, source)
+	if err != nil || f.creates != 1 || !units.active || !units.enabled || units.starts != 1 {
+		t.Fatalf("same script did not converge on one service and repo: %+v, %v", result, err)
 	}
-	record, err := registry.Resolve("pd")
-	if err != nil || record.Type != "workflow" || record.Target != filepath.Join(dir, recordName) {
-		t.Fatalf("registry: %+v, %v", record, err)
+	if result.Repository != "workflow.gitea/demo" || result.RootIssue.LabelID != 42 ||
+		!strings.Contains(result.RootIssue.BodyByType["report"], result.RootIssue.Marker+"\n/ai artifact-type report\n") {
+		t.Fatalf("invalid root issue contract: %+v", result)
 	}
-	packageSource := fake.packageSource
-	if provider == "gitea" {
-		fake.mu.Lock()
-		fake.packageSource = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Errorf("resume requested the source again: %s", r.URL)
-			http.NotFound(w, r)
-		})
-		fake.mu.Unlock()
-		other := *fake.g
-		other.InstanceID = "replacement-instance"
-		i.gitea = func(context.Context) (*gitea, error) { return &other, nil }
-		if _, err := i.Resume(ctx, "pd"); err == nil || !strings.Contains(err.Error(), "identity changed") {
-			t.Fatalf("resume with replaced task repository server: %v", err)
-		}
-		i.gitea = func(context.Context) (*gitea, error) { return fake.g, nil }
-	}
-	cfg, err = i.Resume(ctx, "pd")
-	if err == nil || cfg.Status != "failed" || cfg.Stage != "setup" || !cfg.Repositories["research"].Published {
-		t.Fatalf("setup failure: %+v, %v", cfg, err)
-	}
-	repo := cfg.Repositories["research"]
-	if repo.Name != "workflow/pd-research" || repo.ID != 1 || repo.Provider != "gitea" ||
-		repo.Host != fake.server.URL || repo.InstanceID != fake.g.InstanceID {
-		t.Fatalf("repository mapping: %+v", repo)
-	}
-	gitPath := fake.gitPath(repo.Name)
-	got, err := git(ctx, gitPath, nil, "rev-parse", "refs/heads/main")
-	if err != nil || strings.TrimSpace(got) != repo.Commit {
-		t.Fatalf("pushed branch: %q, %v", got, err)
-	}
-	remote, err := fake.g.repository(ctx, repo.Name)
-	if err != nil || !remote.Private || !remote.HasIssues || remote.DefaultBranch != "main" || remote.Archived || remote.Mirror {
-		t.Fatalf("repository is not eligible for Worker discovery: %+v, %v", remote, err)
-	}
-	tree, err := git(ctx, gitPath, nil, "ls-tree", "-r", "--name-only", "main")
-	if err != nil || tree != ".lumiqo/artifacts.yaml\nAGENTS.md\n" {
-		t.Fatalf("template tree: %q, %v", tree, err)
-	}
-	units.failReload = 1
-	cfg, err = i.Resume(ctx, "pd")
-	if err == nil || cfg.Status != "failed" || cfg.Stage != "units" || cfg.SetupDone != 1 || len(units.files) != 1 {
-		t.Fatalf("reload failure: %+v, %v", cfg, err)
-	}
-	cfg, err = i.Resume(ctx, "pd")
-	if err != nil || cfg.Status != "installed" || cfg.Parameters["target_repository"] != params["target_repository"] {
-		t.Fatalf("resume: %+v, %v", cfg, err)
-	}
-	if cfg.Source != "owner/workflow" || cfg.SourceProvider != provider ||
-		cfg.SourceInstanceID != sourceInstanceID || cfg.Revision != revision {
-		t.Fatalf("saved source changed during resume: %+v", cfg)
-	}
-	stateDir := filepath.Join(dir, "state")
-	if cfg.StateDirectory != stateDir {
-		t.Fatalf("state directory: got %q, want %q", cfg.StateDirectory, stateDir)
-	}
-	unit := units.files["lumiqot-workflow-pd-discovery.service"]
-	for _, want := range []string{
-		"WorkingDirectory=" + strings.ReplaceAll(filepath.Join(dir, "program"), "%", "%%"),
-		"Environment=" + unitQuote("LUMIQOT_WORKFLOW_CONFIG="+filepath.Join(dir, recordName)),
-		"Environment=" + unitQuote("LUMIQOT_WORKFLOW_STATE_DIR="+stateDir),
+	for file, want := range map[string]string{
+		"workflow.py": demoScript, ".lumiqo/artifacts/report.yaml": "report.md",
+		".lumiqo/workspace.yaml": "provider: gitea",
 	} {
-		if !strings.Contains(unit, want+"\n") {
-			t.Errorf("generated unit is missing %q", want)
+		out, err := git(ctx, f.gitPath(result.Slug), nil, "show", result.CommitSHA+":"+file)
+		if err != nil || !strings.Contains(out, want) {
+			t.Fatalf("committed %s: %q, %v", file, out, err)
 		}
 	}
-	stateFile := filepath.Join(stateDir, "count")
-	count, err := os.ReadFile(stateFile)
-	if err != nil || string(count) != "run\nrun\n" {
-		t.Fatalf("unexpected setup retries: %q, %v", count, err)
+	again, err := i.Install(ctx, source)
+	if err != nil || !reflect.DeepEqual(again, result) || units.starts != 1 {
+		t.Fatalf("active retry changed the result: %+v, %v", again, err)
 	}
-	saved, err := os.ReadFile(filepath.Join(dir, recordName))
-	if err != nil || bytes.Contains(saved, []byte(fake.g.token)) || !bytes.Contains(saved, []byte(cfg.Revision)) {
-		t.Fatalf("bad installation record: %v", err)
+	if _, err := i.Install(ctx, append([]byte(demoScript), '\n')); err == nil {
+		t.Fatal("accepted a different source under the same name")
+	}
+	units.active = false
+	restarted, err := i.Install(ctx, source)
+	if err != nil || !reflect.DeepEqual(restarted, result) || units.starts != 2 {
+		t.Fatalf("restart changed registration identity: %+v, %v", restarted, err)
 	}
 	units.failRemove = true
-	if err := i.Uninstall(ctx, "pd"); err == nil {
-		t.Fatal("stop failure was ignored")
+	if err := i.Uninstall(ctx, result.Name); err == nil {
+		t.Fatal("uninstall reported success after stop failed")
 	}
-	cfg, err = i.Info("pd")
-	if err != nil || cfg.Status != "uninstalling" || len(units.files) != 1 {
-		t.Fatalf("uninstall progress: %+v, %v", cfg, err)
+	if _, err := i.Install(ctx, source); err == nil {
+		t.Fatal("install resurrected a retiring workflow")
 	}
-	if err := i.Uninstall(ctx, "pd"); err != nil {
-		t.Fatal(err)
-	}
-	if err := i.Uninstall(ctx, "PD"); err != nil {
-		t.Fatalf("repeated uninstall: %v", err)
-	}
-	cfg, err = i.Info("pd")
-	if err != nil || cfg.Status != "uninstalled" || len(units.files) != 0 {
-		t.Fatalf("uninstalled state: %+v, %v", cfg, err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "program")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("program was retained: %v", err)
-	}
-	for _, retained := range []string{stateFile, gitPath} {
-		if _, err := os.Stat(retained); err != nil {
-			t.Errorf("lost retained data %s: %v", retained, err)
-		}
-	}
-	fake.mu.Lock()
-	fake.packageSource = packageSource
-	fake.mu.Unlock()
-	if _, err := install("pd", params); !errors.Is(err, shortcut.ErrRetired) {
-		t.Fatalf("reused retired shortcut: %v", err)
-	}
-}
-
-func TestWorkflowPreflightProtectsExistingResources(t *testing.T) {
-	i, units := makeInstaller(t, demoArchive(t))
-	fake := newFakeGitea(t)
-	fake.org = true
-	fake.repos["workflow/w1-research"] = remoteRepo{ID: 99, Name: "workflow/w1-research", Description: "existing"}
-	i.gitea = func(context.Context) (*gitea, error) { return fake.g, nil }
-	params := map[string]string{"target_repository": "owner/repo"}
-	if _, err := i.Install(t.Context(), "owner/workflow", "", "", params); err == nil || !strings.Contains(err.Error(), "already exists") {
-		t.Fatalf("existing repository was accepted: %v", err)
-	}
-	if _, err := i.registry.Resolve("w1"); !errors.Is(err, shortcut.ErrUnknown) {
-		t.Fatalf("reserved shortcut on collision: %v", err)
-	}
-	remote, err := fake.g.repository(t.Context(), "workflow/w1-research")
-	if err != nil || remote.ID != 99 || remote.HasIssues || remote.Description != "existing" {
-		t.Fatalf("changed existing repo: %+v, %v", remote, err)
-	}
-	units.files[unitName("ab", "discovery")] = "# external unit"
-	if _, err := i.Install(t.Context(), "owner/workflow", "", "ab", params); err == nil || !strings.Contains(err.Error(), "unit collision") {
-		t.Fatalf("existing unit was accepted: %v", err)
-	}
-	if _, err := fake.g.repository(t.Context(), "workflow/ab-research"); !errors.Is(err, errMissing) {
-		t.Fatalf("created repository despite unit collision: %v", err)
-	}
-	if _, err := i.registry.Register("cd", "", "other", "somewhere"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := i.Install(t.Context(), "owner/workflow", "", "cd", params); !errors.Is(err, shortcut.ErrExists) {
-		t.Fatalf("existing shortcut was accepted: %v", err)
-	}
-}
-
-func TestParallelInstancesAndAutomaticIDs(t *testing.T) {
-	data := archive(t, archiveFile{"demo/.lumiqo/workflow.yaml", `version: 1
-name: demo
-repositories:
-  task:
-    template: tasks
-services:
-  - name: timerlike
-    command: [/usr/bin/true]
-`, tar.TypeReg, 0644}, archiveFile{"demo/tasks/.gitignore", "ignored\n", tar.TypeReg, 0644})
-	i, units := makeInstaller(t, data)
-	fake := newFakeGitea(t)
-	i.gitea = func(context.Context) (*gitea, error) { return fake.g, nil }
-	results := make(chan error, 4)
-	for _, id := range []string{"", "", "demo", "DEMO"} {
-		go func() {
-			_, err := i.Install(t.Context(), "owner/workflow", "", id, nil)
-			results <- err
-		}()
-	}
-	var duplicate int
-	for range 4 {
-		if err := <-results; errors.Is(err, shortcut.ErrExists) {
-			duplicate++
-		} else if err != nil {
+	for range 2 {
+		if err := i.Uninstall(ctx, result.Name); err != nil {
 			t.Fatal(err)
 		}
 	}
-	records, err := i.List()
-	if err != nil || duplicate != 1 || len(records) != 3 || len(units.files) != 3 {
-		t.Fatalf("parallel results: %+v, %v, duplicate=%d units=%d", records, err, duplicate, len(units.files))
+	if units.active || units.enabled || len(units.files) != 0 {
+		t.Fatal("uninstall kept the service registered")
 	}
-	for _, id := range []string{"demo", "w1", "w2"} {
-		cfg, err := i.Info(id)
-		if err != nil || cfg.Status != "installed" || cfg.Repositories["task"].Name != fmt.Sprintf("workflow/%s-task", id) {
-			t.Fatalf("instance %s: %+v, %v", id, cfg, err)
-		}
+	if _, err := git(ctx, f.gitPath(result.Slug), nil, "cat-file", "-e", result.CommitSHA); err != nil {
+		t.Fatal("uninstall removed the source commit")
 	}
-	if err := i.Uninstall(t.Context(), "w1"); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := i.Install(t.Context(), "owner/workflow", "", "", nil)
-	if err != nil || cfg.ID != "w3" || len(units.files) != 3 {
-		t.Fatalf("allocation after retirement: %+v, %v", cfg, err)
-	}
-	for _, id := range []string{"demo", "w2", "w3"} {
-		if units.files[unitName(id, "timerlike")] == "" {
-			t.Errorf("missing unit for %s", id)
-		}
+	cfg, err := load(filepath.Join(i.root, result.Name))
+	if err != nil || cfg.Status != "retired" {
+		t.Fatalf("missing tombstone: %v, %v", cfg.Status, err)
 	}
 }
 
-func TestWorkflowResumesReservation(t *testing.T) {
-	i, _ := makeInstaller(t, nil)
-	dir := i.path("w1")
-	if err := os.MkdirAll(filepath.Join(dir, "program"), 0700); err != nil {
+func TestScriptMetadata(t *testing.T) {
+	for _, tc := range []struct{ name, old, replacement string }{
+		{"missing block", "# /// lumiqot", "# other"},
+		{"invalid TOML", `name = "demo"`, "name = ["},
+		{"invalid name", `name = "demo"`, `name = "../foo"`},
+		{"unknown key", `name = "demo"`, `nmae = "demo"`},
+		{"duplicate block", "raise AssertionError", "# /// lumiqot\n# ///\nraise AssertionError"},
+		{"invalid dependency", "dependencies = []", "dependencies = [17]"},
+		{"invalid repo", "other.gitea/review", "https://gitea/review"},
+		{"duplicate repo", "owner/shared", "OTHER.gitea/review"},
+		{"local repo", "other.gitea/review", "other.local.gitea/review"},
+		{"invalid author", "root_authors = [1]", "root_authors = [0]"},
+		{"undefined root", `root_types = ["report"]`, `root_types = ["missing"]`},
+		{"unsafe artifact", `["report.md"]`, `["../report.md"]`},
+		{"conflicting paths", `["report.md"]`, `["report.md", "report.md/other.md"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := Parse([]byte(strings.Replace(demoScript, tc.old, tc.replacement, 1))); err == nil {
+				t.Fatal("accepted invalid metadata")
+			}
+		})
+	}
+	if _, err := Parse([]byte(strings.ReplaceAll(demoScript, "\n", "\r\n"))); err != nil {
 		t.Fatal(err)
-	}
-	cfg := &Installation{
-		Version: 1, ID: "w1", UID: os.Getuid(), Home: i.home, Status: "reserved",
-		Source: "owner/workflow", Revision: strings.Repeat("d", 40), Name: "Test",
-		StateDirectory: filepath.Join(dir, "state"), Ownership: strings.Repeat("b", 32),
-	}
-	if err := save(dir, cfg); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := i.registry.Resolve("w1"); !errors.Is(err, shortcut.ErrUnknown) {
-		t.Fatalf("expected a reservation interrupted before registry write: %v", err)
-	}
-	installed, err := i.Resume(t.Context(), "w1")
-	if err != nil || installed.Status != "installed" || installed.Revision != cfg.Revision {
-		t.Fatalf("resume reservation: %+v, %v", installed, err)
-	}
-	record, err := i.registry.Resolve("w1")
-	if err != nil || record.Type != "workflow" || record.Target != filepath.Join(dir, recordName) {
-		t.Fatalf("recovered registry target: %+v, %v", record, err)
-	}
-	cfg.Ownership = "\n" + strings.Repeat("x", 31)
-	if err := save(dir, cfg); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := i.Resume(t.Context(), "w1"); err == nil {
-		t.Fatal("accepted a malformed unit ownership marker")
 	}
 }
 
-func TestManagedGiteaCredentials(t *testing.T) {
-	dir := t.TempDir()
-	config := filepath.Join(dir, "worker.json")
-	worker := filepath.Join(dir, "lumiqo-worker")
-	info, err := json.Marshal(gitea{URL: "http://127.0.0.1:3031", InstanceID: "test-instance", DataDir: dir, Tea: filepath.Join(dir, "tea")})
+func TestResolveDependenciesFailure(t *testing.T) {
+	uv, err := exec.LookPath("uv")
 	if err != nil {
-		t.Fatal(err)
+		t.Skip("requires uv")
 	}
-	writeFile(t, filepath.Join(dir, "status.json"), string(info), 0600)
-	t.Setenv("TEST_GITEA_STATUS", filepath.Join(dir, "status.json"))
-	t.Setenv("TEST_WORKER_CONFIG", config)
-	writeFile(t, worker, `#!/bin/sh
-test "$#" -eq 4 && test "$1" = -config && test "$2" = "$TEST_WORKER_CONFIG" &&
-test "$3" = -mode && test "$4" = gitea-status && cat "$TEST_GITEA_STATUS"
-`, 0755)
-	credPath := filepath.Join(dir, "credentials.json")
-	writeFile(t, credPath, `{"token":"test","instance_id":"test-instance","port":3031}`, 0600)
-	g, err := managedGitea(t.Context(), worker, config)
-	if err != nil || g.URL != "http://127.0.0.1:3031" || g.token != "test" {
-		t.Fatalf("could not consume existing Managed Gitea config: %v", err)
+	if err := exec.Command(uv, "python", "find", "--system", ">=3.11").Run(); err != nil {
+		t.Skip("requires Python 3.11 or newer")
 	}
-	writeFile(t, credPath, `{"token":"test","instance_id":"different-instance","port":3031}`, 0600)
-	if _, err := managedGitea(t.Context(), worker, config); err == nil {
-		t.Fatal("accepted credentials for another instance")
+	dir, home := t.TempDir(), t.TempDir()
+	source := strings.Replace(demoScript, "dependencies = []", `dependencies = ["missing-fixture @ file:///nonexistent-lumiqot-wheel.whl"]`, 1)
+	writeFile(t, filepath.Join(dir, "workflow.py"), string(runtimeSource([]byte(source))), 0600)
+	if err := resolveDependencies(t.Context(), home, registration{UVPath: uv}, dir); err == nil || strings.Contains(err.Error(), "nonexistent-lumiqot") {
+		t.Fatalf("expected a redacted dependency error: %v", err)
+	}
+	writeFile(t, filepath.Join(dir, "workflow.py"), string(runtimeSource([]byte(demoScript))), 0600)
+	if err := resolveDependencies(t.Context(), home, registration{UVPath: uv}, dir); err != nil {
+		t.Fatalf("uv could not resolve the corrected script: %v", err)
 	}
 }

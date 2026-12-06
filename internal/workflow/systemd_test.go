@@ -13,7 +13,7 @@ import (
 func TestSystemUnitOwnershipAndCommands(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
-	name := unitName("w1", "example")
+	name := (registration{Metadata: Metadata{Name: "demo"}}).unit()
 	file := filepath.Join(dir, name)
 	marker := "lumiqot-workflow:w1:" + strings.Repeat("a", 32)
 	var calls []string

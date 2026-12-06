@@ -8,7 +8,7 @@ managed Gitea の非空・Issue 有効のタスク repo が Worker に発見さ�
 
 ## 既存認証で起票する例
 
-以下は認可済みの呼び出し元で動かす Python の断片。Gitea の `repo` は installation record の `repositories.report.name`（例 `workflow/w4-report`）、`login` は記録の `host` に対応する Worker が作成済みの名前付き tea ログインを指定する。ラベル ID は同じ repo の `GET /repos/{owner}/{repo}/labels`（必要ならページをたどる）の JSON から、名前が `codex` のものを取得する。サービスから呼ぶ際も同じ OS ユーザーの既存の認証と非対話 PATH を使う。
+以下は認可済みの呼び出し元で動かす Python の断片。Gitea の `repo` は install 結果の `slug`、`login` は URL に対応する既存の名前付き tea ログインを指定する。ラベル ID には結果の `root_issue.label_id` を使い、root では `root_issue.body_by_type` の本文を利用する。サービスから呼ぶ際も同じ OS ユーザーの既存の認証と非対話 PATH を使う。
 
 ```python
 import json

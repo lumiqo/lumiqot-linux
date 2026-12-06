@@ -15,15 +15,13 @@ type units interface {
 	register(context.Context, string, string) error
 	remove(context.Context, string, string) error
 	reload(context.Context) error
+	start(context.Context, string) error
+	enable(context.Context, string) error
 }
 
 type systemUnits struct {
 	directory string
 	call      func(context.Context, bool, string, string, ...string) (string, error)
-}
-
-func unitName(id, service string) string {
-	return "lumiqot-workflow-" + id + "-" + service + ".service"
 }
 
 func unitQuote(value string) string {
@@ -48,68 +46,53 @@ func unitQuote(value string) string {
 	return quoted.String()
 }
 
-func renderUnit(cfg *Installation, dir, name, executable string, argv []literal) string {
-	// systemd restricts characters in the first word. nice -n 0 execs the
-	// program unchanged and accepts the package path as an ordinary argument.
-	command := []string{"/usr/bin/nice", "-n", "0", "--", unitQuote(executable)}
-	for _, arg := range argv[1:] {
-		if arg == ";" {
-			command = append(command, `\;`)
-		} else {
-			command = append(command, unitQuote(string(arg)))
-		}
-	}
+func renderUnit(r registration, launcher, home string) string {
 	return fmt.Sprintf(`# %s
 [Unit]
 Description=Lumiqot Workflow %s
 Wants=docker.service
-After=docker.service lumiqo-nats.service
+After=docker.service lumiqo-nats.service network-online.target
+StartLimitIntervalSec=0
 
 [Service]
-Type=exec
+Type=notify
+NotifyAccess=all
 User=%d
-WorkingDirectory=%s
 Environment=%s
-Environment=%s
-Environment=%s
-EnvironmentFile=%s
-ExecStart=:%s
-Restart=on-failure
+ExecStart=:/usr/bin/nice -n 0 -- %s workflow run-registered %s
+TimeoutStartSec=120s
+TimeoutStopSec=15s
+Restart=always
 RestartSec=5s
 UMask=0077
 NoNewPrivileges=yes
 
 [Install]
 WantedBy=multi-user.target
-`, cfg.marker(), name, cfg.UID, strings.ReplaceAll(filepath.Join(dir, "program"), "%", "%%"),
-		unitQuote("LUMIQOT_WORKFLOW_CONFIG="+filepath.Join(dir, recordName)),
-		unitQuote("LUMIQOT_WORKFLOW_STATE_DIR="+cfg.StateDirectory),
-		unitQuote("PATH="+workflowPath(cfg.Home)), natsEnvironmentPath(cfg.UID), strings.Join(command, " "))
+`, r.marker(), r.Name, r.UID, unitQuote("HOME="+home), unitQuote(launcher), unitQuote(r.Name))
 }
 
 func workflowPath(home string) string {
 	return "/opt/lumiqo/environment/current/bin:" + filepath.Join(home, ".local/bin") + ":/usr/local/bin:/usr/bin:/bin"
 }
 
-func unitExecutable(program, executable, home string) (string, error) {
-	if filepath.IsAbs(executable) {
-		return executable, nil
-	}
-	if strings.Contains(executable, "/") {
-		return filepath.Join(program, executable), nil
-	}
+func uvCache(home string) string {
+	return filepath.Join(home, ".cache", "uv")
+}
+
+func unitExecutable(executable, home string) (string, error) {
 	for _, dir := range filepath.SplitList(workflowPath(home)) {
 		candidate := filepath.Join(dir, executable)
 		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() && info.Mode()&0111 != 0 {
 			return candidate, nil
 		}
 	}
-	return "", fmt.Errorf("service executable %q not found in Workflow PATH; provide an absolute or package-relative path", executable)
+	return "", fmt.Errorf("%s not found in Workflow PATH", executable)
 }
 
 func systemCall(ctx context.Context, privileged bool, input string, binary string, args ...string) (string, error) {
 	if privileged && os.Geteuid() != 0 {
-		args = append([]string{"--", binary}, args...)
+		args = append([]string{"-n", "--", binary}, args...)
 		binary = "/usr/bin/sudo"
 	}
 	cmd := exec.CommandContext(ctx, binary, args...)
@@ -216,5 +199,18 @@ func (s systemUnits) remove(ctx context.Context, name, marker string) error {
 
 func (s systemUnits) reload(ctx context.Context) error {
 	_, err := s.call(ctx, true, "", "/usr/bin/systemctl", "daemon-reload")
+	return err
+}
+
+func (s systemUnits) start(ctx context.Context, name string) error {
+	_, err := s.call(ctx, true, "", "/usr/bin/systemctl", "start", name)
+	return err
+}
+
+func (s systemUnits) enable(ctx context.Context, name string) error {
+	if state, err := s.call(ctx, false, "", "/usr/bin/systemctl", "is-enabled", name); err == nil && state == "enabled" {
+		return nil
+	}
+	_, err := s.call(ctx, true, "", "/usr/bin/systemctl", "enable", name)
 	return err
 }

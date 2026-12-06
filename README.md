@@ -100,8 +100,8 @@ the next positive integer after the largest numeric suffix already used for
 that prefix, including retired IDs. The first suffix is 1.
 
 ```sh
-lumiqot shortcut register --prefix w --type workflow --target /path/to/workflow
-lumiqot shortcut register --id pd --type workflow --target /path/to/workflow
+lumiqot shortcut register --prefix w --type workspace --target /path/to/workspace
+lumiqot shortcut register --id pd --type workspace --target /path/to/workspace
 lumiqot shortcut resolve w1 --json
 lumiqot shortcut list
 lumiqot shortcut retire w1
@@ -127,217 +127,110 @@ indicates a registry error. Diagnostics go to stderr. Unknown and retired IDs
 have distinct diagnostics when resolving.
 
 The Registry lives in `~/.config/lumiqot/shortcuts.yaml`. Manage entries with
-`lumiqot shortcut` or their resource command. Retire Workflow IDs with
-`lumiqot workflow uninstall`. Keep the adjacent `shortcuts.yaml.lock` in place while
+`lumiqot shortcut`. Keep the adjacent `shortcuts.yaml.lock` in place while
 the CLI is in use. Back up the complete YAML file, including retired entries.
 When restoring, use a snapshot that includes every registration and retirement
 that has already occurred. Losing those records can make old IDs reusable.
 
-## Workflow packages
+## Script workflows
 
-Use the bundled [lumiqot-workflow skill](skills/lumiqot-workflow/SKILL.md)
-for package development and examples that connect Issue Worker, Artifacts,
-and JetStream. Package activation registers it under `~/.agents/skills`.
+Run the CLI as the trusted Lumiqot runtime user on a host with bundled
+Worker, managed Gitea and Persistent Local enabled, Manager-provisioned NATS
+with the `LUMIQO_EVENTS` stream, `uv`, and systemd with noninteractive sudo access. The
+Workflow SDK uses the managed tea login and `artifact-collector` on the
+service PATH. Install runs dependency builds and Python with the runtime
+user's permissions. Keep credentials out of scripts and dependency URLs.
 
-A Workflow package is a trusted GitHub or Internal Gitea repository with a
-`.lumiqo/workflow.yaml` at its root. Run the installer as the managed Linux
-user. GitHub is the default provider and uses the active `gh` login. Select
-`--provider gitea` to use the Worker's managed Gitea connection and credentials
-for a package repository that account can read, including private repositories.
-Setup and services run arbitrary package code with that user's access. Review
-the exact revision before installing
-and pass credentials through your application's normal secret store.
-Parameters and manifest arguments are plain strings and are recorded on disk.
-
-Use one task repository per Workflow instance by default, separate from the
-distribution repository. Issues in the same task repo run serially. Select
-the output contract with `/ai artifact-type <type>` in the initial Issue body.
-Keep definitions in the task repo and enable Persistent Local for typed Issues.
-Worker saves outputs under `results/<issue_number>/` in the task repo's private
-`+local` companion. The daemon uses the completion event's `artifact_commit`
-to verify that snapshot and records its repository, SHA, and output paths in
-downstream Issues. See the [Issue and Artifact example](skills/lumiqot-workflow/references/issues-and-artifacts.md)
-for Git inputs, fan-out/fan-in, and validation with the bundled
-`artifact-collector`. The installer supports multiple task repositories
-through multiple entries in `repositories`.
-
-```yaml
-version: 1
-name: product-discovery
-description: Product discovery workflow
-parameters:
-  target_repository:
-    required: true
-  cadence:
-    default: weekly
-repositories:
-  research:
-    template: tasks/research
-setup:
-  - [npm, ci]
-services:
-  - name: discovery
-    command: [node, src/workflow.js]
-```
+Use the [report example](https://github.com/lumiqo/lumiqot-workflow-sdk-python/blob/main/examples/workflow.py).
+Set `root_authors` to the numeric IDs of the managed Gitea accounts that
+will submit root Issues. The authenticated Gitea API `GET /api/v1/user` returns
+the calling account's `id`. The example uses the SDK's Git distribution and
+the installer locks the resolved dependency revisions locally. You can use
+a Git commit in the dependency reference to pin the SDK before installing.
 
 ```sh
-lumiqot workflow install lumiqo/product-discovery-workflow --param target_repository=lumiqo/lumiqot-project
-lumiqot workflow install lumiqo/product-discovery-workflow --id pd --ref v1.0.0 --param target_repository=lumiqo/lumiqot-project
-lumiqot workflow install --provider gitea --id localpd --ref v1.0.0 --param target_repository=lumiqo/lumiqot-project lumiqo/internal-discovery-workflow
-lumiqot workflow list --json
-lumiqot workflow info pd
-lumiqot workflow info pd --json
+lumiqot workflow install < workflow.py > installed.json
 ```
 
-Without `--ref`, the installer uses GitHub HEAD or the head of the Gitea
-repository's default branch. The installer resolves the ref to a full commit
-SHA and downloads that commit's archive.
-Archives accept directories and regular files, including dotfiles and
-executable files. Links, special files, `.git` entries and escaping paths
-are rejected. Templates are package-relative directories. Each produces
-one independent root commit on `main`, including ignored and hidden files
-such as `AGENTS.md` and `.lumiqo/artifacts/<type>.yaml`. Git tracks files, so empty
-directories do not appear in the resulting repo. Templates are copied once.
+The input is one UTF-8 Python script, up to 1 MiB, with two TOML comment
+blocks. The PEP 723 `script` block specifies `requires-python` and
+`dependencies`. The `lumiqot` block accepts these fields.
 
-Parameter keys must be nonblank strings without equals signs or control
-characters. A `required: true` parameter needs a nonempty value. A string
-`default` may supply it. Unknown and repeated keys are rejected. Quote
-manifest strings that YAML would otherwise interpret as numbers or booleans.
-A parameter can refer to any related repository. The installer treats it as
-a string and leaves that repository alone.
+| Field | Value |
+| --- | --- |
+| `name` | 2–63 lowercase ASCII letters, digits or hyphens, starting with a letter or digit |
+| `description` | Nonempty single-line description |
+| `repositories` | Optional Worker identifiers in `owner/repo` (GitHub) or `owner.gitea/repo` (Internal Gitea) form. Up to 16 existing repos become read-only workspace members on `main`, with aliases `related-1`, `related-2`, etc. An alias matching the primary name gets a `-repo` suffix. Worker resolves these repos and verifies access when it prepares the Issue workspace. |
+| `root_authors` | Nonempty list of permitted managed Gitea numeric user IDs |
+| `root_types` | Nonempty list of artifact types that can start a workflow |
+| `[artifacts]` | Each type maps to the expected relative file paths. Include root and any follow-up types. The installer generates a Worker definition per type and the SDK checks the exact paths of published artifacts. |
 
-Workflow IDs use 2–32 ASCII letters or digits. The Shortcut Registry folds
-case and assigns IDs such as `w1` if `--id` is omitted. Repository keys
-and service names use 1–32 characters from lowercase ASCII letters, digits,
-underscores and hyphens. They start with a letter or digit. IDs are permanent even after
-uninstall. Multiple instances have separate directories, repos and units.
+The installer validates metadata before running Python, resolves dependencies
+with the shared uv cache and initializes the private `workflow/NAME`
+repository on `main`. The initial commit contains the original script,
+generated artifact definitions and, when configured, the workspace v2
+manifest. Worker prepares the `codex` label and the `+local` repository.
+The script uses `script_workflow()` and `await workflow.run()` to load the
+registered repository, SQLite state, and NATS configuration. The daemon uses
+the same NATS credentials file as Worker, including an explicit
+`nats.credentials_file` override in Worker configuration. The SDK
+signals readiness to systemd after binding its durable JetStream consumer.
+Install returns one JSON object on stdout after that signal. Stage timings
+go to stderr and program logs go to the unit journal.
 
-Packages that declare repositories require the Worker-managed Gitea configured
-in `~/.config/lumiqot/worker.json`. If necessary, initialize it with the
-bundled Worker before installing.
+### Submit a root Issue
+
+Use a managed Gitea account listed in `root_issue.author_ids` that can create
+an Issue and apply the label in the private repository. In the Gitea UI, open
+the returned `url` and create an Issue with the `codex` label. For the report
+example, use the contents of `root_issue.body_by_type.report` as the first
+part of the Issue body. Append the work to perform, for example, “Write
+a short Markdown report summarizing the initial workflow commit.”
+
+REST callers can POST to `root_issue.url` with this payload shape
+(`jq` reads fields directly from the install result). Use the caller's
+existing authenticated Gitea client to send the payload.
 
 ```sh
-/opt/lumiqo/distribution/current/libexec/lumiqot/lumiqo-worker \
-  -config "$HOME/.config/lumiqot/worker.json" -mode gitea-setup
+jq --arg title 'Verify script workflow' \
+   --arg task 'Write a short Markdown report summarizing the initial workflow commit.' \
+   '{title: $title,
+     body: (.root_issue.body_by_type.report + "\n" + $task),
+     labels: [.root_issue.label_id]}' installed.json
 ```
 
-The installer uses Worker's existing Gitea credentials and Git login helper.
-It creates a dedicated private `workflow` organization on first use, then private
-repos such as `workflow/pd-research`. A pre-existing unrelated namespace or repo
-blocks installation. Preserve the organization and repository description
-markers while an installation may need to resume. Worker discovers the
-nonempty, Issue-enabled repos on its normal next scan and provisions the
-`codex` label. Existing Worker Issue admission and authorization apply.
+The exact marker and `/ai artifact-type report` each occupy a separate line.
+The user posting the Issue must match the SDK allowlist. The Worker admits
+the labeled Issue and provides `$LUMIQO_ARTIFACT_DIR` to its execution. Check
+the completion event's `artifact_commit` for the published SHA and
+`results/<issue_number>/report.md` in the returned `artifact_repository`.
+The sample logs `Verified report for Issue` after the SDK reads and validates
+the published artifact. The install result also identifies the managed
+Gitea instance, source repository, initial `commit_sha`, `workflow_id` and
+the systemd `unit`. The installer does not submit a root Issue.
 
-Each instance lives under `~/.local/share/lumiqot/workflows/<id>/`, with
-`program/`, `state/` and `installation.yaml`. Setup and services receive
-the absolute paths through `LUMIQOT_WORKFLOW_CONFIG` and
-`LUMIQOT_WORKFLOW_STATE_DIR`. Use the state directory for durable data.
-The Global Shortcut Registry at `~/.config/lumiqot/shortcuts.yaml` stores
-the absolute path to each Workflow’s `installation.yaml` as its target.
-An installed `pd` instance has a record like the following excerpt.
+### Retry, restart and uninstall
 
-```yaml
-version: 1
-id: pd
-source: lumiqo/product-discovery-workflow
-source_provider: github
-revision: 0123456789abcdef0123456789abcdef01234567
-name: product-discovery
-status: installed
-parameters:
-  target_repository: lumiqo/lumiqot-project
-  cadence: weekly
-repositories:
-  research:
-    provider: gitea
-    host: http://127.0.0.1:3031
-    instance_id: 0123456789abcdef0123456789abcdef
-    name: workflow/pd-research
-    repository_id: 123
-    initial_commit: 89abcdef0123456789abcdef0123456789abcdef
-    published: true
-    template: tasks/research
-services:
-  discovery:
-    unit: lumiqot-workflow-pd-discovery.service
-    command: [node, src/workflow.js]
-    executable: /usr/local/bin/node
-state_directory: /home/lumiqo/.local/share/lumiqot/workflows/pd/state
-setup_done: 1
-```
-
-Gitea packages also record `source_instance_id` for the Worker's managed
-Gitea instance. Older records without `source_provider` are read as GitHub
-installations. Source credentials stay in the existing authentication
-configuration.
-
-Setup steps run noninteractively in manifest order after task repositories are
-initialized.
-Setup and service commands are argv arrays with `program/` as their working
-directory. A service executable can be a bare name on the managed PATH, an
-absolute path or a package-relative path such as `./bin/discovery`. Use
-`systemctl` and `journalctl` for runtime operations as usual.
-
-```sh
-sudo systemctl start lumiqot-workflow-pd-discovery.service
-sudo systemctl stop lumiqot-workflow-pd-discovery.service
-journalctl -u lumiqot-workflow-pd-discovery.service
-```
-
-The installer uses sudo to register system units and reload systemd.
-Install leaves the units disabled and stopped. Units run as the managed
-Linux user with `Restart=on-failure`. They are ordered after Docker and
-JetStream. The Workflow program handles service readiness and reconnection.
-JetStream enablement is managed separately by Manager.
-
-Setup commands and systemd services receive `NATS_URL` and `NATS_TOKEN` from
-the connection file that Manager provisions for the runtime account. The
-Workflow can use these variables with any NATS client to publish events,
-subscribe and manage its own streams and Consumers. For example, a Workflow
-command can use `nats --no-context stream info LUMIQO_EVENTS` with the
-Manager-provided CLI. Keep the token out of parameters, files in the program
-tree and log output. Processes running under the same OS user, and root, can
-read the environment or access the mode `0600` connection file.
-
-When a package declares setup commands or services, its install requires
-valid Manager connection information. If the file is missing or unreadable,
-apply `sudo lumiqo-manager install nats` and run the Installer as the managed
-`lumiqo` user. A previously registered service with a missing connection file
-fails during startup. Packages containing only task repository templates can
-be installed without a NATS connection file.
-
-To test authenticated setup against a temporary broker with a random loopback
-port, run the following as a non-root user.
-
-```sh
-LUMIQO_NATS_SERVER_TEST="$(command -v nats-server)" \
-LUMIQO_NATS_CLI_TEST="$(command -v nats)" \
-  go test ./internal/workflow -run '^TestWorkflowNATSJetStream$' -count=1
-```
-
-If installation stops partway through, inspect `workflow info ID` and its
-`status` and `stage`. Fix the reported error and resume the same instance.
-
-```sh
-lumiqot workflow install --resume pd
-lumiqot workflow uninstall pd
-```
-
-Resume uses the saved package files, revision and parameters. It makes no
-new request to the package source. It checks the task repositories' Gitea
-identity, creation markers and repository IDs before using saved resources.
-Completed setup steps are skipped. A failed or interrupted step may run again, so
-write setup steps that can resume safely after partial completion. Install
-and uninstall operations are serialized for the managed user.
-
-Uninstall stops, disables and removes the instance's units, deletes
-`program/` and retires the shortcut. Rerun uninstall if a step fails.
-Task repos, Issues, Artifacts, `state/` and the installation record are
-retained. Installed and retained instances both appear in `workflow list`.
-NATS consumers belong to the Workflow program and remain in place. This
-installer handles distribution and deployment. Workflows implement their own
-processing and event handling.
+- The first valid request reserves the name for its exact input bytes. Repeat
+  the same input to recover from a failure or obtain the result again. The
+  installer verifies saved repository identity and will only publish the
+  initial commit to an empty repository it created. A different script
+  needs a new name, including after uninstall.
+- A failed dependency resolution or readiness check returns a nonzero
+  status. For a readiness failure, inspect
+  `journalctl -u lumiqot-workflow-script-NAME.service`. Repeat the same install
+  after resolving the cause. Repository creation and publication are
+  resumed from the saved intent and an initial failed start is stopped.
+- systemd starts successful registrations at boot and restarts exited
+  processes. The durable name and the SQLite database stay fixed across
+  restarts. `sudo systemctl restart lumiqot-workflow-script-NAME.service`
+  waits for the next readiness signal.
+- `lumiqot workflow uninstall NAME` stops, disables and removes the owned
+  unit and retires the name. Uninstall can be repeated. Source repositories,
+  Issues, `+local` artifacts, JetStream consumers and the local registration
+  and state under `~/.local/share/lumiqot/script-workflows` are retained.
+  Registrations from earlier versions remain on disk and their units
+  continue to be managed through systemd.
 
 ## Worker maintenance
 

@@ -12,19 +12,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
-	"unicode"
 )
 
-const (
-	namespace = "workflow"
-	orgMarker = "Lumiqot Workflow installer namespace"
-)
+const namespace = "workflow"
 
 type gitea struct {
 	URL        string `json:"url"`
+	Phase      string `json:"phase"`
 	InstanceID string `json:"instance_id"`
 	DataDir    string `json:"data_dir"`
 	Tea        string `json:"tea"`
@@ -57,7 +53,7 @@ func managedGitea(ctx context.Context, worker, config string) (*gitea, error) {
 	base, err := url.Parse(g.URL)
 	if err != nil || base.Scheme != "http" || base.Hostname() != "127.0.0.1" ||
 		base.Port() == "" || base.User != nil || base.Path != "" || base.RawQuery != "" || base.Fragment != "" ||
-		!filepath.IsAbs(g.DataDir) || !filepath.IsAbs(g.Tea) || g.InstanceID == "" {
+		g.Phase != "ready" || !instancePattern.MatchString(g.InstanceID) || !filepath.IsAbs(g.DataDir) || !filepath.IsAbs(g.Tea) {
 		return nil, errors.New("Managed Gitea connection information is incomplete")
 	}
 	data, err := os.ReadFile(filepath.Join(g.DataDir, "credentials.json"))
@@ -86,15 +82,6 @@ func (g *gitea) request(ctx context.Context, method, endpoint string, input, out
 		}
 		body = bytes.NewReader(data)
 	}
-	return g.withResponse(ctx, method, endpoint, body, func(body io.Reader) error {
-		if output != nil {
-			return json.NewDecoder(io.LimitReader(body, 1<<20)).Decode(output)
-		}
-		return nil
-	})
-}
-
-func (g *gitea) withResponse(ctx context.Context, method, endpoint string, body io.Reader, read func(io.Reader) error) error {
 	req, err := http.NewRequestWithContext(ctx, method, g.URL+"/api/v1/"+endpoint, body)
 	if err != nil {
 		return err
@@ -115,85 +102,8 @@ func (g *gitea) withResponse(ctx context.Context, method, endpoint string, body 
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return fmt.Errorf("Managed Gitea %s %s returned HTTP %d", method, endpoint, response.StatusCode)
 	}
-	return read(response.Body)
-}
-
-var giteaSourcePattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$`)
-
-func validGiteaSource(source string) bool {
-	owner, repo, _ := strings.Cut(source, "/")
-	return giteaSourcePattern.MatchString(source) && owner != "." && owner != ".." && repo != "." && repo != ".."
-}
-
-func (g *gitea) resolveRevision(ctx context.Context, source, ref string) (string, error) {
-	if ref == "" {
-		repo, err := g.repository(ctx, source)
-		if err != nil {
-			return "", fmt.Errorf("read Managed Gitea package repository %s: %w", source, err)
-		}
-		if repo.DefaultBranch == "" {
-			return "", fmt.Errorf("Managed Gitea package repository %s has no default branch", source)
-		}
-		ref = "refs/heads/" + repo.DefaultBranch
-	}
-	if strings.TrimSpace(ref) == "" || strings.ContainsFunc(ref, unicode.IsControl) || ref == "." || ref == ".." {
-		return "", errors.New("invalid Gitea revision")
-	}
-	var commit struct {
-		SHA string `json:"sha"`
-	}
-	endpoint := "repos/" + source + "/git/commits/" + url.PathEscape(ref) + "?stat=false&verification=false&files=false"
-	if err := g.request(ctx, http.MethodGet, endpoint, nil, &commit); err != nil {
-		return "", fmt.Errorf("resolve Managed Gitea revision for %s: %w", source, err)
-	}
-	if !gitObjectIDPattern.MatchString(commit.SHA) {
-		return "", fmt.Errorf("Managed Gitea returned an invalid commit SHA for %s", source)
-	}
-	return commit.SHA, nil
-}
-
-func (g *gitea) downloadPackage(ctx context.Context, source, revision, destination string) error {
-	if !gitObjectIDPattern.MatchString(revision) {
-		return errors.New("Managed Gitea archive requires a full commit SHA")
-	}
-	endpoint := "repos/" + source + "/archive/" + revision + ".tar.gz"
-	if err := g.withResponse(ctx, http.MethodGet, endpoint, nil, func(body io.Reader) error {
-		return extractPackage(body, destination)
-	}); err != nil {
-		return fmt.Errorf("Managed Gitea archive for %s: %w", source, err)
-	}
-	return nil
-}
-
-// A private organization keeps workflow names under one owner and uses the
-// Worker's existing admin search and Issue authorization.
-func (g *gitea) organization(ctx context.Context, create bool) error {
-	var org struct {
-		ID          int64  `json:"id"`
-		Description string `json:"description"`
-		Visibility  string `json:"visibility"`
-	}
-	err := g.request(ctx, "GET", "orgs/"+namespace, nil, &org)
-	if errors.Is(err, errMissing) {
-		err = g.request(ctx, "GET", "users/"+namespace, nil, nil)
-		if err == nil {
-			return errors.New("Gitea login workflow already exists")
-		}
-		if !errors.Is(err, errMissing) {
-			return err
-		}
-		if !create {
-			return nil
-		}
-		err = g.request(ctx, "POST", "orgs", map[string]any{
-			"username": namespace, "visibility": "private", "description": orgMarker,
-		}, &org)
-	}
-	if err != nil {
-		return err
-	}
-	if org.ID <= 0 || org.Description != orgMarker || org.Visibility != "private" {
-		return errors.New("Gitea organization workflow is not the installer's private namespace")
+	if output != nil {
+		return json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(output)
 	}
 	return nil
 }
@@ -247,7 +157,7 @@ func (g *gitea) verifyPublished(ctx context.Context, expected taskRepository, ma
 			return nil
 		}
 		if !remote.Empty || time.Now().After(deadline) {
-			return fmt.Errorf("repository %s is not eligible for Worker discovery; check Gitea and resume", expected.Name)
+			return fmt.Errorf("repository %s is not eligible for Worker discovery; check Gitea and retry the same script", expected.Name)
 		}
 		select {
 		case <-ctx.Done():
