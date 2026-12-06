@@ -250,6 +250,7 @@ func statusAuth(ctx context.Context) (any, error) {
 			return strings.Contains(message, "not logged into any github hosts")
 		}},
 		"gcloud": {[]string{"auth", "list", "--filter=status:ACTIVE", "--format=value(account)"}, nil},
+		"tea":    {[]string{"api", "user"}, nil},
 		"ntn": {[]string{"whoami"}, func(message string) bool {
 			return strings.Contains(message, "not logged in") || strings.Contains(message, "not authenticated")
 		}},
@@ -267,6 +268,12 @@ func statusAuth(ctx context.Context) (any, error) {
 			switch {
 			case err == nil && name == "gcloud" && len(bytes.TrimSpace(output)) == 0:
 				state = "signed_out"
+			case err == nil && name == "tea":
+				// The authenticated user endpoint must return a login.
+				var account struct{ Login string }
+				if json.Unmarshal(output, &account) == nil && strings.TrimSpace(account.Login) != "" {
+					state = "signed_in"
+				}
 			case err == nil:
 				state = "signed_in"
 			default:
