@@ -5,7 +5,7 @@ Description=Lumiqot Librarian
 Type=exec
 WorkingDirectory=%h
 Environment=HOME=%h
-Environment=PATH=/opt/lumiqo/environment/current/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PATH=/opt/lumiqo/distribution/current/libexec/lumiqot/git-bin:/opt/lumiqo/environment/current/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecCondition=/opt/lumiqo/distribution/current/bin/lumiqot service check-enabled librarian
 ExecStartPre=/opt/lumiqo/distribution/current/libexec/lumiqot/lumiqo-librarian init
 ExecStart=/opt/lumiqo/distribution/current/libexec/lumiqot/lumiqo-librarian start

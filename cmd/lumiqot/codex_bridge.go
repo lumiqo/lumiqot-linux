@@ -30,6 +30,7 @@ func startCodexDaemon(ctx context.Context, diagnostics io.Writer) (string, error
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "codex", "app-server", "daemon", "start")
+	cmd.Env = append(os.Environ(), "PATH="+managedGitBin+":"+os.Getenv("PATH"))
 	cmd.Stderr = diagnostics
 	cmd.WaitDelay = time.Second
 	output, err := cmd.Output()

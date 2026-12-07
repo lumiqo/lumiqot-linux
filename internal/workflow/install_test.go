@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/lumiqo/lumiqot-linux/internal/gitidentity"
 )
 
 type fakeUnits struct {
@@ -277,9 +279,16 @@ func TestScriptInstallerResumesAndRetires(t *testing.T) {
 	}
 	i.resolve = resolve
 
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := gitidentity.Set(gitidentity.Identity{Name: "Workflow Test", Email: "initial@example.test"}); err != nil {
+		t.Fatal(err)
+	}
 	f.loseCreateResponse = true
 	if _, err := i.Install(ctx, source); err == nil || f.creates != 1 {
 		t.Fatalf("lost create response was not recorded: %v", err)
+	}
+	if err := gitidentity.Set(gitidentity.Identity{Name: "Updated Test", Email: "changed@example.test"}); err != nil {
+		t.Fatal(err)
 	}
 	units.failStart = true
 	if _, err := i.Install(ctx, source); err == nil || len(units.files) != 0 || units.enabled {
@@ -294,6 +303,10 @@ func TestScriptInstallerResumesAndRetires(t *testing.T) {
 		!strings.Contains(result.RootIssue.Body, "<!-- lumiqot-workflow-root:"+result.WorkflowID+" -->\n/ai artifact-type workflow-results\n") ||
 		!strings.Contains(result.RootIssue.Body, "results.jsonl") {
 		t.Fatalf("invalid root issue contract: %+v", result)
+	}
+	identity, err := git(ctx, f.gitPath(result.Slug), nil, "log", "-1", "--format=%an <%ae> / %cn <%ce>", result.CommitSHA)
+	if err != nil || strings.TrimSpace(identity) != "Workflow Test <initial@example.test> / Workflow Test <initial@example.test>" {
+		t.Fatalf("workflow retry changed initial commit identity: %q, %v", identity, err)
 	}
 	for file, want := range map[string]string{
 		"workflow.py": demoScript, ".lumiqo/artifacts/workflow-results.yaml": "results.jsonl",
@@ -403,7 +416,9 @@ func TestInitialTaskCommitResumesLegacyIntent(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := registration{CreatedAt: time.Unix(1700000000, 0), Repository: taskRepository{Name: "workflow/demo"}}
-	legacy, err := initialCommit(t.Context(), t.TempDir(), tree, r.Repository.Name, r.CreatedAt)
+	value := gitidentity.Identity{Name: "Lumiqot Workflow", Email: "workflow@lumiqot.local"}
+	legacy, err := initialCommit(t.Context(), t.TempDir(), tree, r.Repository.Name, r.CreatedAt,
+		gitidentity.Roles{Author: value, Committer: value})
 	if err != nil {
 		t.Fatal(err)
 	}

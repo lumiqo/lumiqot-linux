@@ -18,6 +18,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/lumiqo/lumiqot-linux/internal/gitidentity"
 )
 
 //go:embed lumiqot-worker.service
@@ -78,8 +80,14 @@ func lifecycle(args []string) error {
 		// Manager activates a new distribution by running lifecycle start as its user.
 		managed := os.Getenv("LUMIQOT_MANAGER_TRANSACTION") == "1"
 		if action == "start" && managed {
+			if err := gitidentity.SeedGlobal(ctx); err != nil {
+				return err
+			}
 			home, err := os.UserHomeDir()
 			if err != nil {
+				return err
+			}
+			if err := installUserGitShim(home); err != nil {
 				return err
 			}
 			if err := installAgentsFiles(home); err != nil {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -16,6 +17,7 @@ var version = "dev"
 const usage = `Usage:
   lumiqot status [--json]
   lumiqot github-cli set-account-type LOGIN {personal|work|ai}
+  lumiqot git-identity {show|set NAME EMAIL|clear}
   lumiqot version
   lumiqot codex-bridge
 ` + shortcutUsage + workflowUsage + `  lumiqot ollama {status|install|start|stop|cancel}
@@ -62,6 +64,10 @@ func main() {
 
 func run(args []string) error {
 	switch {
+	case len(args) > 0 && args[0] == "git":
+		return gitCommand(args[1:])
+	case len(args) > 0 && args[0] == "git-identity":
+		return gitIdentityCommand(args[1:])
 	case len(args) == 0 || slices.Equal(args, []string{"--help"}) ||
 		slices.Equal(args, []string{"-h"}) || slices.Equal(args, []string{"help"}):
 		fmt.Print(usage)
@@ -149,5 +155,9 @@ func workerExec(args []string) error {
 		return err
 	}
 	worker := filepath.Join(filepath.Dir(executable), "..", "libexec", "lumiqot", "lumiqo-worker")
-	return syscall.Exec(worker, append([]string{worker}, args...), os.Environ())
+	env := slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		return strings.HasPrefix(entry, "PATH=")
+	})
+	env = append(env, "PATH="+filepath.Join(filepath.Dir(worker), "git-bin")+":"+os.Getenv("PATH"))
+	return syscall.Exec(worker, append([]string{worker}, args...), env)
 }

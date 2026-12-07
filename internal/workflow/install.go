@@ -18,6 +18,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/lumiqo/lumiqot-linux/internal/gitidentity"
 )
 
 const recordName = "registration.json"
@@ -26,12 +28,13 @@ const recordName = "registration.json"
 var taskAgents []byte
 
 type taskRepository struct {
-	Host       string `json:"host"`
-	InstanceID string `json:"instance_id"`
-	Name       string `json:"slug"`
-	ID         int64  `json:"repository_id"`
-	Commit     string `json:"initial_commit"`
-	Published  bool   `json:"published"`
+	Host       string             `json:"host"`
+	InstanceID string             `json:"instance_id"`
+	Name       string             `json:"slug"`
+	ID         int64              `json:"repository_id"`
+	Commit     string             `json:"initial_commit"`
+	Published  bool               `json:"published"`
+	Identity   *gitidentity.Roles `json:"initial_identity,omitempty"`
 }
 
 type registration struct {
@@ -440,6 +443,13 @@ func publishSource(ctx context.Context, dir string, r *registration, g *gitea, s
 		return err
 	}
 	repo := &r.Repository
+	if repo.Commit == "" {
+		identity, err := gitidentity.Resolve(ctx, bare, nil, gitEnvironment(), true)
+		if err != nil {
+			return err
+		}
+		repo.Identity = &identity
+	}
 	commit, err := initialTaskCommit(ctx, bare, tree, *r)
 	if err != nil {
 		return err
@@ -471,10 +481,17 @@ func publishSource(ctx context.Context, dir string, r *registration, g *gitea, s
 
 func initialTaskCommit(ctx context.Context, bare, tree string, r registration) (string, error) {
 	repo := r.Repository
+	identity := repo.Identity
+	if identity == nil {
+		// Pending registrations written by older releases only saved the SHA.
+		// Recreate those objects with their original metadata for retries.
+		legacy := gitidentity.Identity{Name: "Lumiqot Workflow", Email: "workflow@lumiqot.local"}
+		identity = &gitidentity.Roles{Author: legacy, Committer: legacy}
+	}
 	if repo.Commit != "" {
 		// An older installer may have saved the original commit before
 		// finishing publication. Resume with that exact tree if it matches.
-		commit, err := initialCommit(ctx, bare, tree, repo.Name, r.CreatedAt)
+		commit, err := initialCommit(ctx, bare, tree, repo.Name, r.CreatedAt, *identity)
 		if err != nil || commit == repo.Commit {
 			return commit, err
 		}
@@ -483,7 +500,7 @@ func initialTaskCommit(ctx context.Context, bare, tree string, r registration) (
 		return "", err
 	}
 	// When resuming, the index already contains the other task files.
-	return initialCommit(ctx, bare, tree, repo.Name, r.CreatedAt)
+	return initialCommit(ctx, bare, tree, repo.Name, r.CreatedAt, *identity)
 }
 
 func writeTree(tree string, m Metadata, source []byte) error {

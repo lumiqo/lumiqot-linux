@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/lumiqo/lumiqot-linux/internal/gitidentity"
 )
 
 func git(ctx context.Context, dir string, input io.Reader, args ...string) (string, error) {
@@ -44,7 +46,7 @@ func gitEnvironment() []string {
 
 // Write regular files directly as Git blobs. This preserves ignored files,
 // executable bits and bytes even when the template defines attributes.
-func initialCommit(ctx context.Context, directory, template, repository string, createdAt time.Time) (string, error) {
+func initialCommit(ctx context.Context, directory, template, repository string, createdAt time.Time, identity gitidentity.Roles) (string, error) {
 	if _, err := git(ctx, directory, nil, "init", "--quiet", "--bare", "--initial-branch=main", "--object-format=sha1", "--template="); err != nil {
 		return "", err
 	}
@@ -105,12 +107,10 @@ func initialCommit(ctx context.Context, directory, template, repository string, 
 		return "", err
 	}
 	// Use stable metadata so a retry recreates exactly the same root commit.
-	cmd := exec.CommandContext(ctx, "git", "commit-tree", strings.TrimSpace(tree), "-m", "Initialize Workflow task repository "+repository)
+	cmd := exec.CommandContext(ctx, gitidentity.Git, "commit-tree", strings.TrimSpace(tree), "-m", "Initialize Workflow task repository "+repository)
 	cmd.Dir = directory
 	date := createdAt.UTC().Format(time.RFC3339)
-	cmd.Env = append(gitEnvironment(),
-		"GIT_AUTHOR_NAME=Lumiqot Workflow", "GIT_AUTHOR_EMAIL=workflow@lumiqot.local",
-		"GIT_COMMITTER_NAME=Lumiqot Workflow", "GIT_COMMITTER_EMAIL=workflow@lumiqot.local",
+	cmd.Env = append(identity.Environment(gitEnvironment()),
 		"GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
 	out, err := cmd.Output()
 	if err != nil {
