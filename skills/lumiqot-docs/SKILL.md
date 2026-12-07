@@ -1,6 +1,6 @@
 ---
 name: lumiqot-docs
-description: Reference manuals for Lumiqot. Consult when you need to understand Issue Worker or Workflow specifications, troubleshoot Lumiqot, or publish services and APIs externally.
+description: Reference manuals for Lumiqot. Consult when setting up a development environment, or when you need to understand Issue Worker or Workflow specifications, troubleshoot Lumiqot, or publish services and APIs externally.
 ---
 
 # Lumiqot documentation
@@ -9,6 +9,7 @@ Consult only the relevant reference when additional information is needed. Routi
 
 These manuals describe the Lumiqot configuration for `{{ .Home }}`.
 
+- For development environment setup and choosing a personal or team repository strategy, consult [Development setup](references/development-setup.md).
 - For details about managed repositories, issue submission, `/ai` directives, branches, and dependencies, consult [Worker](references/worker.md).
 - For Python workflow design and SDK behavior, consult [Workflow](references/workflow.md).
 - For script installation and service operation, consult [Distribution and operation](references/package.md).
