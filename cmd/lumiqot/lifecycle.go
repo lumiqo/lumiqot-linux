@@ -80,6 +80,9 @@ func lifecycle(args []string) error {
 		// Manager activates a new distribution by running lifecycle start as its user.
 		managed := os.Getenv("LUMIQOT_MANAGER_TRANSACTION") == "1"
 		if action == "start" && managed {
+			if err := exec.CommandContext(ctx, "git-lfs", "version").Run(); err != nil {
+				return fmt.Errorf("git-lfs must run on the managed user's PATH: %w", err)
+			}
 			if err := gitidentity.SeedGlobal(ctx); err != nil {
 				return err
 			}

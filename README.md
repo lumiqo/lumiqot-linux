@@ -90,6 +90,14 @@ a source-only build, place the Linux CLI at `DIST/bin/lumiqot` and
 `scripts/git-bin/git` at `DIST/libexec/lumiqot/git-bin/git`, then prepend
 that Git launcher directory for development and tests.
 
+## Git LFS
+
+On installation and updates, Manager provisions the Ubuntu `git-lfs` package.
+Activation verifies that `git-lfs` runs on the managed user's PATH. The system
+binary is available to direct Git commands in standard login shells, Remote
+Bash, and managed AI sessions. Worker-managed repositories use the standard
+PATH-based Git LFS filters. [Filter migration and standalone Worker fallback](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/GITEA.md#tea-と通常の-git)
+
 ## Settings overview
 
 Run `lumiqot status --json` as the managed Linux user to refresh the settings
