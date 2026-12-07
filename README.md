@@ -96,7 +96,7 @@ On installation and updates, Manager provisions the Ubuntu `git-lfs` package.
 Activation verifies that `git-lfs` runs on the managed user's PATH. The system
 binary is available to direct Git commands in standard login shells, Remote
 Bash, and managed AI sessions. Worker-managed repositories use the standard
-PATH-based Git LFS filters. [Filter migration and standalone Worker fallback](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/GITEA.md#tea-と通常の-git)
+PATH-based Git LFS filters. [Filter migration and standalone Worker fallback](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/GITEA.md#gt-と通常の-git)
 
 ## Settings overview
 
@@ -229,7 +229,9 @@ that has already occurred. Losing those records can make old IDs reusable.
 Run the CLI as the trusted Lumiqot runtime user on a host with bundled
 Worker, managed Gitea and Persistent Local enabled, Manager-provisioned NATS
 with the `LUMIQO_EVENTS` stream, `uv`, and systemd with noninteractive sudo access. The
-Workflow SDK uses the managed tea login. SDK versions that call
+Workflow SDK uses Worker-managed `gt` authentication. Update pinned SDK
+dependencies before installing workflows on a fresh host. Existing hosts retain
+their earlier Worker-managed tea login for older SDK builds. SDK versions that call
 `artifact-collector scan` to validate Git Artifacts require a separately
 provisioned executable on the workflow service PATH, such as in the runtime
 user's `~/.local/bin`. Before switching to this package, verify Git Artifact

@@ -239,7 +239,7 @@ func statusWorkerJobs(ctx context.Context, settings *statusWorkerSettings, setti
 	}, nil
 }
 
-func statusAuth(ctx context.Context) (any, error) {
+func statusAuth(ctx context.Context, giteaURL string) (any, error) {
 	type authProbe struct {
 		args      []string
 		signedOut func(string) bool
@@ -250,11 +250,14 @@ func statusAuth(ctx context.Context) (any, error) {
 			return strings.Contains(message, "not logged into any github hosts")
 		}},
 		"gcloud": {[]string{"auth", "list", "--filter=status:ACTIVE", "--format=value(account)"}, nil},
-		"tea":    {[]string{"api", "user"}, nil},
 		"ntn": {[]string{"whoami"}, func(message string) bool {
 			return strings.Contains(message, "not logged in") || strings.Contains(message, "not authenticated")
 		}},
 	}
+	if giteaURL != "" {
+		probes["gt"] = authProbe{[]string{"api", "user", "--host", giteaURL, "--user", "lumiqo", "--no-input"}, nil}
+	}
+
 	type authResult struct{ name, state string }
 	results := make(chan authResult, len(probes))
 	for name, probe := range probes {
@@ -268,19 +271,23 @@ func statusAuth(ctx context.Context) (any, error) {
 			switch {
 			case err == nil && name == "gcloud" && len(bytes.TrimSpace(output)) == 0:
 				state = "signed_out"
-			case err == nil && name == "tea":
+			case err == nil && name == "gt":
 				// The authenticated user endpoint must return a login.
 				var account struct{ Login string }
-				if json.Unmarshal(output, &account) == nil && strings.TrimSpace(account.Login) != "" {
+				if json.Unmarshal(output, &account) == nil && account.Login == "lumiqo" {
 					state = "signed_in"
 				}
 			case err == nil:
 				state = "signed_in"
 			default:
 				var exit *exec.ExitError
-				if probe.signedOut != nil && errors.As(err, &exit) && (name == "ntn" || exit.ExitCode() == 1) &&
-					probe.signedOut(strings.ToLower(strings.TrimSpace(string(output)+"\n"+string(exit.Stderr)))) {
-					state = "signed_out"
+				if errors.As(err, &exit) {
+					if name == "gt" && exit.ExitCode() == 4 {
+						state = "signed_out"
+					} else if probe.signedOut != nil && (name == "ntn" || exit.ExitCode() == 1) &&
+						probe.signedOut(strings.ToLower(strings.TrimSpace(string(output)+"\n"+string(exit.Stderr)))) {
+						state = "signed_out"
+					}
 				}
 			}
 			results <- authResult{name, state}

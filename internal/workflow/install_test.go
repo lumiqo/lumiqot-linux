@@ -97,8 +97,8 @@ type fakeGitea struct {
 func newFakeGitea(t *testing.T) *fakeGitea {
 	t.Helper()
 	root := t.TempDir()
-	tea := filepath.Join(root, "tea")
-	writeFile(t, tea, "#!/bin/sh\nexit 0\n", 0755)
+	helper := filepath.Join(root, "fixture-credential-helper")
+	writeFile(t, helper, "#!/bin/sh\nexit 0\n", 0755)
 	gitPath, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func newFakeGitea(t *testing.T) *fakeGitea {
 	fake := &fakeGitea{t: t, root: root, repos: make(map[string]remoteRepo), backend: backend}
 	fake.server = httptest.NewServer(http.HandlerFunc(fake.serve))
 	t.Cleanup(fake.server.Close)
-	fake.g = &gitea{URL: fake.server.URL, InstanceID: strings.Repeat("a", 32), token: "test-token", Tea: tea}
+	fake.g = &gitea{URL: fake.server.URL, InstanceID: strings.Repeat("a", 32), token: "test-token", GitCredentialHelper: "!" + helper}
 	return fake
 }
 

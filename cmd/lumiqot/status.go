@@ -78,10 +78,16 @@ func collectStatus(change *githubCLIAccount) error {
 			}
 			return githubCLIStatus(ctx, home, nil)
 		},
-		"githubApp":        func() (any, error) { return statusGitHubApp(home, config) },
-		"updater":          func() (any, error) { return statusUpdater(ctx) },
-		"manager":          func() (any, error) { return statusManager(ctx, manager, config) },
-		"auth":             func() (any, error) { return statusAuth(ctx) },
+		"githubApp": func() (any, error) { return statusGitHubApp(home, config) },
+		"updater":   func() (any, error) { return statusUpdater(ctx) },
+		"manager":   func() (any, error) { return statusManager(ctx, manager, config) },
+		"auth": func() (any, error) {
+			var giteaURL string
+			if docs, err := readDocsData(home); err == nil && docs.Worker.GiteaEnabled {
+				giteaURL = docs.Worker.GiteaURL
+			}
+			return statusAuth(ctx, giteaURL)
+		},
 		"workerVersion":    func() (any, error) { return version, nil },
 		"workerJobs":       func() (any, error) { return statusWorkerJobs(ctx, workerSettings, settingsErr) },
 		"network":          func() (any, error) { return statusNetwork(ctx), nil },

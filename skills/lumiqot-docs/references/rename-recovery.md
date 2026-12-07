@@ -12,7 +12,7 @@ There are three distinct operations:
 | --- | --- |
 | Source rename/transfer | GitHub job/conversation identity uses `owner/repo#issue`, so new-name intake can create a separate job for an existing issue. Gitea uses instance/repository ID and issue number, preventing that duplication, but saved names can still block continuation. Neither guarantees migration of saved workspace/publication references. |
 | Reuse the existing persistent local from the new source name | The registry key uses provider, source instance and numerical repository ID. The same source ID should reuse its companion and update registry `source`; keeping the old companion name is normally functional. A different ID means another repository, even if its name matches. |
-| Rename the internal persistent-local repository | Optional for naming consistency, or useful to free a derived name for another source. This requires coordinated changes to Gitea, the registry and Git configuration. `tea repos edit` changes only Gitea. |
+| Rename the internal persistent-local repository | Optional for naming consistency, or useful to free a derived name for another source. This requires coordinated changes to Gitea, the registry and Git configuration. `gt repo rename` leaves the Worker registry unchanged. |
 
 First determine whether the new source already works and the companion is reused. Do not perform an internal rename solely because its name differs when the user only requested diagnosis. Do not rename the source again as a side effect of fixing its companion.
 
@@ -42,10 +42,10 @@ If identity, destination ownership or the outcome of a remote change remains unr
 
 1. Record the intended service state. Drain Worker through the deployed lifecycle/control interface, wait for active operations to finish, stop the service, and verify that its process has exited. Admission also covers polling/synchronization, so an empty running-job query alone is insufficient. A drain timeout does not authorize killing work. Other services may remain running if using Worker-specific maintenance; bundled lifecycle commands affect the whole application.
 2. Recheck affected state and worktree registrations. Take a consistent SQLite backup with the backup API, save the registry and Git configs, and preserve the affected bare repository's refs/objects/LFS data and identity marker. Record old/new names, URLs, paths and pre-change heads/refs in a maintenance manifest outside active repo/workspace directories. Keep backups private. Acquire the maintenance locks used by the installed deployment where applicable.
-3. Confirm the installed tea binary/login and supported flags with `tea repos edit --help`. Run it as the Worker user from an accessible directory; inherited root working directories can cause `stat .: permission denied`. Use the explicit internal Gitea slug, not the source GitHub name. A typical command is:
+3. Confirm the managed Gitea connection and supported flags with `gt repo rename --help`. Run it as the Worker user from an accessible directory; inherited root working directories can cause `stat .: permission denied`. Use the explicit internal Gitea slug, not the source GitHub name. A typical command is:
 
    ```sh
-   "$tea_bin" repos edit --repo "$old_internal_slug" --name "$new_internal_repo_name"
+   gt repo rename "$new_internal_repo_name" --host "$gitea_url" --user lumiqo --repo "$old_internal_slug" --no-input --yes
    ```
 
    These variables must come from the inspected plan. Avoid flags that change privacy, branch or other settings. Read the renamed repository back and confirm its numerical ID, instance, private status and marker have not changed. Persist the confirmed step in the maintenance manifest.

@@ -92,7 +92,7 @@ func TestDocsGenerationAndSettingsRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	manual = readDocsFixture(t, filepath.Join(destination, "references", "worker.md"))
-	if !strings.Contains(manual, "`owner/project`") || !strings.Contains(manual, "Managed Gitea is disabled") || strings.Contains(manual, "`lumiqo-managed` topic") || strings.Contains(manual, "tea issues") {
+	if !strings.Contains(manual, "`owner/project`") || !strings.Contains(manual, "Managed Gitea is disabled") || strings.Contains(manual, "`lumiqo-managed` topic") || strings.Contains(manual, "gt issue") {
 		t.Fatal("settings change was not reflected")
 	}
 	if _, err := os.Stat(filepath.Join(destination, "extra", "nested.txt")); !os.IsNotExist(err) {

@@ -4,7 +4,7 @@ Determine where processing stopped, what work survives, and which recovery path 
 
 Use [inspection.md](inspection.md) for commands and targeted database queries. Run them on the host and as the user that actually runs Worker. Discover the active service command, config, package and `state_dir`; do not assume the current checkout or a connected remote is that deployment. If the user names `lumiqot-test-deploy`, inspect its installed script and transport and use `--check`; do not invoke its default deployment mode to diagnose. Use the deployment's connection records when necessary. Do not hardcode a particular machine, account, repository, issue, or job ID into the investigation.
 
-For a repository rename/transfer, an old persistent-local name, or a companion name collision, read [rename-recovery.md](rename-recovery.md). Distinguish source-repository continuity from renaming its internal storage. Verify immutable identities before changing mappings; a successful rename in `tea` alone does not update Worker state.
+For a repository rename/transfer, an old persistent-local name, or a companion name collision, read [rename-recovery.md](rename-recovery.md). Distinguish source-repository continuity from renaming its internal storage. Verify immutable identities before changing mappings; a successful rename in `gt` alone does not update Worker state.
 
 ## Gather evidence
 

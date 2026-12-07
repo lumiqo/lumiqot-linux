@@ -44,12 +44,12 @@ gh issue list --repo owner/repo --label codex --state all
 gh issue view 42 --repo owner/repo --comments
 ```
 {{ if .Worker.GiteaEnabled }}
-For Managed Gitea, use an authenticated `tea` CLI. Find the login name with `tea login list` and use the actual `owner/repo` for `--repo`:
+For Managed Gitea, use the actual Gitea URL and `owner/repo`. The `gt` skill covers targeting and output formats.
 
 ```sh
-tea issues create --login managed-login --repo owner/repo --labels codex --title 'Update installation instructions' --description-file issue.md
-tea issues list --login managed-login --repo owner/repo --labels codex --state all
-tea issues --login managed-login --repo owner/repo --comments 42
+gt issue create --host '{{ .Worker.GiteaURL }}' --user lumiqo --repo owner/repo --label codex --title 'Update installation instructions' --body-file issue.md --no-input
+gt issue list --host '{{ .Worker.GiteaURL }}' --user lumiqo --repo owner/repo --label codex --state all --json number,title,state --no-input
+gt issue view 42 --host '{{ .Worker.GiteaURL }}' --user lumiqo --repo owner/repo --comments --no-input
 ```
 {{ end }}
 Worker records progress and results in issue comments. It leaves the issue open when clarification or further work is needed. An authorized person replies or requests additional work through ordinary comments on that open issue. Depending on the result, Worker publishes Git changes and closes the issue. Publication failures leave the issue open.

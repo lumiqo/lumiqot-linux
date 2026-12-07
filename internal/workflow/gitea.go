@@ -19,12 +19,13 @@ import (
 const namespace = "workflow"
 
 type gitea struct {
-	URL        string `json:"url"`
-	Phase      string `json:"phase"`
-	InstanceID string `json:"instance_id"`
-	DataDir    string `json:"data_dir"`
-	Tea        string `json:"tea"`
-	token      string
+	URL                 string `json:"url"`
+	Phase               string `json:"phase"`
+	InstanceID          string `json:"instance_id"`
+	DataDir             string `json:"data_dir"`
+	Tea                 string `json:"tea"`
+	GitCredentialHelper string `json:"git_credential_helper"`
+	token               string
 }
 
 type remoteRepo struct {
@@ -53,7 +54,7 @@ func managedGitea(ctx context.Context, worker, config string) (*gitea, error) {
 	base, err := url.Parse(g.URL)
 	if err != nil || base.Scheme != "http" || base.Hostname() != "127.0.0.1" ||
 		base.Port() == "" || base.User != nil || base.Path != "" || base.RawQuery != "" || base.Fragment != "" ||
-		g.Phase != "ready" || !instancePattern.MatchString(g.InstanceID) || !filepath.IsAbs(g.DataDir) || !filepath.IsAbs(g.Tea) {
+		g.Phase != "ready" || !instancePattern.MatchString(g.InstanceID) || !filepath.IsAbs(g.DataDir) || (g.GitCredentialHelper == "" && !filepath.IsAbs(g.Tea)) {
 		return nil, errors.New("Managed Gitea connection information is incomplete")
 	}
 	data, err := os.ReadFile(filepath.Join(g.DataDir, "credentials.json"))
@@ -169,10 +170,13 @@ func (g *gitea) verifyPublished(ctx context.Context, expected taskRepository, ma
 
 func (g *gitea) publish(ctx context.Context, repo taskRepository, directory string) error {
 	remote := g.URL + "/" + repo.Name + ".git"
-	helper := "!'" + strings.ReplaceAll(g.Tea, "'", "'\\''") + "' login helper"
+	helper := g.GitCredentialHelper
+	if helper == "" { // Older Worker.
+		helper = "!" + "'" + strings.ReplaceAll(g.Tea, "'", "'\\''") + "' login helper"
+	}
 	run := func(args ...string) (string, error) {
 		return git(ctx, directory, nil, append([]string{
-			"-c", "credential.helper=" + helper, "-c", "http.followRedirects=false",
+			"-c", "credential.helper=", "-c", "credential." + g.URL + ".helper=" + helper, "-c", "http.followRedirects=false",
 		}, args...)...)
 	}
 	refs, err := run("ls-remote", "--refs", remote)

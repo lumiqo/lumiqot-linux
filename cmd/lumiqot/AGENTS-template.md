@@ -9,6 +9,7 @@
 
 ## Available tooling
 
+- Use `gt` for Gitea (the `gh`-like Gitea CLI, distinct from Graphite CLI). See the official `gt` skill for commands.
 - Consult `~/.local/share/lumiqot/docs/ENVIRONMENT.md` before installing software globally or modifying shared environment settings, or when checking available tools and versions.
 {{- with .components }}
 {{- if and .githubCli (eq .githubCli.state "available") .githubCli.value }}
