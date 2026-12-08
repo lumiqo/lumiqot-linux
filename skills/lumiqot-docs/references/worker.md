@@ -44,7 +44,7 @@ gh issue list --repo owner/repo --label codex --state all
 gh issue view 42 --repo owner/repo --comments
 ```
 {{ if .Worker.GiteaEnabled }}
-For Managed Gitea, use the actual Gitea URL and `owner/repo`. The `gt` skill covers targeting and output formats.
+For Managed Gitea, use the actual Gitea URL and `owner/repo`.
 
 ```sh
 gt issue create --host '{{ .Worker.GiteaURL }}' --user lumiqo --repo owner/repo --label codex --title 'Update installation instructions' --body-file issue.md --no-input
