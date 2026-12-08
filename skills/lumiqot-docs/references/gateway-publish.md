@@ -18,20 +18,20 @@ lumiqot gateway domain list
 
 ## Publish an API by path and issue an API key
 
-Run the backend on a numeric loopback address in the same Linux or WSL environment. Implement the public path in the backend and arrange for the backend to start after reboot. To publish a bundled Worker or Librarian endpoint, find its endpoint ID and authentication policy with `lumiqot service manifest` and use `--endpoint` in place of `--upstream`. Bundled endpoints require an exact public path.
+Find the bundled endpoint ID and authentication policy with `lumiqot service manifest`. Use `--endpoint` and an exact public path.
 
 An API or MCP client needs an API key. Create a Bearer route with managed API keys enabled and issue a key scoped to its configured path.
 
 ```sh
-lumiqot gateway route add --path /api/status --auth bearer \
-  --upstream http://127.0.0.1:9000 --managed-api-keys
-lumiqot gateway api-key issue --name status-client --path /api/status
+lumiqot gateway route add --path /mcp --auth bearer \
+  --endpoint remote.mcp --managed-api-keys
+lumiqot gateway api-key issue --name mcp-client --path /mcp
 lumiqot gateway api-key list
 ```
 
 - Clients send `Authorization: Bearer <token>`. Gateway authenticates the request and strips that header before forwarding it. Keep the token out of repositories, logs, and browser-delivered code. The issue command displays it once. The list shows names, paths, and UTC creation times.
-- Existing routes need `managed_api_keys: true` to accept path-scoped managed keys. For a subtree such as `'/api/*'`, pass the same quoted pattern to both the route and key commands. Add a separate exact route if `/api` itself must be exposed. Existing file-backed Bearer credentials can be configured with `--secret-file` pointing to an absolute, owner-only file.
-- Omitting `--path` from `api-key issue` grants access to every Bearer route. Delete a key by name with `lumiqot gateway api-key delete --name status-client`. Key changes take effect immediately on a running Gateway. Remove a route with `lumiqot gateway route remove /api/status`. Revoke its old keys before assigning that path to another service.
+- Existing routes need `managed_api_keys: true` to accept path-scoped managed keys. Existing file-backed Bearer credentials can be configured with `--secret-file` pointing to an absolute, owner-only file.
+- Omitting `--path` from `api-key issue` grants access to every Bearer route. Delete a key by name with `lumiqot gateway api-key delete --name mcp-client`. Key changes take effect immediately on a running Gateway. Remove a route with `lumiqot gateway route remove /mcp`. Revoke its old keys before assigning that path to another service.
 - Verify the backend locally, then check the public HTTPS endpoint with and without the token. Missing or invalid credentials should return `401`. For MCP, also verify initialization and streaming.
 
 ## Publish a GitHub App webhook

@@ -443,8 +443,7 @@ lumiqot gateway route add --path /mcp --auth bearer --endpoint remote.mcp --secr
 lumiqot gateway route remove /mcp
 ```
 
-For a local HTTP backend, use `--upstream http://127.0.0.1:9000` in place of
-`--endpoint`. A GitHub webhook route uses `--auth github-webhook` and requires
+A GitHub webhook route uses `--auth github-webhook` and requires
 `--event` and `--installation`. Repeat either flag to allow multiple values.
 The route covers every repository in each allowed installation. Bearer routes can repeat `--secret-file` for key rotation.
 
