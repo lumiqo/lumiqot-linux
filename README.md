@@ -348,10 +348,10 @@ Use `--config FILE` for a separately configured Worker.
 Run `lumiqot service manifest` to inspect the bundled `services.json`. Socket
 paths are relative to the user manager's runtime directory. Use
 `endpoint: worker.github-webhook` with
-`auth: github-webhook`, a webhook secret file, and the event, repository ID, and
-installation ID allowlists to forward verified deliveries to Worker. Gateway
-returns HTTP 503 if Worker cannot accept a delivery. Worker reconciles with
-GitHub during periodic polling.
+`auth: github-webhook`, a webhook secret file, and the event and installation
+ID allowlists to forward verified deliveries to Worker. Gateway returns HTTP
+503 if Worker cannot accept a delivery. Worker reconciles with GitHub during
+periodic polling.
 
 ## Package format 1
 
@@ -444,8 +444,10 @@ lumiqot gateway route remove /mcp
 ```
 
 A GitHub webhook route uses `--auth github-webhook` and requires
-`--event` and `--installation`. Repeat either flag to allow multiple values.
-The route covers every repository in each allowed installation. Bearer routes can repeat `--secret-file` for key rotation.
+`--endpoint worker.github-webhook`, `--event`, and `--installation`. Repeat
+`--event` or `--installation` to allow multiple values. The route covers every
+repository in each allowed installation. Bearer routes can repeat
+`--secret-file` for key rotation.
 
 The list includes saved and active routes and indicates whether they agree
 when Gateway is running. Add and remove apply to a running Gateway or save

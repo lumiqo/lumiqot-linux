@@ -43,7 +43,7 @@ lumiqot gateway worker-webhook register --secret-file /absolute/private/github-w
   --installation 456
 ```
 
-Use `lumiqot gateway route add` with an exact `--path`, `--auth github-webhook`, and an absolute, owner-only `--secret-file` containing the secret configured in GitHub. Supply the permitted `--event` and numeric `--installation` values. Those flags can be repeated. For delivery to a bundled endpoint, use its manifest ID with `--endpoint`. Gateway checks the `X-Hub-Signature-256` signature on the POST body and the event and installation allowlists. The route covers all repositories in each permitted installation. Verify the route with a real delivery for an allowed event. Bearer API keys apply only to Bearer routes.
+Use `lumiqot gateway route add` with an exact `--path`, `--auth github-webhook`, and an absolute, owner-only `--secret-file` containing the secret configured in GitHub. Supply the permitted `--event` and numeric `--installation` values. Those flags can be repeated. Select the Worker endpoint with `--endpoint worker.github-webhook`. Gateway checks the `X-Hub-Signature-256` signature on the POST body and the event and installation allowlists. The route covers all repositories in each permitted installation. Verify the route with a real delivery for an allowed event. Bearer API keys apply only to Bearer routes.
 
 ## Forward a public hostname
 
