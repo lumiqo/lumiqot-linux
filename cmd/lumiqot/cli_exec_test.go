@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,7 +42,7 @@ case "$0" in
 esac
 /bin/cat
 printf 'fixture stderr\n' >&2
-if [ "$1" = "route" ] && [ "$2" = "ensure" ]; then
+if [ "$1" = "worker-webhook" ] && [ "$2" = "enable" ]; then
     exit 0
 fi
 exit 37
@@ -52,6 +53,10 @@ exit 37
 		}
 	}
 
+	secret := filepath.Join(root, "secret")
+	if err := os.WriteFile(secret, []byte(strings.Repeat("a", 32)), 0600); err != nil {
+		t.Fatal(err)
+	}
 	home := filepath.Join(root, "home")
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "other-config"))
@@ -76,11 +81,8 @@ exit 37
 			gatewayOutput + "<route>\n<remove>\n<--path>\n</mcp>\n" + gatewayConfig + stdin, "fixture stderr\n", 37},
 		{"Gateway native route flag", []string{"gateway", "route", "remove", "--path=/mcp"},
 			gatewayOutput + "<route>\n<remove>\n<--path=/mcp>\n" + gatewayConfig + stdin, "fixture stderr\n", 37},
-		{"Gateway webhook registration", []string{"gateway", "worker-webhook", "register", "--secret-file", "/fixture/secret", "--installation", "42"},
-			gatewayOutput + "<route>\n<ensure>\n<--path>\n</hooks/github>\n<--endpoint>\n<worker.github-webhook>\n" +
-				"<--auth>\n<github-webhook>\n<--secret-file>\n</fixture/secret>\n<--installation>\n<42>\n" +
-				"<--event>\n<issues>\n<--event>\n<issue_comment>\n<--event>\n<repository>\n<--event>\n<installation>\n" +
-				"<--event>\n<installation_repositories>\n<--event>\n<push>\n<--event>\n<label>\n" + gatewayConfig,
+		{"Gateway webhook registration", []string{"gateway", "worker-webhook", "register", "--secret-file", secret, "--installation", "42"},
+			gatewayOutput + "<worker-webhook>\n<enable>\n<--path>\n</hooks/github>\n" + gatewayConfig,
 			"fixture stderr\n", 0},
 		{"Worker raw arguments", []string{"run-worker", "-test", "two words"},
 			workerOutput + "<-test>\n<two words>\n" + workerPath + stdin, "fixture stderr\n", 37},
@@ -101,5 +103,19 @@ exit 37
 				t.Fatalf("stdout = %q, want %q\nstderr = %q, want %q", stdout.String(), tc.stdout, stderr.String(), tc.stderr)
 			}
 		})
+	}
+	settingsPath := filepath.Join(home, ".config", "lumiqot", "github-webhook.json")
+	raw, err := readWorkerWebhookFile(settingsPath, 4096)
+	var settings workerWebhookSettings
+	if err != nil || json.Unmarshal(raw, &settings) != nil || settings.SecretFile != secret ||
+		len(settings.Installations) != 1 || settings.Installations[0] != 42 || len(settings.Events) != 7 {
+		t.Fatalf("invalid Worker webhook settings: %v", err)
+	}
+	if err := ensureWorkerWebhookSettings(settingsPath, settings); err != nil {
+		t.Fatal(err)
+	}
+	settings.Installations[0] = 99
+	if err := ensureWorkerWebhookSettings(settingsPath, settings); err == nil {
+		t.Fatal("registration overwrote an existing Worker configuration")
 	}
 }

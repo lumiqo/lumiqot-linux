@@ -50,8 +50,8 @@ if ! worker_help=$(
     printf '%s\n' "$worker_help" >&2
     exit 1
 fi
-if [[ $worker_help != *"-control-socket "* || $worker_help != *"-drain-marker "* || $worker_help != *"-webhook-socket "* ]]; then
-    echo "Worker source $worker_ref does not support the managed control socket, webhook socket and drain marker" >&2
+if [[ $worker_help != *"-control-socket "* || $worker_help != *"-drain-marker "* || $worker_help != *"-webhook-socket "* || $worker_help != *"-github-webhook-config "* ]]; then
+    echo "Worker source $worker_ref does not support the managed control socket, GitHub webhook verification or drain marker" >&2
     exit 1
 fi
 dry_run_flag='(^|[[:space:]])-dry-run([[:space:]]|$)'
@@ -80,14 +80,8 @@ printf '%s\n' 'test-key-for-local-package-validation-only' > "$check_dir/key"
 chmod 0600 "$check_dir/key"
 cat > "$check_dir/gateway.yaml" <<EOF
 version: 1
+worker_webhook_path: /hooks/github
 routes:
-  - path: /hooks/github
-    endpoint: worker.github-webhook
-    auth: github-webhook
-    events: [issues, issue_comment, repository, installation, installation_repositories, push, label]
-    installations: [1]
-    secret_files:
-      - "$check_dir/key"
   - path: /remote-mcp
     endpoint: remote.mcp
     auth: bearer
@@ -102,7 +96,7 @@ if ! (
         "$check_dir/bin/lumiqo-gateway" init --bundled-routes -config "$check_dir/bundled-routes.yaml" &&
         XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/bin/lumiqo-gateway" validate -config "$check_dir/bundled-routes.yaml"
 ); then
-    echo "Gateway source $gateway_ref does not support the managed drain command or bundled route setup" >&2
+    echo "Gateway source $gateway_ref does not support the managed drain command or bundled route and Worker webhook setup" >&2
     exit 1
 fi
 

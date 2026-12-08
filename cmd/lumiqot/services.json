@@ -3,15 +3,7 @@
   "services": [
     {
       "id": "worker",
-      "endpoints": [
-        {
-          "id": "worker.github-webhook",
-          "socket": "lumiqot-worker/webhook.sock",
-          "path": "/hooks/github",
-          "methods": ["POST"],
-          "auth": "github-webhook"
-        }
-      ]
+      "endpoints": []
     },
     {
       "id": "librarian",

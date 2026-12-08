@@ -346,12 +346,10 @@ Use `--config FILE` for a separately configured Worker.
 ## Managed service endpoints
 
 Run `lumiqot service manifest` to inspect the bundled `services.json`. Socket
-paths are relative to the user manager's runtime directory. Use
-`endpoint: worker.github-webhook` with
-`auth: github-webhook`, a webhook secret file, and the event and installation
-ID allowlists to forward verified deliveries to Worker. Gateway returns HTTP
-503 if Worker cannot accept a delivery. Worker reconciles with GitHub during
-periodic polling.
+paths are relative to the user manager's runtime directory. Gateway forwards
+GitHub webhook deliveries via its dedicated `worker_webhook_path` setting.
+Worker verifies deliveries using `~/.config/lumiqot/github-webhook.json` and
+reconciles with GitHub during periodic polling. [Worker setup and migration](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/WEBHOOKS.md)
 
 ## Package format 1
 
@@ -443,11 +441,13 @@ lumiqot gateway route add --path /mcp --auth bearer --endpoint remote.mcp --secr
 lumiqot gateway route remove /mcp
 ```
 
-A GitHub webhook route uses `--auth github-webhook` and requires
-`--endpoint worker.github-webhook`, `--event`, and `--installation`. Repeat
-`--event` or `--installation` to allow multiple values. The route covers every
-repository in each allowed installation. Bearer routes can repeat
-`--secret-file` for key rotation.
+Bearer routes can repeat `--secret-file` for key rotation. To configure
+Worker verification and enable the dedicated `/hooks/github` forwarding path,
+use the existing registration command with an owner-only secret file.
+
+```sh
+lumiqot gateway worker-webhook register --secret-file /absolute/private/github-webhook-secret --installation 456
+```
 
 The list includes saved and active routes and indicates whether they agree
 when Gateway is running. Add and remove apply to a running Gateway or save
@@ -457,7 +457,7 @@ service.
 
 Named API keys work on every Bearer route in the Gateway instance.
 Bearer routes also accept credentials from their configured secret files.
-GitHub webhook routes still require webhook signatures.
+Worker verifies GitHub webhook signatures independently.
 
 ```sh
 lumiqot gateway route add --path /mcp --auth bearer --endpoint remote.mcp

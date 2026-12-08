@@ -36,14 +36,14 @@ lumiqot gateway api-key list
 
 ## Publish a GitHub App webhook
 
-To register the bundled GitHub Issue Worker at `/hooks/github`, use its dedicated command. It permits the `issues` and `issue_comment` events for the selected installation and repository IDs. Repeat the repository flag as needed.
+To register the bundled GitHub Issue Worker at `/hooks/github`, use the dedicated command. It sets up Worker verification for the selected installation and seven supported events, then enables Gateway forwarding.
 
 ```sh
 lumiqot gateway worker-webhook register --secret-file /absolute/private/github-webhook-secret \
   --installation 456
 ```
 
-Use `lumiqot gateway route add` with an exact `--path`, `--auth github-webhook`, and an absolute, owner-only `--secret-file` containing the secret configured in GitHub. Supply the permitted `--event` and numeric `--installation` values. Those flags can be repeated. Select the Worker endpoint with `--endpoint worker.github-webhook`. Gateway checks the `X-Hub-Signature-256` signature on the POST body and the event and installation allowlists. The route covers all repositories in each permitted installation. Verify the route with a real delivery for an allowed event. Bearer API keys apply only to Bearer routes.
+Use an absolute path to an owner-only file holding the secret configured in GitHub. For an existing custom public path or multiple installation IDs, configure Worker’s `github-webhook.json` and Gateway’s `worker_webhook_path` directly. Worker verifies the signature, event and installation and reconciles against GitHub. Verify with a real delivery for an allowed event. [Worker setup and migration](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/WEBHOOKS.md)
 
 ## Forward a hostname with session authentication
 
