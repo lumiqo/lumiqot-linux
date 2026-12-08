@@ -455,27 +455,22 @@ the validated configuration for the next start. Removal leaves secret files
 in place. The wrapper uses the same configuration file as the Gateway user
 service.
 
-To issue named API keys for a new Bearer route, enable managed keys when
-adding it. For an existing Bearer route, set `managed_api_keys: true` in
-the Gateway YAML and reload before issuing keys.
+Named API keys work on every Bearer route in the Gateway instance.
+Bearer routes also accept credentials from their configured secret files.
+GitHub webhook routes still require webhook signatures.
 
 ```sh
-lumiqot gateway route add --path /mcp --auth bearer --endpoint remote.mcp --managed-api-keys
-lumiqot gateway api-key issue --name my-client --path /mcp
-lumiqot gateway api-key issue --name global-client
+lumiqot gateway route add --path /mcp --auth bearer --endpoint remote.mcp
+lumiqot gateway api-key issue --name my-client
 lumiqot gateway api-key list
 lumiqot gateway api-key delete --name my-client
 ```
 
-Omit `--path` to issue a key for every Bearer route in this Gateway
-instance, including routes that use secret files. Global keys have
-an empty `path` in the list. GitHub webhook routes still require webhook
-signatures.
-
 Use `api_key.token` from the issue response as an `Authorization: Bearer`
 credential. The token is displayed only at issuance. The list shows the
-name, route, and UTC creation time. Deleting a key revokes it immediately
-when Gateway is running.
+name and UTC creation time. Deleting a key revokes it immediately
+when Gateway is running. Existing keys become shared automatically,
+including keys issued through pairing.
 
 Each service has a private preference file at
 `$HOME/.local/state/lumiqot/services/<service>`. The CLI writes it atomically

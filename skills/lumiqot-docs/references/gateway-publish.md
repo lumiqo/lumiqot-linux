@@ -20,18 +20,18 @@ lumiqot gateway domain list
 
 Find the bundled endpoint ID and authentication policy with `lumiqot service manifest`. Use `--endpoint` and an exact public path.
 
-An API or MCP client needs an API key. Create a Bearer route with managed API keys enabled and issue a key scoped to its configured path.
+An API or MCP client needs an API key. Create a Bearer route and issue a key that works across all Bearer routes in the Gateway instance.
 
 ```sh
 lumiqot gateway route add --path /mcp --auth bearer \
-  --endpoint remote.mcp --managed-api-keys
-lumiqot gateway api-key issue --name mcp-client --path /mcp
+  --endpoint remote.mcp
+lumiqot gateway api-key issue --name mcp-client
 lumiqot gateway api-key list
 ```
 
-- Clients send `Authorization: Bearer <token>`. Gateway authenticates the request and strips that header before forwarding it. Keep the token out of repositories, logs, and browser-delivered code. The issue command displays it once. The list shows names, paths, and UTC creation times.
-- Existing routes need `managed_api_keys: true` to accept path-scoped managed keys. Existing file-backed Bearer credentials can be configured with `--secret-file` pointing to an absolute, owner-only file.
-- Omitting `--path` from `api-key issue` grants access to every Bearer route. Delete a key by name with `lumiqot gateway api-key delete --name mcp-client`. Key changes take effect immediately on a running Gateway. Remove a route with `lumiqot gateway route remove /mcp`. Revoke its old keys before assigning that path to another service.
+- Clients send `Authorization: Bearer <token>`. Gateway authenticates the request and strips that header before forwarding it. Keep the token out of repositories, logs, and browser-delivered code. The issue command displays it once. The list shows names and UTC creation times.
+- File-backed Bearer credentials can be configured with `--secret-file` pointing to an absolute, owner-only file.
+- Revoke a key across all Bearer routes with `lumiqot gateway api-key delete --name mcp-client`. Key changes take effect immediately on a running Gateway. Remove a route with `lumiqot gateway route remove /mcp`.
 - Verify the backend locally, then check the public HTTPS endpoint with and without the token. Missing or invalid credentials should return `401`. For MCP, also verify initialization and streaming.
 
 ## Publish a GitHub App webhook
