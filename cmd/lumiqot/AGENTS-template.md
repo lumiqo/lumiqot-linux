@@ -9,7 +9,7 @@
 
 ## Available tooling
 
-- Use `gt` for Gitea (the `gh`-like Gitea CLI, distinct from Graphite CLI). See the official `gt` skill for commands.
+- Prefer `uv` for Python dependencies and `mise` for language runtime management.
 - Consult `~/.local/share/lumiqot/docs/ENVIRONMENT.md` before installing software globally or modifying shared environment settings, or when checking available tools and versions.
 {{- with .components }}
 {{- if and .githubCli (eq .githubCli.state "available") .githubCli.value }}
@@ -25,7 +25,3 @@
 
 - A sibling `<repo>+local` repository is backed by an internal Gitea server. Its pushes remain within this environment.
 - Use it to persist any files that cannot or should not be pushed to GitHub or other external repositories, including research, test data, deployment files, and design notes. Use `/tmp` for disposable files.
-
-## Service publishing
-
-- When publishing a local service to the internet, use Lumiqot Gateway and consult the Gateway publication reference in the `lumiqot-docs` skill.
