@@ -1,6 +1,6 @@
 # Publish services through Lumiqot Gateway
 
-Lumiqo Gateway runs as a Linux user service, including on WSL. It handles Bearer-authenticated API and MCP paths, signed GitHub webhook paths, and public forwarding by hostname. Run the CLI as the user who runs the Gateway. Its configuration is stored in `~/.config/lumiqo-gateway/gateway.yaml`.
+Lumiqo Gateway runs as a Linux user service, including on WSL. It handles Bearer-authenticated API and MCP paths, signed GitHub webhook paths, and session-authenticated web services by hostname. Run the CLI as the user who runs the Gateway. Its configuration is stored in `~/.config/lumiqo-gateway/gateway.yaml`.
 
 ## Check availability and publication
 
@@ -45,16 +45,17 @@ lumiqot gateway worker-webhook register --secret-file /absolute/private/github-w
 
 Use `lumiqot gateway route add` with an exact `--path`, `--auth github-webhook`, and an absolute, owner-only `--secret-file` containing the secret configured in GitHub. Supply the permitted `--event` and numeric `--installation` values. Those flags can be repeated. Select the Worker endpoint with `--endpoint worker.github-webhook`. Gateway checks the `X-Hub-Signature-256` signature on the POST body and the event and installation allowlists. The route covers all repositories in each permitted installation. Verify the route with a real delivery for an allowed event. Bearer API keys apply only to Bearer routes.
 
-## Forward a public hostname
+## Forward a hostname with session authentication
 
-Hostname forwarding sends requests for the configured host to a numeric loopback HTTP address with a port. It supports `local` and `home-relay` connectivity. **Gateway applies no authentication to these requests.** Every path on the forwarded host is public unless the upstream application enforces access controls. Confirm that sensitive application routes are protected before publishing.
+Hostname forwarding supports `local` and `home-relay` and sends requests to a numeric loopback HTTP address with a port after checking the browser session. Before registration, configure a dedicated `session_tls` listener and certificate or set up `trusted_reverse_proxy` with HTTPS at the edge. [Gateway session setup](https://github.com/lumiqo/lumiqo-gateway#sign-in-to-a-web-service-with-a-one-time-link)
 
 ```sh
 lumiqot gateway domain add --host app.example.net \
-  --upstream http://127.0.0.1:3000 --auth public
+  --upstream http://127.0.0.1:3000 --auth session
 lumiqot gateway domain list
+lumiqot gateway session issue --host app.example.net
 ```
 
-- The first domain registration sets the host for existing authenticated path routes from the hostname in `public_url`. If the URL is unset, include `--route-host` with the existing path-route hostname or IP. Use separate hosts for public forwarding and authenticated path routes. Existing clients must use the configured path-route host, which remains set after the last forwarded domain is removed.
+- The first domain registration sets the host for existing authenticated path routes from the hostname in `public_url`. If the URL is unset, include `--route-host` with the existing path-route hostname or IP. A full-host session domain uses a separate hostname from existing path routes. Existing clients must use the configured path-route host, which remains set after the last forwarded domain is removed.
 - Configure DNS and TLS for the new hostname and have the external ingress preserve the original HTTP `Host` header when forwarding to Gateway. Verify the new hostname over HTTPS and recheck the existing authenticated endpoints. Remove the forwarding with `lumiqot gateway domain remove --host app.example.net`. Domain changes apply on a running Gateway or at its next start.
 - For direct YAML edits, keep a recoverable copy of the current configuration and referenced secret files. Use the standalone Gateway binary at `/opt/lumiqo/distribution/current/bin/lumiqo-gateway` to `validate` the configuration and `reload` live routing changes. Listener and connectivity changes require a restart. If an edit fails, restore the prior configuration and validate it before retrying.

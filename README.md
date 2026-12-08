@@ -500,10 +500,14 @@ saved, the preference remains in effect and a later start or reconciliation
 retries convergence. The CLI never force-kills in-flight jobs. Status reads
 are point-in-time observations during a transaction.
 
-### Forward a hostname through Gateway
+### Forward a hostname through Gateway with browser sign-in
+
+Configure a dedicated `session_tls` listener and a certificate that covers
+the service hostname, or use `trusted_reverse_proxy` when an external Caddy
+terminates HTTPS. [Gateway setup and constraints](https://github.com/lumiqo/lumiqo-gateway#sign-in-to-a-web-service-with-a-one-time-link)
 
 ```sh
-lumiqot gateway domain add --host app.example.net --upstream http://127.0.0.1:3000 --auth public
+lumiqot gateway domain add --host app.example.net --upstream http://127.0.0.1:3000 --auth session
 lumiqot gateway domain list
 lumiqot gateway domain remove --host app.example.net
 ```
@@ -512,12 +516,8 @@ The first registration uses the hostname from Gateway's `public_url` for
 its existing path routes. If that URL is unset, pass `--route-host HOST` with
 the hostname or IP your path clients already use. Existing path routes
 continue to answer on that host, including after the last domain is removed.
-With `--auth public`, the upstream service handles application login.
 
-For browser sign-in through Gateway, configure a dedicated `session_tls`
-HTTPS listener and a certificate that covers the service hostname. Then use
-`--auth session` in the domain registration and manage access with the
-following commands. [Gateway setup and constraints](https://github.com/lumiqo/lumiqo-gateway#sign-in-to-a-web-service-with-a-one-time-link)
+Manage browser access with these commands.
 
 ```sh
 lumiqot gateway session issue --host app.example.net --path /viewer
