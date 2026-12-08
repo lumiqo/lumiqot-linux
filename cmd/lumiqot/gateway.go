@@ -104,90 +104,40 @@ func startGateway(ctx context.Context) error {
 	return err
 }
 
-func newGatewayCommand(ctx context.Context, args ...string) (*exec.Cmd, error) {
-	cli, err := os.Readlink("/proc/self/exe")
+func gatewayCLISettings() (string, []string, error) {
+	path, err := installedCLIPath(gatewayBinary)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
+		return "", nil, err
+	}
+	// Use the same default configuration directory as the systemd user unit.
+	return path, cliEnvironment("XDG_CONFIG_HOME", filepath.Join(home, ".config")), nil
+}
+
+func newGatewayCommand(ctx context.Context, args ...string) (*exec.Cmd, error) {
+	path, env, err := gatewayCLISettings()
+	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(cli), gatewayBinary), args...)
-	// Use the same configuration directory as the systemd user unit.
-	cmd.Env = append(os.Environ(), "XDG_CONFIG_HOME="+filepath.Join(home, ".config"))
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env = env
 	return cmd, nil
 }
 
 func gatewayCLI(args []string) error {
-	if len(args) < 2 {
-		return fmt.Errorf("%w: see lumiqot --help", errUsage)
-	}
-	switch args[0] {
-	case "tool":
-		if len(args) != 3 || (args[1] != "cloudflare" && args[1] != "devtunnel") ||
-			(args[2] != "status" && args[2] != "install" && args[2] != "login" && args[2] != "logout") {
-			return errUsage
-		}
-	case "worker-webhook":
-		if args[1] != "register" {
-			return errUsage
-		}
+	if len(args) >= 2 && args[0] == "worker-webhook" && args[1] == "register" {
 		return registerWorkerWebhook(args[2:])
-	case "route":
-		switch args[1] {
-		case "list":
-			if len(args) != 2 {
-				return errUsage
-			}
-		case "add":
-		case "remove":
-			if len(args) != 3 {
-				return errUsage
-			}
-			args = []string{"route", "remove", "--path", args[2]}
-		default:
-			return errUsage
-		}
-	case "domain":
-		switch args[1] {
-		case "list":
-			if len(args) != 2 {
-				return errUsage
-			}
-		case "add", "remove":
-		default:
-			return errUsage
-		}
-	case "session":
-		switch args[1] {
-		case "list", "issue", "revoke":
-		default:
-			return errUsage
-		}
-	case "pairing":
-		if (args[1] != "issue" && args[1] != "check") || len(args) != 2 {
-			return errUsage
-		}
-	case "api-key":
-		switch args[1] {
-		case "list", "issue", "delete":
-		default:
-			return errUsage
-		}
-	default:
-		return errUsage
 	}
-	for _, arg := range args[2:] {
-		// The wrapper always targets the configuration used by systemd.
-		if arg == "-config" || arg == "--config" || strings.HasPrefix(arg, "-config=") || strings.HasPrefix(arg, "--config=") {
-			return fmt.Errorf("%w: --config is only available on the standalone Gateway", errUsage)
-		}
+	// Keep the positional route path accepted by older versions of the wrapper.
+	if len(args) == 3 && args[0] == "route" && args[1] == "remove" && strings.HasPrefix(args[2], "/") {
+		args = []string{"route", "remove", "--path", args[2]}
 	}
-	cmd, err := newGatewayCommand(context.Background(), args...)
+	path, env, err := gatewayCLISettings()
 	if err != nil {
 		return err
 	}
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	return cmd.Run()
+	return execCLI(path, path, args, env)
 }

@@ -8,8 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
-	"syscall"
 )
 
 var version = "dev"
@@ -26,22 +24,9 @@ const usage = `Usage:
   lumiqot worker push-all [--config FILE] [--dry-run]
   lumiqot service {enable|disable|status} SERVICE [--timeout SECONDS] [--json]
   lumiqot service manifest
+  lumiqot gateway --help
+  lumiqot gateway COMMAND [ARGS...]
   lumiqot gateway worker-webhook register --secret-file FILE --installation ID
-  lumiqot gateway tool {cloudflare|devtunnel} {status|install|login|logout}
-  lumiqot gateway route list
-  lumiqot gateway route add --path PATH --auth POLICY [OPTIONS]
-  lumiqot gateway route remove PATH
-  lumiqot gateway domain list
-  lumiqot gateway domain add --host HOST --upstream URL --auth {public|session} [--route-host HOST]
-  lumiqot gateway domain remove --host HOST
-  lumiqot gateway session issue --host HOST [--path PATH]
-  lumiqot gateway session list
-  lumiqot gateway session revoke --id ID
-  lumiqot gateway pairing issue
-  lumiqot gateway pairing check
-  lumiqot gateway api-key list
-  lumiqot gateway api-key issue --name NAME [--path PATH]
-  lumiqot gateway api-key delete --name NAME
   lumiqot lifecycle {drain|stop|start|restart|status} [--timeout SECONDS] [--json]
 
 Services: worker, librarian, remote, gateway (librarian and remote enabled by default)
@@ -146,18 +131,10 @@ func workerCommand(args []string) error {
 }
 
 func workerExec(args []string) error {
-	executable, err := os.Executable()
+	worker, err := installedCLIPath("..", "libexec", "lumiqot", "lumiqo-worker")
 	if err != nil {
 		return err
 	}
-	executable, err = filepath.EvalSymlinks(executable)
-	if err != nil {
-		return err
-	}
-	worker := filepath.Join(filepath.Dir(executable), "..", "libexec", "lumiqot", "lumiqo-worker")
-	env := slices.DeleteFunc(os.Environ(), func(entry string) bool {
-		return strings.HasPrefix(entry, "PATH=")
-	})
-	env = append(env, "PATH="+filepath.Join(filepath.Dir(worker), "git-bin")+":"+os.Getenv("PATH"))
-	return syscall.Exec(worker, append([]string{worker}, args...), env)
+	env := cliEnvironment("PATH", filepath.Join(filepath.Dir(worker), "git-bin")+":"+os.Getenv("PATH"))
+	return execCLI(worker, worker, args, env)
 }

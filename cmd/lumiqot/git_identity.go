@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/lumiqo/lumiqot-linux/internal/gitidentity"
 )
@@ -40,7 +39,7 @@ func gitCommand(args []string) error {
 		}
 		env = identity.Environment(env)
 	}
-	return syscall.Exec(gitidentity.Git, append([]string{"git"}, args...), env)
+	return execCLI(gitidentity.Git, "git", args, env)
 }
 
 func gitNeedsIdentity(args []string) bool {
