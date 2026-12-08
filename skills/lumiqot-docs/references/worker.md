@@ -87,7 +87,9 @@ For example, to select `gpt-5.6-sol` when available from Pi's `openai` provider:
 
 ### Working branch
 
-Before using `/ai branch release/v2`, create `release/v2` upstream in the starting repository and every related ordinary writable repository. Writable repositories connected during execution also require that branch. Read-only members retain their existing refs; Persistent Local (`+local`) uses `main`. Jobs targeting a non-default branch cannot create and connect new repositories.
+Worker uses the requested upstream branch for the starting repository, related ordinary writable repositories, and existing writable repositories attached during execution. If the branch is missing, Worker creates it upstream from the latest fetched commit of upstream `main` before starting work in that repository. If another writer creates the branch first, Worker fetches and uses that branch. Worker records each creation's repository, branch, and starting SHA in its logs and in the issue comments. If preparation fails, Worker records the reason, stops the turn, and leaves any created branches upstream.
+
+Read-only members use their configured refs. Persistent Local (`+local`) uses `main`. Creating and attaching new repositories is available for jobs targeting the default branch.
 
 Branch names cannot contain whitespace, control characters, or `~^:?*[\`. They cannot be `@` alone, begin with `-`, end with `.`, or contain `..` or `@{`. Slash-separated components cannot be empty, begin with `.`, or end with `.lock`.
 
