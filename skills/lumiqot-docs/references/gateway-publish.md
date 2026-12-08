@@ -18,20 +18,18 @@ lumiqot gateway domain list
 
 ## Publish an API by path and issue an API key
 
-Find the bundled endpoint ID and authentication policy with `lumiqot service manifest`. Use `--endpoint` and an exact public path.
+Use `--path` or `--path-prefix` and set `--upstream` to an HTTP origin or an absolute Unix socket. Set `--rewrite` only when the upstream needs a fixed path.
 
 An API or MCP client needs an API key. Create a Bearer route and issue a key that works across all Bearer routes in the Gateway instance.
 
 ```sh
-lumiqot gateway route add --path /mcp --auth bearer \
-  --endpoint remote.mcp
+lumiqot gateway route add --path /remote/mcp --auth bearer --upstream "unix/$XDG_RUNTIME_DIR/lumiqot-remote/mcp.sock" --rewrite /mcp
 lumiqot gateway api-key issue --name mcp-client
 lumiqot gateway api-key list
 ```
 
 - Clients send `Authorization: Bearer <token>`. Gateway authenticates the request and strips that header before forwarding it. Keep the token out of repositories, logs, and browser-delivered code. The issue command displays it once. The list shows names and UTC creation times.
-- File-backed Bearer credentials can be configured with `--secret-file` pointing to an absolute, owner-only file.
-- Revoke a key across all Bearer routes with `lumiqot gateway api-key delete --name mcp-client`. Key changes take effect immediately on a running Gateway. Remove a route with `lumiqot gateway route remove /mcp`.
+- Revoke a key across all Bearer routes with `lumiqot gateway api-key delete --name mcp-client`. Key changes take effect immediately on a running Gateway. Remove a route with `lumiqot gateway route remove --path /remote/mcp`.
 - Verify the backend locally, then check the public HTTPS endpoint with and without the token. Missing or invalid credentials should return `401`. For MCP, also verify initialization and streaming.
 
 ## Publish a GitHub App webhook
@@ -51,7 +49,7 @@ Hostname forwarding supports `local` and `home-relay` and sends requests to a nu
 
 ```sh
 lumiqot gateway domain add --host app.example.net \
-  --upstream http://127.0.0.1:3000 --auth session
+  --upstream http://127.0.0.1:3000
 lumiqot gateway domain list
 lumiqot gateway session issue --host app.example.net
 ```

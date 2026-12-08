@@ -72,27 +72,23 @@ if [[ $remote_help != *"-unix-socket "* ]]; then
     exit 1
 fi
 
-# Check that the pinned Gateway can resolve routes from the packaged manifest.
+# Check that the pinned Gateway can validate explicit upstream routes.
 check_dir="$build_dir/check"
 mkdir -p "$check_dir/bin"
-cp cmd/lumiqot/services.json "$check_dir/services.json"
-printf '%s\n' 'test-key-for-local-package-validation-only' > "$check_dir/key"
-chmod 0600 "$check_dir/key"
 cat > "$check_dir/gateway.yaml" <<EOF
 version: 1
 routes:
   - path: /remote-mcp
-    endpoint: remote.mcp
+    upstream: unix//run/user/1000/lumiqot-remote/mcp.sock
+    rewrite: /mcp
     auth: bearer
-    secret_files:
-      - "$check_dir/key"
 EOF
 if ! (
     cd "$build_dir/gateway"
     CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$check_dir/bin/lumiqo-gateway" . &&
-        "$check_dir/bin/lumiqo-gateway" drain &&
+        "$check_dir/bin/lumiqo-gateway" drain -config "$check_dir/gateway.yaml" &&
         XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/bin/lumiqo-gateway" validate -config "$check_dir/gateway.yaml" &&
-        "$check_dir/bin/lumiqo-gateway" init --bundled-routes -config "$check_dir/bundled-routes.yaml" &&
+        XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/bin/lumiqo-gateway" init --bundled-routes -config "$check_dir/bundled-routes.yaml" &&
         XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/bin/lumiqo-gateway" validate -config "$check_dir/bundled-routes.yaml"
 ); then
     echo "Gateway source $gateway_ref does not support the managed drain command or bundled Bearer route setup" >&2

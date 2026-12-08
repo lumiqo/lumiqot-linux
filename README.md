@@ -429,40 +429,30 @@ bundled Gateway's `init` command.
 | `lumiqot lifecycle restart` | 960 seconds | Temporarily stop services, then converge to their saved preferences. If stopping fails, attempt convergence in a separate 60-second recovery window. |
 | `lumiqot lifecycle status --json` | 8 seconds | Report aggregate and per-service status. |
 
-Gateway discovers `remote.mcp` through the package manifest.
-To publish Remote, create a bearer-authenticated route targeting `remote.mcp`.
-The route grants clients the service user's shell and filesystem access.
-
-Manage public routes with the Gateway CLI wrapper. Commands return JSON.
-The secret file must already exist, contain the key, and be private to the
-Gateway user.
+Gateway forwards normal routes to explicit HTTP origins or Unix sockets.
+A Remote route grants clients the service user's shell and filesystem access.
+The wrapper uses the Gateway user service's configuration and returns JSON.
 
 ```sh
 lumiqot gateway route list
-lumiqot gateway route add --path /mcp --auth bearer --endpoint remote.mcp --secret-file /absolute/private/mcp-key
-lumiqot gateway route remove /mcp
+lumiqot gateway route add --path /remote/mcp --auth bearer --upstream "unix/$XDG_RUNTIME_DIR/lumiqot-remote/mcp.sock" --rewrite /mcp
+lumiqot gateway route remove --path /remote/mcp
 ```
 
-Bearer routes can repeat `--secret-file` for key rotation. To configure
-Worker verification and enable the dedicated `/hooks/github` forwarding path,
-use the existing registration command with an owner-only secret file.
+Use `--path-prefix` for a subtree. Route edits apply immediately on a running
+Gateway and are saved for the next start when stopped. Named API keys work
+on every Bearer route in the instance.
+
+Configure Worker verification for Gateway's fixed `/hooks/github` route
+with an owner-only signing secret file.
 
 ```sh
 lumiqot gateway worker-webhook register --secret-file /absolute/private/github-webhook-secret --installation 456
 ```
 
-The list includes saved and active routes and indicates whether they agree
-when Gateway is running. Add and remove apply to a running Gateway or save
-the validated configuration for the next start. Removal leaves secret files
-in place. The wrapper uses the same configuration file as the Gateway user
-service.
-
-Named API keys work on every Bearer route in the Gateway instance.
-Bearer routes also accept credentials from their configured secret files.
 Worker verifies GitHub webhook signatures independently.
 
 ```sh
-lumiqot gateway route add --path /mcp --auth bearer --endpoint remote.mcp
 lumiqot gateway api-key issue --name my-client
 lumiqot gateway api-key list
 lumiqot gateway api-key delete --name my-client
@@ -504,7 +494,7 @@ the service hostname, or use `trusted_reverse_proxy` when an external Caddy
 terminates HTTPS. [Gateway setup and constraints](https://github.com/lumiqo/lumiqo-gateway#sign-in-to-a-web-service-with-a-one-time-link)
 
 ```sh
-lumiqot gateway domain add --host app.example.net --upstream http://127.0.0.1:3000 --auth session
+lumiqot gateway domain add --host app.example.net --upstream http://127.0.0.1:3000
 lumiqot gateway domain list
 lumiqot gateway domain remove --host app.example.net
 ```
