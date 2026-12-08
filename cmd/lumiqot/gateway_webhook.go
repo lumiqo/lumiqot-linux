@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -13,8 +12,6 @@ import (
 	"strings"
 	"syscall"
 )
-
-const workerWebhookPath = "/hooks/github"
 
 type workerWebhookSettings struct {
 	SecretFile    string   `json:"secret_file"`
@@ -31,10 +28,6 @@ func registerWorkerWebhook(args []string) error {
 	}
 	if flags.NArg() != 0 || !filepath.IsAbs(*secret) || *installation <= 0 {
 		return fmt.Errorf("%w: supply --secret-file and --installation", errUsage)
-	}
-	cmd, err := newGatewayCommand(context.Background(), "worker-webhook", "enable", "--path", workerWebhookPath)
-	if err != nil {
-		return err
 	}
 	raw, err := readWorkerWebhookFile(*secret, 4096)
 	key := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
@@ -54,9 +47,9 @@ func registerWorkerWebhook(args []string) error {
 		return err
 	}
 
-	// Worker verification is available before publishing the forwarding route.
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	return cmd.Run()
+	// The Gateway route is fixed. Report the Worker settings saved by this command.
+	_, err = fmt.Fprintln(os.Stdout, `{"ok":true,"state":"saved"}`)
+	return err
 }
 
 func readWorkerWebhookFile(name string, max int64) ([]byte, error) {

@@ -42,9 +42,6 @@ case "$0" in
 esac
 /bin/cat
 printf 'fixture stderr\n' >&2
-if [ "$1" = "worker-webhook" ] && [ "$2" = "enable" ]; then
-    exit 0
-fi
 exit 37
 `
 	for _, path := range []string{filepath.Join(bin, gatewayBinary), filepath.Join(workerDir, "lumiqo-worker")} {
@@ -82,8 +79,7 @@ exit 37
 		{"Gateway native route flag", []string{"gateway", "route", "remove", "--path=/mcp"},
 			gatewayOutput + "<route>\n<remove>\n<--path=/mcp>\n" + gatewayConfig + stdin, "fixture stderr\n", 37},
 		{"Gateway webhook registration", []string{"gateway", "worker-webhook", "register", "--secret-file", secret, "--installation", "42"},
-			gatewayOutput + "<worker-webhook>\n<enable>\n<--path>\n</hooks/github>\n" + gatewayConfig,
-			"fixture stderr\n", 0},
+			"{\"ok\":true,\"state\":\"saved\"}\n", "", 0},
 		{"Worker raw arguments", []string{"run-worker", "-test", "two words"},
 			workerOutput + "<-test>\n<two words>\n" + workerPath + stdin, "fixture stderr\n", 37},
 		{"Worker push translation", []string{"worker", "push-all", "--dry-run"},

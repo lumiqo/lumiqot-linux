@@ -80,7 +80,6 @@ printf '%s\n' 'test-key-for-local-package-validation-only' > "$check_dir/key"
 chmod 0600 "$check_dir/key"
 cat > "$check_dir/gateway.yaml" <<EOF
 version: 1
-worker_webhook_path: /hooks/github
 routes:
   - path: /remote-mcp
     endpoint: remote.mcp
@@ -96,7 +95,7 @@ if ! (
         "$check_dir/bin/lumiqo-gateway" init --bundled-routes -config "$check_dir/bundled-routes.yaml" &&
         XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/bin/lumiqo-gateway" validate -config "$check_dir/bundled-routes.yaml"
 ); then
-    echo "Gateway source $gateway_ref does not support the managed drain command or bundled route and Worker webhook setup" >&2
+    echo "Gateway source $gateway_ref does not support the managed drain command or bundled Bearer route setup" >&2
     exit 1
 fi
 

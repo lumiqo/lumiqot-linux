@@ -347,7 +347,9 @@ Use `--config FILE` for a separately configured Worker.
 
 Run `lumiqot service manifest` to inspect the bundled `services.json`. Socket
 paths are relative to the user manager's runtime directory. Gateway forwards
-GitHub webhook deliveries via its dedicated `worker_webhook_path` setting.
+GitHub webhook deliveries on the fixed path `/hooks/github` to the Worker socket.
+When building this CLI, select a Gateway revision with fixed webhook routing.
+The registration command saves Worker verification settings.
 Worker verifies deliveries using `~/.config/lumiqot/github-webhook.json` and
 reconciles with GitHub during periodic polling. [Worker setup and migration](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/WEBHOOKS.md)
 
