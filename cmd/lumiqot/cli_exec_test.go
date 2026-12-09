@@ -38,13 +38,13 @@ for arg do
 done
 case "$0" in
     */lumiqo-gateway) printf '%s\n' "$XDG_CONFIG_HOME" ;;
-    */lumiqo-worker) printf '%s\n' "$PATH" ;;
+    */lumiqo-worker) printf '%s\n%s\n' "$PATH" "$LUMIQO_RUNNER_BIN" ;;
 esac
 /bin/cat
 printf 'fixture stderr\n' >&2
 exit 37
 `
-	for _, path := range []string{filepath.Join(bin, gatewayBinary), filepath.Join(workerDir, "lumiqo-worker"), filepath.Join(workerDir, "lumiqot-closed")} {
+	for _, path := range []string{filepath.Join(bin, gatewayBinary), filepath.Join(workerDir, "lumiqo-worker"), filepath.Join(workerDir, "lumiqot-closed"), filepath.Join(workerDir, "lumiqo-runner")} {
 		if err := os.WriteFile(path, []byte(fixture), 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -62,7 +62,7 @@ exit 37
 	gatewayOutput := gatewayBinary + "\ninherited value\n"
 	gatewayConfig := filepath.Join(home, ".config") + "\n"
 	workerOutput := "lumiqo-worker\ninherited value\n"
-	workerPath := filepath.Join(workerDir, "git-bin") + ":" + os.Getenv("PATH") + "\n"
+	workerPath := filepath.Join(workerDir, "git-bin") + ":" + os.Getenv("PATH") + "\n" + filepath.Join(workerDir, "lumiqo-runner") + "\n"
 	for _, tc := range []struct {
 		name   string
 		args   []string
@@ -82,6 +82,8 @@ exit 37
 			"{\"ok\":true,\"state\":\"saved\"}\n", "", 0},
 		{"Closed forwarding", []string{"closed", "setup", "--network", "example-closed", "--proxy"},
 			"lumiqot-closed\ninherited value\n<setup>\n<--network>\n<example-closed>\n<--proxy>\n" + stdin, "fixture stderr\n", 37},
+		{"Runner forwarding", []string{"runner", "run", "--flag", "two words"},
+			"lumiqo-runner\ninherited value\n<run>\n<--flag>\n<two words>\n" + stdin, "fixture stderr\n", 37},
 		{"Worker raw arguments", []string{"run-worker", "-test", "two words"},
 			workerOutput + "<-test>\n<two words>\n" + workerPath + stdin, "fixture stderr\n", 37},
 		{"Worker push translation", []string{"worker", "push-all", "--dry-run"},

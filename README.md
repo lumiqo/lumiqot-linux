@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Librarian, Remote, Gateway, and Closed CLI.
+Build the Linux CLI with the bundled Worker, Result MCP, Librarian, Remote, Gateway, Closed CLI, and Runner CLI.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
 
@@ -8,11 +8,12 @@ The release contains binaries and dependency licenses.
 go test ./...
 scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/gateway GATEWAY_COMMIT /path/to/librarian LIBRARIAN_COMMIT \
-    /path/to/remote REMOTE_COMMIT /path/to/closed CLOSED_COMMIT
+    /path/to/remote REMOTE_COMMIT /path/to/closed CLOSED_COMMIT \
+    /path/to/runner RUNNER_COMMIT
 ```
 
 Build on Linux with Go 1.26 or newer, Python 3.11 or newer, Git, and tar.
-The script archives the five input commits, builds for Linux amd64 and arm64,
+The script archives the six input commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
 the active symlink. The Worker source also provides `lumiqo-result-mcp`, a static stdio MCP server installed beside Worker under `libexec/lumiqot/`; Worker launches it for Pi result submission. The installed Gateway is available at
@@ -570,3 +571,18 @@ fresh WSL installation. The package manifest still uses archive format 1.
 Run `go test ./...` for contract tests. Set `LUMIQOT_TEST_SYSTEMD=1` in a
 running Linux user systemd session to also exercise the bundled startup
 condition on a disposable unit.
+
+## Runner CLI
+
+The package installs the standalone `lumiqo-runner` (from `lumiqo/lumiqo-runner`,
+built for amd64 and arm64) under `libexec/lumiqot/`, like `lumiqot-closed`.
+Run it through `lumiqot runner COMMAND [ARGS...]`; arguments, stdin, and the
+environment are forwarded unchanged. `lumiqot run-worker` (the Worker service)
+sets `LUMIQO_RUNNER_BIN` to the installed `libexec/lumiqot/lumiqo-runner` path
+so Worker resolves the executable of the current release without changing
+`PATH`. Updates replace it with the release, and the `current` symlink keeps
+it resolvable. Runner behavior and Docker image builds remain Runner's
+responsibility. `lumiqot-project` deployment scripts that call `package.sh`
+must pass the two new arguments (runner repository and commit); that is a
+change in a separate repository. Worker must read `LUMIQO_RUNNER_BIN` if it
+does not yet.

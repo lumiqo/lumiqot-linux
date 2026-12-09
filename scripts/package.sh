@@ -2,8 +2,8 @@
 set -euo pipefail
 export GOWORK=off
 
-if [[ $# != 11 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT" >&2
+if [[ $# != 13 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT" >&2
     exit 2
 fi
 version=$1
@@ -17,6 +17,8 @@ remote_repo=$(cd -- "$8" && pwd)
 remote_ref=$9
 closed_repo=$(cd -- "${10}" && pwd)
 closed_ref=${11}
+runner_repo=$(cd -- "${12}" && pwd)
+runner_ref=${13}
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
@@ -24,7 +26,7 @@ output=$(realpath -- "$output")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
 mkdir -p "$build_dir/worker" "$build_dir/gateway" "$build_dir/librarian" \
-    "$build_dir/remote" "$build_dir/closed"
+    "$build_dir/remote" "$build_dir/closed" "$build_dir/runner"
 copy_source() {
     local repo=$1 ref=$2 destination=$3 commit
     if [[ $ref == WORKTREE ]]; then
@@ -43,6 +45,7 @@ copy_source "$gateway_repo" "$gateway_ref" "$build_dir/gateway"
 copy_source "$librarian_repo" "$librarian_ref" "$build_dir/librarian"
 copy_source "$remote_repo" "$remote_ref" "$build_dir/remote"
 copy_source "$closed_repo" "$closed_ref" "$build_dir/closed"
+copy_source "$runner_repo" "$runner_ref" "$build_dir/runner"
 
 if [[ ! -f "$build_dir/worker/cmd/lumiqo-result-mcp/main.go" ]]; then
     echo "Worker source $worker_ref does not provide the lumiqo-result-mcp command" >&2
@@ -162,6 +165,14 @@ for arch in amd64 arm64; do
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/libexec/lumiqot/lumiqot-closed" .
         copy_module_licenses . "$package/licenses/closed"
+    )
+    (
+        cd "$build_dir/runner"
+        runner_pkg=.
+        if [[ -f cmd/lumiqo-runner/main.go ]]; then runner_pkg=./cmd/lumiqo-runner; fi
+        go build -trimpath -buildvcs=false -ldflags="-s -w" \
+            -o "$package/libexec/lumiqot/lumiqo-runner" "$runner_pkg"
+        copy_module_licenses "$runner_pkg" "$package/licenses/runner"
     )
     cp cmd/lumiqot/services.json "$package/services.json"
     mkdir -p "$package/share/lumiqot"

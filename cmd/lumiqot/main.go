@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 var version = "dev"
@@ -25,6 +26,7 @@ const usage = `Usage:
   lumiqot service {enable|disable|status} SERVICE [--timeout SECONDS] [--json]
   lumiqot service manifest
   lumiqot closed COMMAND [ARGS...]
+  lumiqot runner COMMAND [ARGS...]
   lumiqot gateway --help
   lumiqot gateway COMMAND [ARGS...]
   lumiqot gateway worker-webhook register --secret-file FILE --installation ID
@@ -81,6 +83,12 @@ func run(args []string) error {
 		return ollamaCommand(args[1:])
 	case len(args) > 0 && args[0] == "closed":
 		path, err := installedCLIPath("../libexec/lumiqot/lumiqot-closed")
+		if err != nil {
+			return err
+		}
+		return execCLI(path, path, args[1:], os.Environ())
+	case len(args) > 0 && args[0] == "runner":
+		path, err := installedCLIPath("../libexec/lumiqot/lumiqo-runner")
 		if err != nil {
 			return err
 		}
@@ -143,5 +151,8 @@ func workerExec(args []string) error {
 		return err
 	}
 	env := cliEnvironment("PATH", filepath.Join(filepath.Dir(worker), "git-bin")+":"+os.Getenv("PATH"))
+	// Let Worker resolve the packaged Runner without exposing libexec on PATH.
+	env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, "LUMIQO_RUNNER_BIN=") })
+	env = append(env, "LUMIQO_RUNNER_BIN="+filepath.Join(filepath.Dir(worker), "lumiqo-runner"))
 	return execCLI(worker, worker, args, env)
 }
