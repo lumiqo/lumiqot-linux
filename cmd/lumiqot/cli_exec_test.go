@@ -44,7 +44,7 @@ esac
 printf 'fixture stderr\n' >&2
 exit 37
 `
-	for _, path := range []string{filepath.Join(bin, gatewayBinary), filepath.Join(workerDir, "lumiqo-worker")} {
+	for _, path := range []string{filepath.Join(bin, gatewayBinary), filepath.Join(workerDir, "lumiqo-worker"), filepath.Join(workerDir, "lumiqot-closed")} {
 		if err := os.WriteFile(path, []byte(fixture), 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -80,6 +80,8 @@ exit 37
 			gatewayOutput + "<route>\n<remove>\n<--path=/mcp>\n" + gatewayConfig + stdin, "fixture stderr\n", 37},
 		{"Gateway webhook registration", []string{"gateway", "worker-webhook", "register", "--secret-file", secret, "--installation", "42"},
 			"{\"ok\":true,\"state\":\"saved\"}\n", "", 0},
+		{"Closed forwarding", []string{"closed", "setup", "--network", "example-closed", "--proxy"},
+			"lumiqot-closed\ninherited value\n<setup>\n<--network>\n<example-closed>\n<--proxy>\n" + stdin, "fixture stderr\n", 37},
 		{"Worker raw arguments", []string{"run-worker", "-test", "two words"},
 			workerOutput + "<-test>\n<two words>\n" + workerPath + stdin, "fixture stderr\n", 37},
 		{"Worker push translation", []string{"worker", "push-all", "--dry-run"},

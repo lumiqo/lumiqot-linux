@@ -24,6 +24,7 @@ const usage = `Usage:
   lumiqot worker push-all [--config FILE] [--dry-run]
   lumiqot service {enable|disable|status} SERVICE [--timeout SECONDS] [--json]
   lumiqot service manifest
+  lumiqot closed COMMAND [ARGS...]
   lumiqot gateway --help
   lumiqot gateway COMMAND [ARGS...]
   lumiqot gateway worker-webhook register --secret-file FILE --installation ID
@@ -78,6 +79,12 @@ func run(args []string) error {
 		return shortcutCommand(args[1:])
 	case len(args) > 0 && args[0] == "ollama":
 		return ollamaCommand(args[1:])
+	case len(args) > 0 && args[0] == "closed":
+		path, err := installedCLIPath("../libexec/lumiqot/lumiqot-closed")
+		if err != nil {
+			return err
+		}
+		return execCLI(path, path, args[1:], os.Environ())
 	case len(args) > 0 && args[0] == "gateway":
 		return gatewayCLI(args[1:])
 	case len(args) > 0 && args[0] == "service":

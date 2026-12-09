@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Librarian, Remote, and Gateway.
+Build the Linux CLI with the bundled Worker, Librarian, Remote, Gateway, and Closed CLI.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
 
@@ -8,15 +8,37 @@ The release contains binaries and dependency licenses.
 go test ./...
 scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/gateway GATEWAY_COMMIT /path/to/librarian LIBRARIAN_COMMIT \
-    /path/to/remote REMOTE_COMMIT
+    /path/to/remote REMOTE_COMMIT /path/to/closed CLOSED_COMMIT
 ```
 
 Build on Linux with Go 1.26 or newer, Python 3.11 or newer, Git, and tar.
-The script archives the four input commits, builds for Linux amd64 and arm64,
+The script archives the five input commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
 the active symlink. The installed Gateway is available at
 `/opt/lumiqo/distribution/current/bin/lumiqo-gateway`. Gateway configuration is prepared separately from package installation.
+
+## Docker closed network
+
+The Linux package installs the standalone `lumiqot-closed` executable under
+`libexec/lumiqot/`. Run it through `lumiqot closed`. Installing or updating
+the package does not provision Docker networks or start Squid.
+
+```sh
+lumiqot closed setup --network example-closed                 # internal network
+lumiqot closed setup --network example-closed --proxy         # initialize allowlist
+# Edit ${XDG_CONFIG_HOME:-$HOME/.config}/lumiqot/closed/example-closed/allowlist.txt
+lumiqot closed start --network example-closed
+lumiqot closed status --network example-closed
+lumiqot closed stop --network example-closed
+```
+
+Use Docker Engine and, for Squid, Docker Compose v2.33.1 or later. Containers
+attached to the internal network can use the proxy at
+`http://lumiqot-squid:3128`. The allowlist starts empty and accepts hostnames
+or leading-dot domains such as `.example.com` for a domain and its subdomains.
+Run `start` again after saving the file to apply changes. Stopping Squid
+preserves the allowlist and internal network.
 
 ## Git identity
 
