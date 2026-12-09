@@ -44,6 +44,11 @@ copy_source "$librarian_repo" "$librarian_ref" "$build_dir/librarian"
 copy_source "$remote_repo" "$remote_ref" "$build_dir/remote"
 copy_source "$closed_repo" "$closed_ref" "$build_dir/closed"
 
+if [[ ! -f "$build_dir/worker/cmd/lumiqo-result-mcp/main.go" ]]; then
+    echo "Worker source $worker_ref does not provide the lumiqo-result-mcp command" >&2
+    exit 1
+fi
+
 # A disabled installation does not execute Worker during activation. Verify
 # that the selected source supports managed operation before creating releases.
 if ! worker_help=$(
@@ -129,6 +134,10 @@ for arch in amd64 arm64; do
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/libexec/lumiqot/lumiqo-worker" ./cmd/lumiqo-worker
         copy_module_licenses ./cmd/lumiqo-worker "$package/licenses"
+        # Worker launches this stdio MCP from its own directory for Pi results.
+        go build -trimpath -buildvcs=false -ldflags="-s -w" \
+            -o "$package/libexec/lumiqot/lumiqo-result-mcp" ./cmd/lumiqo-result-mcp
+        copy_module_licenses ./cmd/lumiqo-result-mcp "$package/licenses/result-mcp"
     )
     (
         cd "$build_dir/gateway"

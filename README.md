@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Librarian, Remote, Gateway, and Closed CLI.
+Build the Linux CLI with the bundled Worker, Result MCP, Librarian, Remote, Gateway, and Closed CLI.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
 
@@ -15,7 +15,7 @@ Build on Linux with Go 1.26 or newer, Python 3.11 or newer, Git, and tar.
 The script archives the five input commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
-the active symlink. The installed Gateway is available at
+the active symlink. The Worker source also provides `lumiqo-result-mcp`, a static stdio MCP server installed beside Worker under `libexec/lumiqot/`; Worker launches it for Pi result submission. The installed Gateway is available at
 `/opt/lumiqo/distribution/current/bin/lumiqo-gateway`. Gateway configuration is prepared separately from package installation.
 
 ## Docker closed network
