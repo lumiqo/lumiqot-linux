@@ -577,12 +577,9 @@ condition on a disposable unit.
 The package installs the standalone `lumiqo-runner` (from `lumiqo/lumiqo-runner`,
 built for amd64 and arm64) under `libexec/lumiqot/`, like `lumiqot-closed`.
 Run it through `lumiqot runner COMMAND [ARGS...]`; arguments, stdin, and the
-environment are forwarded unchanged. `lumiqot run-worker` (the Worker service)
-sets `LUMIQO_RUNNER_BIN` to the installed `libexec/lumiqot/lumiqo-runner` path
-so Worker resolves the executable of the current release without changing
+environment are forwarded unchanged. Worker resolves the Runner installed next to its own executable without changing
 `PATH`. Updates replace it with the release, and the `current` symlink keeps
 it resolvable. Runner behavior and Docker image builds remain Runner's
 responsibility. `lumiqot-project` deployment scripts that call `package.sh`
 must pass the two new arguments (runner repository and commit); that is a
-change in a separate repository. Worker must read `LUMIQO_RUNNER_BIN` if it
-does not yet.
+change in a separate repository.

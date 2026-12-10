@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 )
 
 var version = "dev"
@@ -151,8 +150,5 @@ func workerExec(args []string) error {
 		return err
 	}
 	env := cliEnvironment("PATH", filepath.Join(filepath.Dir(worker), "git-bin")+":"+os.Getenv("PATH"))
-	// Let Worker resolve the packaged Runner without exposing libexec on PATH.
-	env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, "LUMIQO_RUNNER_BIN=") })
-	env = append(env, "LUMIQO_RUNNER_BIN="+filepath.Join(filepath.Dir(worker), "lumiqo-runner"))
 	return execCLI(worker, worker, args, env)
 }

@@ -38,7 +38,7 @@ for arg do
 done
 case "$0" in
     */lumiqo-gateway) printf '%s\n' "$XDG_CONFIG_HOME" ;;
-    */lumiqo-worker) printf '%s\n%s\n' "$PATH" "$LUMIQO_RUNNER_BIN" ;;
+    */lumiqo-worker) printf '%s\n' "$PATH" ;;
 esac
 /bin/cat
 printf 'fixture stderr\n' >&2
@@ -62,7 +62,7 @@ exit 37
 	gatewayOutput := gatewayBinary + "\ninherited value\n"
 	gatewayConfig := filepath.Join(home, ".config") + "\n"
 	workerOutput := "lumiqo-worker\ninherited value\n"
-	workerPath := filepath.Join(workerDir, "git-bin") + ":" + os.Getenv("PATH") + "\n" + filepath.Join(workerDir, "lumiqo-runner") + "\n"
+	workerPath := filepath.Join(workerDir, "git-bin") + ":" + os.Getenv("PATH") + "\n"
 	for _, tc := range []struct {
 		name   string
 		args   []string
