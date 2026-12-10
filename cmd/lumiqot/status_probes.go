@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -201,12 +202,29 @@ func statusManager(ctx context.Context, manager, config string) (any, error) {
 
 // Keep this projection limited to Worker settings that contain no credentials.
 type statusWorkerSettings struct {
-	Concurrency             int `json:"concurrency"`
-	PollSeconds             int `json:"poll_seconds"`
-	TimeoutSeconds          int `json:"timeout_seconds"`
-	LeaseSeconds            int `json:"lease_seconds"`
-	MaxAttempts             int `json:"max_attempts"`
-	FinalizationMaxAttempts int `json:"finalization_max_attempts"`
+	PollSeconds             int                            `json:"poll_seconds"`
+	LeaseSeconds            int                            `json:"lease_seconds"`
+	MaxAttempts             int                            `json:"max_attempts"`
+	FinalizationMaxAttempts int                            `json:"finalization_max_attempts"`
+	Profiles                map[string]statusWorkerProfile `json:"profiles"`
+	stateDir                string
+}
+
+// statusWorkerProfile mirrors a Worker execution Profile. Its name is the
+// issue label that selects it.
+type statusWorkerProfile struct {
+	Harness     string `json:"harness"`
+	Provider    string `json:"provider,omitempty"`
+	Model       string `json:"model,omitempty"`
+	Effort      string `json:"effort,omitempty"`
+	Concurrency int    `json:"concurrency"`
+	Timeout     string `json:"timeout"`
+	Runtime     string `json:"runtime"`
+	Network     string `json:"network,omitempty"`
+	GPU         bool   `json:"gpu,omitempty"`
+	Description string `json:"description,omitempty"`
+	// QuotaProvider names the workerQuota entry that limits this Profile.
+	QuotaProvider string `json:"quotaProvider,omitempty"`
 }
 
 func readStatusWorkerSettings(config string) (*statusWorkerSettings, error) {
@@ -214,11 +232,130 @@ func readStatusWorkerSettings(config string) (*statusWorkerSettings, error) {
 	if err != nil {
 		return nil, err
 	}
-	var settings *statusWorkerSettings
-	if err := json.Unmarshal(data, &settings); err != nil || settings == nil {
+	var input *struct {
+		PollSeconds             int    `json:"poll_seconds"`
+		LeaseSeconds            int    `json:"lease_seconds"`
+		MaxAttempts             int    `json:"max_attempts"`
+		FinalizationMaxAttempts int    `json:"finalization_max_attempts"`
+		StateDir                string `json:"state_dir"`
+		Profiles                *map[string]*struct {
+			Harness     string          `json:"harness"`
+			Provider    string          `json:"provider"`
+			Model       string          `json:"model"`
+			Effort      string          `json:"effort"`
+			Concurrency *int            `json:"concurrency"`
+			Timeout     string          `json:"timeout"`
+			Runtime     string          `json:"runtime"`
+			Network     string          `json:"network"`
+			GPU         json.RawMessage `json:"gpu"`
+			Description string          `json:"description"`
+		} `json:"profiles"`
+	}
+	if err := json.Unmarshal(data, &input); err != nil || input == nil {
 		return nil, errors.New("invalid Worker settings")
 	}
+	settings := &statusWorkerSettings{
+		PollSeconds: input.PollSeconds, LeaseSeconds: input.LeaseSeconds,
+		MaxAttempts: input.MaxAttempts, FinalizationMaxAttempts: input.FinalizationMaxAttempts,
+		// The Worker runs only the codex Profile when profiles is omitted.
+		Profiles: map[string]statusWorkerProfile{"codex": {Harness: "codex", Provider: "openai", Concurrency: 1, Timeout: "30m", Runtime: "host", QuotaProvider: "openai"}},
+		stateDir: input.StateDir,
+	}
+	if input.Profiles == nil {
+		return settings, nil
+	}
+	settings.Profiles = make(map[string]statusWorkerProfile, len(*input.Profiles))
+	for name, p := range *input.Profiles {
+		if p == nil || (p.Concurrency != nil && (*p.Concurrency < 1 || *p.Concurrency > 64)) {
+			return nil, errors.New("invalid Worker profile")
+		}
+		profile := statusWorkerProfile{
+			Harness: p.Harness, Provider: p.Provider, Model: p.Model, Effort: p.Effort,
+			Concurrency: 1, Timeout: p.Timeout, Runtime: p.Runtime, Network: p.Network,
+			GPU: len(p.GPU) != 0 && string(p.GPU) != "null", Description: p.Description,
+		}
+		if p.Concurrency != nil {
+			profile.Concurrency = *p.Concurrency
+		}
+		if profile.Harness == "codex" && profile.Provider == "" {
+			profile.Provider = "openai"
+		}
+		if profile.Timeout == "" {
+			profile.Timeout = "30m"
+		}
+		if profile.Runtime == "" {
+			profile.Runtime = "host"
+		}
+		// The Worker measures these providers; Codex and Pi's openai share one account.
+		if profile.Provider == "openai" || profile.Provider == "openai-codex" {
+			profile.QuotaProvider = profile.Provider
+		}
+		if profile.Runtime == "docker" && profile.Network == "" {
+			profile.Network = "bridge"
+		}
+		settings.Profiles[name] = profile
+	}
 	return settings, nil
+}
+
+// statusWorkerQuota reports the Worker's last successful usage reading of
+// each provider. Remaining percentages are rounded to 5% so instruction files
+// change only when the estimate moves noticeably.
+func statusWorkerQuota(settings *statusWorkerSettings, settingsErr error) (any, error) {
+	if settingsErr != nil {
+		return nil, settingsErr
+	}
+	if !filepath.IsAbs(settings.stateDir) {
+		return nil, errors.New("Worker state directory unavailable")
+	}
+	data, err := os.ReadFile(filepath.Join(settings.stateDir, "quota.json"))
+	if err != nil {
+		return nil, err
+	}
+	var record struct {
+		SchemaVersion int `json:"schema_version"`
+		Providers     map[string]struct {
+			ObservedAt time.Time `json:"observed_at"`
+			Windows    []struct {
+				WindowMinutes    *int       `json:"window_minutes"`
+				RemainingPercent float64    `json:"remaining_percent"`
+				ResetsAt         *time.Time `json:"resets_at"`
+			} `json:"windows"`
+		} `json:"providers"`
+	}
+	if err := json.Unmarshal(data, &record); err != nil || record.SchemaVersion != 1 {
+		return nil, errors.New("invalid Worker quota record")
+	}
+	type window struct {
+		Label            string     `json:"label"`
+		RemainingPercent int        `json:"remainingPercent"`
+		ResetsAt         *time.Time `json:"resetsAt,omitempty"`
+	}
+	type provider struct {
+		ObservedAt string   `json:"observedAt"`
+		Windows    []window `json:"windows"`
+	}
+	result := make(map[string]provider, len(record.Providers))
+	for name, p := range record.Providers {
+		entry := provider{ObservedAt: p.ObservedAt.UTC().Format("2006-01-02 15:04 UTC"), Windows: []window{}}
+		for _, w := range p.Windows {
+			label := "usage"
+			if w.WindowMinutes != nil && *w.WindowMinutes > 0 {
+				switch minutes := *w.WindowMinutes; {
+				case minutes%1440 == 0:
+					label = strconv.Itoa(minutes/1440) + "-day"
+				case minutes%60 == 0:
+					label = strconv.Itoa(minutes/60) + "-hour"
+				default:
+					label = strconv.Itoa(minutes) + "-minute"
+				}
+			}
+			remaining := int(math.Round(min(max(w.RemainingPercent, 0), 100)/5) * 5)
+			entry.Windows = append(entry.Windows, window{Label: label, RemainingPercent: remaining, ResetsAt: w.ResetsAt})
+		}
+		result[name] = entry
+	}
+	return result, nil
 }
 
 func statusWorkerJobs(ctx context.Context, settings *statusWorkerSettings, settingsErr error) (any, error) {
@@ -231,11 +368,12 @@ func statusWorkerJobs(ctx context.Context, settings *statusWorkerSettings, setti
 	if !worker.Ready {
 		return nil, nil
 	}
-	if settings.Concurrency < 0 || settings.Concurrency > 16 {
-		return nil, errors.New("invalid Worker concurrency")
+	capacity := 0
+	for _, p := range settings.Profiles {
+		capacity += p.Concurrency
 	}
 	return map[string]any{
-		"count": worker.Active, "capacity": max(settings.Concurrency, 1), "jobs": []any{}, "lastResult": nil,
+		"count": worker.Active, "capacity": max(capacity, 1), "jobs": []any{}, "lastResult": nil,
 	}, nil
 }
 

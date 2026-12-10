@@ -99,6 +99,7 @@ func collectStatus(change *githubCLIAccount) error {
 		"ollama":           func() (any, error) { return ollamaStatus(ctx) },
 		"sshClient":        func() (any, error) { return statusSSHClient(ctx, home) },
 		"workerSettings":   func() (any, error) { return workerSettings, settingsErr },
+		"workerQuota":      func() (any, error) { return statusWorkerQuota(workerSettings, settingsErr) },
 		"environment":      func() (any, error) { return statusEnvironment(ctx, "/opt/lumiqo/environment/current/bin") },
 	}
 	components := make(map[string]json.RawMessage, len(probes))
@@ -155,9 +156,16 @@ func collectStatus(change *githubCLIAccount) error {
 	return json.NewEncoder(os.Stdout).Encode(history)
 }
 
+// volatileStatusComponents change with routine use, not configuration, so
+// they are not reported in changedComponents.
+var volatileStatusComponents = map[string]bool{"workerQuota": true}
+
 func statusChanges(previous, current map[string]json.RawMessage) []string {
 	var changes []string
 	for name, value := range current {
+		if volatileStatusComponents[name] {
+			continue
+		}
 		// Compact the cached JSON before comparing it with freshly marshalled JSON.
 		var compact bytes.Buffer
 		if json.Compact(&compact, previous[name]) != nil || !bytes.Equal(compact.Bytes(), value) {
@@ -165,7 +173,7 @@ func statusChanges(previous, current map[string]json.RawMessage) []string {
 		}
 	}
 	for name := range previous {
-		if _, exists := current[name]; !exists {
+		if _, exists := current[name]; !exists && !volatileStatusComponents[name] {
 			changes = append(changes, name)
 		}
 	}

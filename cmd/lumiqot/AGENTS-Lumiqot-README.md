@@ -1,11 +1,18 @@
-# Lumiqot-generated Codex instructions
+# Lumiqot-generated agent instructions
 
-Lumiqot automatically updates `~/.codex/AGENTS.md` when it refreshes the
-environment status. Before customizing `~/.config/lumiqot/AGENTS-template.md`,
-remove the first line containing `LUMIQOT-AUTO-UPDATE` to keep your changes.
-Lumiqot renders the template during the next status refresh.
-The template receives the decoded status JSON, with fields such as
-`.schemaVersion`, `.collectedAt`, and `.components.githubCli.value`.
+Lumiqot renders one template per agent entry point when it refreshes the
+environment status:
+
+- `~/.config/lumiqot/CODEX-template.md` to `~/.codex/AGENTS.md`
+- `~/.config/lumiqot/PI-template.md` to `~/.pi/agent/AGENTS.md`
+- `~/.config/lumiqot/CLAUDE-template.md` to `~/.claude/CLAUDE.md`
+- `~/.config/lumiqot/WELCOME-template.md` is rendered by Lumiqo Remote on
+  each MCP `connect`.
+
+Before customizing a template, remove its first line containing
+`LUMIQOT-AUTO-UPDATE` to keep your changes. The templates receive the decoded
+status JSON, with fields such as `.schemaVersion`, `.collectedAt`,
+`.components.githubCli.value` and `.components.workerSettings.value.profiles`.
 
 The same update rule applies to `~/.config/lumiqot/ENVIRONMENT-template.md`.
 Lumiqot renders it to `~/.local/share/lumiqot/docs/ENVIRONMENT.md` during

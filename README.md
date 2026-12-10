@@ -87,15 +87,46 @@ GitHub login in `~/.config/lumiqot/github-cli.json` and default to personal.
 Use `lumiqot github-cli set-account-type LOGIN personal|work|ai` to save a
 classification and refresh the status cache.
 
-Package activation installs `~/.config/lumiqot/AGENTS-template.md` and
-`~/.codex/AGENTS-Lumiqot-README.md` if they are missing. A status refresh
-renders the template to `~/.codex/AGENTS.md`. Lumiqot replaces templates
-that begin with the `LUMIQOT-AUTO-UPDATE` comment with the bundled version.
-Remove that line before editing the template. Templates can use
-the decoded status JSON, including `.schemaVersion`, `.collectedAt`,
-`.components.githubCli.value`, and `.components.gateway.value`.
-Template errors are reported in `agentsError` and leave the previous
-`AGENTS.md` in place.
+Package activation installs one instruction template per agent entry point
+in `~/.config/lumiqot/` and `~/.codex/AGENTS-Lumiqot-README.md` if they are
+missing:
+
+| Template | Rendered to | Read by |
+| --- | --- | --- |
+| `CODEX-template.md` | `~/.codex/AGENTS.md` | Codex CLI and Worker `codex` Profiles |
+| `PI-template.md` | `~/.pi/agent/AGENTS.md` (or `$PI_CODING_AGENT_DIR/AGENTS.md`) | Pi and Worker `pi` Profiles on the host |
+| `CLAUDE-template.md` | `~/.claude/CLAUDE.md` (or `$CLAUDE_CONFIG_DIR/CLAUDE.md`) | Claude Code |
+| `WELCOME-template.md` | Rendered by Lumiqo Remote on each `connect` | MCP clients |
+
+A status refresh renders the Codex, Pi and Claude Code templates. Each
+generated file starts with a comment naming its template. Lumiqot replaces
+`~/.codex/AGENTS.md` unconditionally, but leaves a Pi or Claude Code file
+without that comment in place and reports it in `agentsError`; move the file
+away to enable generated instructions. Lumiqot replaces templates that begin
+with the `LUMIQOT-AUTO-UPDATE` comment with the bundled version. Remove that
+line before editing a template. An older `AGENTS-template.md` is renamed to
+`CODEX-template.md` when customized and removed otherwise.
+
+Templates can use the decoded status JSON, including `.schemaVersion`,
+`.collectedAt`, `.components.githubCli.value`, `.components.gateway.value`
+and `.components.workerSettings.value.profiles`, plus `.home`. Each Profile
+is keyed by its issue label and reports `harness`, `provider`, `model`,
+`effort`, `concurrency`, `timeout`, `runtime`, `network`, `gpu` and the
+optional `description`, plus `quotaProvider` for Profiles whose usage the
+Worker measures. `.components.workerQuota.value` maps each such provider to
+the Worker's last successful reading from `state_dir/quota.json`:
+`observedAt` and `windows` with `label` (such as `5-hour`),
+`remainingPercent` rounded to 5% and `resetsAt`. `workerQuota` is not
+reported in `changedComponents`. The bundled templates list Profiles with a
+description as delegation targets, with their remaining usage when known,
+and name the others only by label.
+Template errors are reported in `agentsError` and leave the previous output
+in place; the other entry points still render.
+
+The Remote welcome template receives the same status JSON plus
+`.environment`, `.skills` and `.workbench`, and the `skillText` and
+`skillPath` functions. Remote returns an empty welcome when the template is
+missing or fails to render.
 
 Package activation also installs `~/.config/lumiqot/ENVIRONMENT-template.md`.
 It uses the same first-line `LUMIQOT-AUTO-UPDATE` comment: leave the comment

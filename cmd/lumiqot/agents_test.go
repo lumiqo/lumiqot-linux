@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"text/template"
 )
 
 func TestAgentsFilesAndStatusRendering(t *testing.T) {
@@ -13,7 +14,7 @@ func TestAgentsFilesAndStatusRendering(t *testing.T) {
 	if err := installAgentsFiles(home); err != nil {
 		t.Fatal(err)
 	}
-	templatePath := agentsTemplatePath(home)
+	templatePath := agentTemplatePath(home, "CODEX-template.md")
 	notice := filepath.Join(home, ".codex", "AGENTS-Lumiqot-README.md")
 	generated := filepath.Join(home, ".codex", "AGENTS.md")
 	read := func(path string) string {
@@ -30,7 +31,7 @@ func TestAgentsFilesAndStatusRendering(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if read(templatePath) != string(defaultAgentsTemplate) || read(notice) != string(agentsReadme) {
+	if read(templatePath) != string(defaultCodexTemplate) || read(notice) != string(agentsReadme) {
 		t.Fatal("package assets were not installed")
 	}
 
@@ -53,7 +54,7 @@ func TestAgentsFilesAndStatusRendering(t *testing.T) {
 	if err := updateAgents(home, status); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(generated); got != "1 gateway [::]:8443" {
+	if got := read(generated); got != generatedHeader("CODEX-template.md")+"1 gateway [::]:8443" {
 		t.Fatalf("status JSON was not available to the template: %q", got)
 	}
 
@@ -65,11 +66,12 @@ func TestAgentsFilesAndStatusRendering(t *testing.T) {
 	if read(templatePath) != "Custom instructions" || read(notice) != "Custom notice" {
 		t.Fatal("package activation overwrote an existing file")
 	}
-	if err := updateAgents(home, status); err != nil || read(generated) != "Custom instructions" {
+	custom := generatedHeader("CODEX-template.md") + "Custom instructions"
+	if err := updateAgents(home, status); err != nil || read(generated) != custom {
 		t.Fatalf("custom template was not applied: %v", err)
 	}
 	write(templatePath, "{{")
-	if err := updateAgents(home, status); err == nil || read(generated) != "Custom instructions" {
+	if err := updateAgents(home, status); err == nil || read(generated) != custom {
 		t.Fatalf("invalid template did not preserve existing instructions: %v", err)
 	}
 }
@@ -110,12 +112,12 @@ func TestAgentsTemplateAutoUpdate(t *testing.T) {
 		old  string
 		want string
 	}{
-		{"managed", agentsUpdateMarker + " previous release */ -}}\nOld instructions\n", string(defaultAgentsTemplate)},
+		{"managed", agentsUpdateMarker + " previous release */ -}}\nOld instructions\n", string(defaultCodexTemplate)},
 		{"marker removed", "# Custom instructions\n", "# Custom instructions\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			home := t.TempDir()
-			path := agentsTemplatePath(home)
+			path := agentTemplatePath(home, "CODEX-template.md")
 			if err := writeAgentsFile(path, []byte(test.old), false); err != nil {
 				t.Fatal(err)
 			}
@@ -129,6 +131,186 @@ func TestAgentsTemplateAutoUpdate(t *testing.T) {
 			output, err := os.ReadFile(filepath.Join(home, ".codex", "AGENTS.md"))
 			if err != nil || strings.Contains(string(output), "LUMIQOT-AUTO-UPDATE") {
 				t.Fatalf("generated instructions = %q (%v)", output, err)
+			}
+		})
+	}
+}
+
+func TestAgentTargetsRenderSeparately(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if err := installAgentsFiles(home); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string][]byte{
+		"CODEX-template.md": defaultCodexTemplate, "PI-template.md": defaultPiTemplate,
+		"CLAUDE-template.md": defaultClaudeTemplate, "WELCOME-template.md": defaultWelcomeTemplate,
+	} {
+		if data, err := os.ReadFile(agentTemplatePath(home, name)); err != nil || string(data) != string(want) {
+			t.Fatalf("%s was not installed: %v", name, err)
+		}
+	}
+	if err := updateAgents(home, statusHistory{SchemaVersion: 1}); err != nil {
+		t.Fatal(err)
+	}
+	outputs := map[string]string{
+		"CODEX-template.md":  filepath.Join(home, ".codex", "AGENTS.md"),
+		"PI-template.md":     filepath.Join(home, ".pi", "agent", "AGENTS.md"),
+		"CLAUDE-template.md": filepath.Join(home, ".claude", "CLAUDE.md"),
+	}
+	for name, path := range outputs {
+		data, err := os.ReadFile(path)
+		if err != nil || !strings.HasPrefix(string(data), generatedHeader(name)) || strings.Contains(string(data), "LUMIQOT-AUTO-UPDATE") {
+			t.Fatalf("%s = %q (%v)", path, data, err)
+		}
+	}
+	if data, _ := os.ReadFile(outputs["CLAUDE-template.md"]); !strings.Contains(string(data), "read its root `AGENTS.md`") {
+		t.Fatalf("Claude Code instructions do not point to AGENTS.md: %s", data)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(home, ".config", "lumiqot")); len(entries) != 4 {
+		t.Fatalf("unexpected templates: %v", entries)
+	}
+
+	// A file the user wrote is left alone; the other targets still render.
+	claude := outputs["CLAUDE-template.md"]
+	if err := os.WriteFile(claude, []byte("# Mine\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(agentTemplatePath(home, "PI-template.md"), []byte("pi {{ .home }}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := updateAgents(home, statusHistory{SchemaVersion: 1})
+	if err == nil || !strings.Contains(err.Error(), "not generated by Lumiqot") {
+		t.Fatalf("existing CLAUDE.md was not reported: %v", err)
+	}
+	if data, _ := os.ReadFile(claude); string(data) != "# Mine\n" {
+		t.Fatalf("existing CLAUDE.md was replaced: %s", data)
+	}
+	if data, _ := os.ReadFile(outputs["PI-template.md"]); string(data) != generatedHeader("PI-template.md")+"pi "+home {
+		t.Fatalf("Pi instructions were not rendered: %s", data)
+	}
+}
+
+func TestLegacyAgentsTemplateMigration(t *testing.T) {
+	for _, test := range []struct {
+		name, legacy, want string
+	}{
+		{"managed", agentsUpdateMarker + " old */ -}}\nOld\n", string(defaultCodexTemplate)},
+		{"customized", "# Custom\n", "# Custom\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			home := t.TempDir()
+			legacy := agentTemplatePath(home, "AGENTS-template.md")
+			if err := writeAgentsFile(legacy, []byte(test.legacy), false); err != nil {
+				t.Fatal(err)
+			}
+			if err := installAgentsFiles(home); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+				t.Fatalf("legacy template remains: %v", err)
+			}
+			if data, err := os.ReadFile(agentTemplatePath(home, "CODEX-template.md")); err != nil || string(data) != test.want {
+				t.Fatalf("CODEX template = %q (%v)", data, err)
+			}
+		})
+	}
+}
+
+func TestAgentsWorkerProfiles(t *testing.T) {
+	render := func(t *testing.T, profiles string) string {
+		t.Helper()
+		home := t.TempDir()
+		status := statusHistory{SchemaVersion: 1, statusSnapshot: statusSnapshot{Components: map[string]json.RawMessage{
+			"workerSettings": json.RawMessage(`{"state":"available","value":{"profiles":` + profiles + `}}`),
+			"workerQuota": json.RawMessage(`{"state":"available","value":{"openai":{"observedAt":"2026-12-10 07:15 UTC",
+				"windows":[{"label":"5-hour","remainingPercent":70},{"label":"7-day","remainingPercent":45}]},"openai-codex":{"observedAt":"x","windows":[]}}}`),
+		}}}
+		if err := updateAgents(home, status); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(filepath.Join(home, ".codex", "AGENTS.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	mixed := render(t, `{"codex":{"harness":"codex","provider":"openai","quotaProvider":"openai","description":"General work."},
+		"spark":{"harness":"pi","provider":"openai-codex","quotaProvider":"openai-codex","description":"Quick fixes."},
+		"local":{"harness":"pi","provider":"ollama","model":"qwen"},"zz":{"harness":"pi","provider":"x"}}`)
+	for _, want := range []string{
+		"## Issue Worker",
+		"  - `codex` (codex, openai): General work. Remaining usage as of 2026-12-10 07:15 UTC: 5-hour ~70%, 7-day ~45%.\n",
+		"  - `spark` (pi, openai-codex): Quick fixes.\n",
+		"- Other Profile labels: `local`, `zz`.\n",
+	} {
+		if !strings.Contains(mixed, want) {
+			t.Errorf("missing %q in:\n%s", want, mixed)
+		}
+	}
+	plain := render(t, `{"local":{"harness":"pi","provider":"ollama"}}`)
+	if !strings.Contains(plain, "- Profile labels: `local`.") || strings.Contains(plain, "To delegate") {
+		t.Errorf("unexpected undescribed output:\n%s", plain)
+	}
+	if none := render(t, `{}`); strings.Contains(none, "Issue Worker") {
+		t.Errorf("empty Profiles rendered a Worker section:\n%s", none)
+	}
+}
+
+// renderWelcome mirrors Lumiqo Remote, which renders the welcome template
+// with these functions on each connect.
+func renderWelcome(t *testing.T, data map[string]any) string {
+	t.Helper()
+	parsed, err := template.New("WELCOME-template.md").Funcs(template.FuncMap{
+		"skillText": func(s string) string { return s },
+		"skillPath": func(s string) string { return "`" + s + "`" },
+	}).Parse(string(defaultWelcomeTemplate))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output strings.Builder
+	if err := parsed.Execute(&output, data); err != nil {
+		t.Fatal(err)
+	}
+	return output.String()
+}
+
+func TestWelcomeTemplate(t *testing.T) {
+	for _, tc := range []struct {
+		name, components string
+		gh, gt, worker   bool
+	}{
+		{"GitHub only", `{"auth":{"state":"available","value":{"gh":"signed_in","gt":"missing"}}}`, true, false, false},
+		{"Gitea only", `{"auth":{"state":"available","value":{"gh":"signed_out","gt":"signed_in"}}}`, false, true, false},
+		{"unavailable component", `{"auth":{"state":"error","value":{"gh":"signed_in","gt":"signed_in"}}}`, false, false, false},
+		{"no components", `null`, false, false, false},
+		{"Worker", `{"workerSettings":{"state":"available","value":{"profiles":{"claude":{"harness":"pi","provider":"anthropic","description":"Writing."}}}}}`, false, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var data map[string]any
+			if err := json.Unmarshal([]byte(`{"schemaVersion":1,"components":`+tc.components+`,
+				"environment":{"home":"/home/fixture"},"skills":[{"Name":"notes","Description":"Notes","Path":"/s/SKILL.md"}]}`), &data); err != nil {
+				t.Fatal(err)
+			}
+			welcome := renderWelcome(t, data)
+			for _, check := range []struct {
+				text string
+				want bool
+			}{
+				{"LUMIQOT-AUTO-UPDATE", false},
+				{"Default working directory: `/home/fixture`", true},
+				{"Use `gh` for GitHub", true},
+				{"The `gh` CLI is signed in.", tc.gh},
+				{"The `gt` CLI is signed in.", tc.gt},
+				{"## Issue Worker", tc.worker},
+				{"  - `claude` (pi, anthropic): Writing.", tc.worker},
+				{"labeled `codex`", false},
+				{"- **notes** — Notes (`/s/SKILL.md`)", true},
+			} {
+				if strings.Contains(welcome, check.text) != check.want {
+					t.Errorf("presence of %q should be %t in:\n%s", check.text, check.want, welcome)
+				}
 			}
 		})
 	}

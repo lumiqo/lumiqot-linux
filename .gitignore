@@ -26,7 +26,10 @@ documents/
 
 # Distribution and lifecycle reference
 !/README.md
-!/cmd/lumiqot/AGENTS-template.md
+!/cmd/lumiqot/CODEX-template.md
+!/cmd/lumiqot/PI-template.md
+!/cmd/lumiqot/CLAUDE-template.md
+!/cmd/lumiqot/WELCOME-template.md
 !/cmd/lumiqot/ENVIRONMENT-template.md
 !/cmd/lumiqot/WORKER.md
 !/cmd/lumiqot/AGENTS-Lumiqot-README.md
