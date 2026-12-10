@@ -1,56 +1,61 @@
 # Optional authenticated browser access to managed Gitea
 
-This is an operator/AI setup procedure, not a default installation step. Do not expose Gitea automatically. Obtain authorization for the intended hostname, access policy, configuration changes and service restarts. Keep the managed loopback API, Git and LFS endpoints unchanged. This procedure is based on source investigation of Gitea 28.4.0 and Gateway OIDC compatibility support; production end-to-end validation is still pending. Check installed versions and current source before applying it.
+Browser access is opt-in. It is not part of the default installation. `lumiqot gitea web` sets up access to the Worker's managed Gitea through a Gateway session domain and Gateway OIDC. Before you enable it, get authorization for the hostname and for brief service downtime. The managed loopback API, Git and LFS endpoints (`http://127.0.0.1:3031` by default) are unchanged.
 
-## Discover the environment
+## Prerequisites
 
-- Read [Gateway publication](gateway-publish.md), and the installed Gateway version's OIDC and trusted reverse proxy documentation (source repository: lumiqo-gateway, docs/oidc.md and docs/trusted-reverse-proxy.md).
-- Inspect Gateway service status, saved/active domains, connectivity provider, actual configuration and managed Gitea status. Locate the persistent app.ini and container bind mount from the running deployment. Do not print secrets.
-- Identify the actual DNS, TLS termination, ingress peer, issuer and dedicated Gitea browser hostname. Do not assume a particular tunnel, reverse proxy or LAN topology. Confirm HTTPS from both browser and Gitea container, including certificate and hostname validation.
-- Record baseline internal PAT/API, Git, LFS and Viewer operation. Back up app.ini and Gateway configuration securely; preserve existing auth sources, routes and signing keys. Arrange restart/recovery from an independent shell if Gateway carries the current AI connection.
+- Gateway runs in trusted reverse proxy mode with `route_host` set (see the installed Gateway documentation `docs/trusted-reverse-proxy.md`). The Gitea hostname must differ from `route_host`.
+- DNS and the edge (for example a Cloudflare tunnel or reverse proxy) forward the dedicated Gitea hostname over HTTPS to the Gateway listener, preserving Host. The command cannot configure DNS or the edge.
+- The Gitea container can reach the Gateway issuer over HTTPS with a trusted certificate. Gitea fetches Discovery when the OAuth2 source is saved and when Gitea starts.
+- Worker `gitea-status` reports `ready`. The gateway service is enabled.
+- Do not run the command through a connection that depends on Gateway. Run it from an independent shell, because Gateway and Worker are restarted.
 
-## Required topology and implementation checks
+## Enable
 
-Use a dedicated full-host Gateway domain with auth: session and a numeric loopback Gitea upstream (typically http://127.0.0.1:3031). Keep the Gitea listener on loopback. The issuer may share the Gateway route host under a disjoint /oidc subtree if supported. For a trusted reverse proxy, configure exact ingress peer addresses and both HTTPS origins, isolate the HTTP hop, preserve Host and URI, and strip untrusted forwarding headers at the edge. For other connectivity modes follow the installed Gateway documentation; stop if the required session/OIDC topology is unsupported.
+```sh
+lumiqot gitea web enable --host gitea.example.com
+```
 
-Verify that Gateway forwards the external Host and synthesizes X-Forwarded-Proto: https from the authenticated ingress context for the Gitea session route. Do not trust arbitrary incoming forwarding headers. This behavior was identified as requiring a Gateway adjustment; verify the installed implementation and tests before proceeding, and request a code fix if absent. An earlier investigation also claimed public-only domain support, which conflicts with deployed session Viewer support; use the current version rather than that claim.
+The command takes the update lock. It drains and stops Worker, then stops Gateway. While Gateway is stopped, it does the following:
 
-Example only (replace with your own hostnames):
-- issuer: https://gateway.example.com/oidc
-- Gitea browser origin: https://gitea.example.com
-- internal Gitea: http://127.0.0.1:3031
+1. Runs `proxy-origin add` for `https://HOST`.
+2. Registers the full-host session domain with the Gitea loopback upstream.
+3. Enables OIDC at `https://<route_host>/oidc` if OIDC was never configured. If OIDC was disabled explicitly, the command stops without changes.
+4. Registers (or rotates the secret of) the pre-approved `gitea` client with the Gitea compatibility profile and the callback `https://HOST/user/oauth2/lumiqot/callback`.
 
-## Configure
+It then starts Gateway and makes these changes in the managed Gitea `app.ini`:
 
-Use the installed CLI help and service lifecycle commands. The Gateway OIDC documentation requires stopping Gateway for OIDC writes and starting it again; coordinate downtime and do not terminate the only available control channel.
+- `[server] ROOT_URL = https://HOST/`
+- `[server] PUBLIC_URL_DETECTION = auto`
+- `[oauth2_client] ENABLE_AUTO_REGISTRATION = true`, `ACCOUNT_LINKING = auto`, `USERNAME = userid` and `UPDATE_AVATAR = false`
 
-1. Configure DNS/TLS/ingress and trusted origins as appropriate; register the full-host session domain. Verify unauthenticated access is denied.
-2. In persistent Gitea app.ini, set [server] ROOT_URL to the external HTTPS URL with trailing slash and PUBLIC_URL_DETECTION=auto. Keep the existing listen address, port, storage, and internal service URL. LOCAL_ROOT_URL is Gitea's own internal URL (normally container localhost:3000), not the Worker endpoint; do not set it to the host loopback port.
-3. Under [oauth2_client], set ENABLE_AUTO_REGISTRATION=false and ACCOUNT_LINKING=login. Preserve local second-factor policy. Restart Gitea using its managed lifecycle.
-4. Enable Gateway OIDC and register a dedicated confidential client. Example Gateway binary commands (check installed CLI wrapper and config path):
+Next it creates or updates the `lumiqot` OAuth2 source with the scopes `openid profile email`. The client secret goes to Gitea through standard input only. Finally it restarts the Gitea container, waits for `/api/healthz` and converges Worker. The command can be repeated.
 
-   ```sh
-   lumiqo-gateway oidc enable --issuer https://gateway.example.com/oidc
-   lumiqo-gateway oidc client add --id gitea --gitea-compatibility \
-     --redirect-uri https://gitea.example.com/user/oauth2/lumiqot/callback
-   ```
+Gateway's only identity has `sub` `lumiqo` and the fixed email `lumiqo@localhost.invalid`. Gitea therefore links the first OIDC sign-in to the existing `lumiqo` account automatically. No password is needed, and no other account can be registered through the source. On failure, the command restarts Gateway and Worker and reports the error. Run it again after fixing the cause.
 
-   Capture the generated client secret privately; never include it in chat, logs, issues or repositories. Keep strict PKCE defaults for other clients. The Gitea compatibility exception is specific to its confidential client and requires Gateway callback code/state/session binding and replay prevention.
-5. Configure a Gitea OAuth2 authentication source named lumiqot, provider OpenID Connect, client ID and secret from registration, discovery URL at the issuer plus /.well-known/openid-configuration, scopes openid profile, external identity claim sub. Use the installed Gitea admin CLI or authenticated admin UI; check flags for the actual version. Do not bypass certificate validation or local 2FA. Link the existing account through authenticated login; do not auto-create accounts.
-6. Start/reload services as required. Issue a Gateway one-time session URL for the Gitea host and /user/login. Start OAuth from the Gitea login page. Treat the one-time URL as a credential and deliver only to the authorized user.
+## Sign in
 
-## Verify before declaring success
+```sh
+lumiqot gitea web login
+```
 
-- External HTTPS, issuer discovery, exact HTTPS callback, existing-account linking and fresh-browser login.
-- Unauthenticated Gitea access denied; no direct public listener; reject invalid state, replayed code, mismatched Gateway session and invalid client secret. Confirm TLS validation and that other clients still require PKCE S256.
-- Internal PAT API, clone/fetch/push and LFS upload/download/verify on a disposable test repository. Inspect LFS batch actions download/upload/verify href values: normal internal local-storage requests must remain loopback HTTP. Do not assume fixing the batch endpoint alone fixes object transfers.
-- External browser links and redirects use HTTPS. Test Viewer and relevant Workflow installer/SDK operations; verify gitea-status.url and Worker internal URL remain loopback.
-- Confirm setup/restart preserves configuration; avoid destructive rebuild tests on production data. Check existing Gateway routes remain operational.
+This command prints a one-time Gateway URL for `/user/login` on the Gitea host. Treat it as a credential and deliver it only to the authorized user. From the Gitea login page, choose the `lumiqot` sign-in button.
 
-Gitea 28.4.0 generates many URLs from request Host and scheme in auto mode. never and legacy modes can instead use external ROOT_URL for internal requests. Some API URLs (including pagination Link headers) are ROOT_URL-based even in auto mode. Current Worker, Viewer and Workflow implementations generally construct internal URLs themselves; recheck on upgrades. External Issue URLs in /ai needs may not be recognized; use supported short references until explicitly implemented.
+## Verify
 
-## Persistence and rollback
+- Unauthenticated access to the Gitea host is denied by Gateway, and Gitea has no direct public listener.
+- The first sign-in lands as `lumiqo`. A fresh browser session signs in again.
+- Internal PAT API, clone/fetch/push and LFS still use loopback HTTP. Check the LFS batch action `href` values on a disposable repository.
+- Worker, Viewer and Workflow operations still work, and `gitea-status` `url` remains loopback.
 
-Existing managed app.ini is preserved by normal setup, restart and container recreation with retained data, according to the source investigation. Fresh data or a missing app.ini restores the default internal ROOT_URL. Keep secure backups and repeat this procedure after a fresh rebuild. Do not change Worker giteaURL(), gitea-status.url, credential helper or Git/LFS endpoints to the external URL. A new Worker public_url setting is not required for this manual approach.
+Gitea 28.4.0 generates many URLs from the request Host and scheme in `auto` mode. Some API URLs, including pagination `Link` headers, are based on `ROOT_URL`. Recheck internal clients after upgrades.
 
-On failure, close the external route, restore the previous Gitea and Gateway configuration, remove only the newly created OAuth source/client as appropriate, restart services and recheck baseline internal operations. Preserve existing credentials and unrelated routes. Report any remaining failures and manual DNS/TLS steps. Do not claim successful deployment without actual tests.
+## Disable and rebuilds
+
+```sh
+lumiqot gitea web disable
+```
+
+This command removes the Gateway client, domain and proxy origin, deletes the `lumiqot` source, restores `ROOT_URL` to the loopback URL, removes the added `app.ini` keys and restarts the services. Gateway OIDC itself stays enabled. External login links remain in the Gitea database and are harmless without the source.
+
+Normal Worker setup and container recreation keep `app.ini`. If the Gitea data is rebuilt from scratch, run `enable` again.

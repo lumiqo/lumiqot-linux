@@ -29,7 +29,7 @@ const usage = `Usage:
   lumiqot gateway COMMAND [ARGS...]
   lumiqot gateway worker-webhook register --secret-file FILE --installation ID
   lumiqot lifecycle {drain|stop|start|restart|status} [--timeout SECONDS] [--json]
-
+` + giteaWebUsage + `
 Services: worker, librarian, remote, gateway (librarian and remote enabled by default)
 Service enable and disable save intent. Lifecycle commands preserve intent.
 Use --json with status.
@@ -89,6 +89,8 @@ func run(args []string) error {
 		return execCLI(path, path, args[1:], os.Environ())
 	case len(args) > 0 && args[0] == "gateway":
 		return gatewayCLI(args[1:])
+	case len(args) > 0 && args[0] == "gitea":
+		return giteaCommand(args[1:])
 	case len(args) > 0 && args[0] == "service":
 		return serviceCommand(args[1:])
 	case len(args) > 0 && args[0] == "lifecycle":

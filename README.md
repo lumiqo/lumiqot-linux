@@ -515,6 +515,17 @@ name and UTC creation time. Deleting a key revokes it immediately
 when Gateway is running. Existing keys become shared automatically,
 including keys issued through pairing.
 
+Browser access to the Worker's managed Gitea is opt-in and uses Gateway OIDC.
+It requires Gateway trusted reverse proxy mode and a dedicated hostname whose
+DNS and edge already forward to Gateway. See
+[Gitea web access](skills/lumiqot-docs/references/gitea-web-access.md).
+
+```sh
+lumiqot gitea web enable --host gitea.example.com
+lumiqot gitea web login
+lumiqot gitea web disable
+```
+
 Each service has a private preference file at
 `$HOME/.local/state/lumiqot/services/<service>`. The CLI writes it atomically
 as the service user. A missing file selects that service's documented default.
