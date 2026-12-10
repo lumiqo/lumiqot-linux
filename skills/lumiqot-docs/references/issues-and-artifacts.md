@@ -1,6 +1,6 @@
 # Issues and artifacts
 
-Append task instructions to `root_issue.body` from the installer's ready response. An explicitly authorized caller uses the specified managed Gitea account to submit `title`, `body`, and `labels: [root_issue.label_id]` to `root_issue.url`. AI agents inside Worker save results in the worktree and leave publishing and responses to Worker. See [Worker authorization](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/INPUT_AUTHORIZATION.md).
+Workflows are started with `lumiqot workflow run NAME < input.json`; the JSON value goes straight to the Python entrypoint and no root issue is created. AI agents inside Worker save results in the worktree and leave publishing and responses to Worker. See [Worker authorization](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/INPUT_AUTHORIZATION.md).
 
 For each `agent`, the SDK adds `/ai artifact-type workflow-results`, validated input references, the destination, and the output contract to the issue body. Related repositories are accessed through an authorized workspace. Worker sets `LUMIQO_ARTIFACT_DIR` to `results/<issue_number>/` in the primary repository's `+local` companion. See [Worker artifact output](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/WORKSPACES_V2.md).
 

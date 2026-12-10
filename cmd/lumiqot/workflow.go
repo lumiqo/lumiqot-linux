@@ -17,12 +17,30 @@ import (
 
 const workflowUsage = `  lumiqot workflow install < workflow.py
   lumiqot workflow uninstall NAME
+  lumiqot workflow run NAME < input.json
+  lumiqot workflow list [--json]
+  lumiqot workflow status NAME [--run ID] [--json]
+  lumiqot workflow logs NAME [--run ID] [--lines N]
+`
+
+const workflowRunHelp = `
+run reads one JSON value from stdin, queues a new run and prints its durable run ID
+without waiting for completion. The value is passed unchanged to the script's @workflow
+function. status shows the latest run (or --run ID): its state, known child tasks and their
+states, and the result or error. list shows installed workflows. Use --json for
+machine-readable list and status output. logs prints the service journal, optionally
+limited to one run. Scripts installed with an SDK older than direct runs must be reinstalled
+under a new name.
 `
 
 func workflowCommand(args []string) error {
 	if len(args) == 0 || slices.Contains(args, "--help") || slices.Contains(args, "-h") || slices.Equal(args, []string{"help"}) {
-		fmt.Print("Usage:\n" + workflowUsage + "\nInstall a trusted Python script from stdin with PEP 723 and lumiqot metadata.\n")
+		fmt.Print("Usage:\n" + workflowUsage + "\nInstall a trusted Python script from stdin with PEP 723 and lumiqot metadata.\n" + workflowRunHelp)
 		return nil
+	}
+	switch args[0] {
+	case "run", "list", "status", "logs":
+		return workflowManage(args)
 	}
 	install := slices.Equal(args, []string{"install"})
 	uninstall := len(args) == 2 && args[0] == "uninstall" && args[1] != "" && args[1][0] != '-'

@@ -248,31 +248,52 @@ Worker, including an explicit `nats.credentials_file` override. Install
 returns one JSON object on stdout after SDK readiness. Stage timings go
 to stderr and program logs go to the unit journal.
 
-### Submit a root Issue
+### Run, list, inspect
 
-Create a labeled Issue in the returned repository using the managed Gitea
-account identified in `root_issue.author_ids`. The installer derives this
-ID from the Worker's managed Gitea credentials. Use `root_issue.body` as
-the first part of the Issue body and append the work for the root task.
-The returned body includes the root marker, the artifact directive and the
-common JSONL output instructions.
-
-REST callers can POST this payload to `root_issue.url` using an existing
-authenticated Gitea client.
+Install and run are separate. Start a run with one JSON value on stdin:
 
 ```sh
-jq --arg title 'Competitive research brief' \
-   --arg task 'Write one JSON record with the product category and comparison criteria.' \
-   '{title: $title, body: (.root_issue.body + "\n" + $task), labels: [.root_issue.label_id]}' \
-   installed.json
+lumiqot workflow run NAME < input.json
+# {"run_id":"run-1","state":"submitted","workflow":"NAME"}
 ```
 
-Worker provides `$LUMIQO_ARTIFACT_DIR` for the root and each child Issue.
-A verified `results/<issue_number>/results.jsonl` in the companion
-repository becomes the task's result. The SDK starts the async workflow
-with the verified root records and generates subsequent Issue bodies.
-The install response identifies the Gitea instance, repository, initial
-`commit_sha`, `workflow_id`, `artifact_repository` and systemd `unit`.
+The command records the run durably in the workflow's SQLite ledger and
+returns without waiting. The service starts it and passes the JSON value
+unchanged to the `@workflow` function. No root Issue or root AI task is
+created; a script that wants AI preprocessing calls `agent()` itself, and a
+script without `agent()` calls just runs. Every run has its own ID, input,
+state, child Issues and result, so several runs of one workflow are
+independent. Restart and replay reuse each run's saved calls and never
+duplicate child Issues. Child Issues still get per-agent profile labels,
+artifacts and the configured writable related repositories.
+
+```sh
+lumiqot workflow list [--json]                    # installed workflows and service state
+lumiqot workflow status NAME [--run ID] [--json]  # latest run, or one run
+lumiqot workflow logs NAME [--run ID] [--lines N] # service journal, optionally one run
+```
+
+`status --json` returns `run` (state `submitted`, `running`, `blocked`,
+`completed` or `failed`, plus `input`, `result`, `error`, and `children` with
+each known child Issue's number, profile and state) and `runs`, a summary of
+all runs. Workflows decide their calls dynamically, so there is no fixed
+total; `children` lists only the tasks created so far. `blocked` means a
+child Issue failed and the run resumes when Worker recovers it.
+
+Worker provides `$LUMIQO_ARTIFACT_DIR` for each child Issue. A verified
+`results/<issue_number>/results.jsonl` in the companion repository becomes
+that task's result. The install response identifies the Gitea instance,
+repository, initial `commit_sha`, `workflow_id`, `artifact_repository` and
+systemd `unit`. Its `root_issue` object is deprecated and only needed by
+legacy root-Issue runs.
+
+Compatibility: a workflow's SDK is locked at install time, so a script
+installed before this change keeps the previous behavior and does not
+support `run`, `status` or per-run logs until you reinstall it under a new
+name. After the upgraded SDK first opens an existing database, root Issues
+created earlier still start runs, which finish normally and appear in
+`status` as `issue-N`; root Issues created after that point are ignored.
+Existing child Issues, results and state are kept.
 
 ### Retry, restart and uninstall
 
@@ -283,7 +304,7 @@ The install response identifies the Gitea instance, repository, initial
   needs a new name, including after uninstall.
 - A failed dependency resolution or readiness check returns a nonzero
   status. For a readiness failure, inspect
-  `journalctl -u lumiqot-workflow-script-NAME.service`. Repeat the same install
+  `lumiqot workflow logs NAME` (or `journalctl -u lumiqot-workflow-script-NAME.service`). Repeat the same install
   after resolving the cause. Repository creation and publication are
   resumed from the saved intent and an initial failed start is stopped.
 - systemd starts successful registrations at boot and restarts exited

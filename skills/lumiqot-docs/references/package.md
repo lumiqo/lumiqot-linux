@@ -10,10 +10,17 @@ The `lumiqot` block requires `name` and accepts `description`. List related repo
 
 The installer creates a private `workflow/NAME` repository containing the input source and generated definitions in its initial commit. Worker provisions `+local`. The execution environment supplies NATS, Gitea, and persistent state. Keep secrets out of input, dependency URLs, and logs. Only trusted callers should install scripts.
 
-After receiving JSON, append the task instructions to `root_issue.body`. Submit an issue with the `codex` label in the returned repository using the managed Gitea account identified by `root_issue.author_ids`. For REST, use `root_issue.url` and `root_issue.label_id`. Preserve the marker and `/ai artifact-type workflow-results` line.
+Install and run are separate. Start a run directly with a JSON value; no root issue is needed:
 
 ```sh
-journalctl -u lumiqot-workflow-script-NAME.service
+lumiqot workflow run NAME < input.json   # prints {"run_id":"run-1",...}; does not wait
+lumiqot workflow list [--json]
+lumiqot workflow status NAME [--run run-1] [--json]
+lumiqot workflow logs NAME [--run run-1] [--lines 200]
+```
+
+```sh
+lumiqot workflow logs NAME
 lumiqot workflow uninstall NAME
 ```
 

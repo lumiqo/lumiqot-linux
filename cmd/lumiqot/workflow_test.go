@@ -29,7 +29,7 @@ func TestWorkflowCLI(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"install", "owner/repo"}, {"install", "--resume", "demo"},
-		{"list"}, {"info"}, {"uninstall"}, {"uninstall", "demo", "--json"},
+		{"info"}, {"run"}, {"status"}, {"logs", "demo", "--lines", "0"}, {"list", "demo"}, {"uninstall"}, {"uninstall", "demo", "--json"},
 	} {
 		out, err := command(args...).Output()
 		exit, ok := err.(*exec.ExitError)
@@ -43,5 +43,33 @@ func TestWorkflowCLI(t *testing.T) {
 	exit, ok := err.(*exec.ExitError)
 	if !ok || len(out) != 0 || !strings.Contains(string(exit.Stderr), "missing PEP 723") {
 		t.Fatalf("invalid stdin: stdout=%q, err=%v", out, err)
+	}
+}
+
+func TestParseManage(t *testing.T) {
+	good := []struct {
+		command string
+		args    []string
+	}{
+		{"run", []string{"demo"}}, {"list", []string{"--json"}}, {"status", []string{"demo", "--run", "run-2", "--json"}},
+		{"status", []string{"--json", "demo"}}, {"logs", []string{"demo", "--lines", "5", "--run", "issue-9"}},
+	}
+	for _, c := range good {
+		if _, err := parseManage(c.command, c.args); err != nil {
+			t.Errorf("%s %v: %v", c.command, c.args, err)
+		}
+	}
+	bad := []struct {
+		command string
+		args    []string
+	}{
+		{"run", nil}, {"run", []string{"demo", "--json"}}, {"list", []string{"demo"}},
+		{"status", []string{"demo", "--run", "7"}}, {"logs", []string{"demo", "--lines", "x"}},
+		{"status", []string{"a", "b"}}, {"logs", []string{"demo", "--json"}},
+	}
+	for _, c := range bad {
+		if _, err := parseManage(c.command, c.args); err == nil {
+			t.Errorf("%s %v accepted", c.command, c.args)
+		}
 	}
 }
