@@ -23,5 +23,5 @@
 
 ## Persistent local storage
 
-- A sibling `<repo>+local` repository is backed by an internal Gitea server. Its pushes remain within this environment.
-- Use it to persist any files that cannot or should not be pushed to GitHub or other external repositories, including research, test data, deployment files, and design notes. Use `/tmp` for disposable files.
+- Each managed repository has an automatically provisioned sibling <repo>+local repository backed by a private internal Gitea server. These sibling repositories are created and managed by the Worker; do not create them manually. When creating a new repository, create it normally on GitHub or Gitea.
+- Pushes to <repo>+local remain within this environment. Use it to persist any files that cannot or should not be pushed to GitHub or other external repositories, including research, test data, deployment files, and design notes. Use /tmp for disposable files.
