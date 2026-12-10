@@ -278,7 +278,8 @@ blocks. The PEP 723 `script` block specifies `requires-python` and
 | --- | --- |
 | `name` | 2–63 lowercase ASCII letters, digits or hyphens, starting with a letter or digit |
 | `description` | Optional single-line description |
-| `repositories` | Optional Worker identifiers in `owner/repo` (GitHub) or `owner.gitea/repo` (Internal Gitea) form. Up to 16 existing repos become read-only workspace members on `main`, with aliases `related-1`, `related-2`, etc. An alias matching the primary name gets a `-repo` suffix. Worker resolves these repos and verifies access when it prepares the Issue workspace. |
+| `repositories` | Optional Worker identifiers in `owner/repo` (GitHub) or `owner.gitea/repo` (Internal Gitea) form. Existing repos become read-only workspace members on `main`, with aliases `related-1`, `related-2`, etc. An alias matching the primary name gets a `-repo` suffix. Worker resolves these repos and verifies access when it prepares the Issue workspace. |
+| `write_repositories` | Optional identifiers in the same syntax as `repositories`, becoming writable (`access: write`) workspace members on `main`. Aliases continue after `repositories` (`related-N`). List a repo in only one array: a repo repeated within or across arrays (case-insensitively) is rejected. `repositories` and `write_repositories` together allow at most 16 repos. Worker publishes changes to writable members as for any Issue. |
 
 The installer validates metadata, resolves dependencies with the shared uv
 cache and initializes a private `workflow/NAME` repository on `main`. The

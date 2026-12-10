@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -34,6 +35,8 @@ type Metadata struct {
 	Name         string   `toml:"name" json:"name"`
 	Description  string   `toml:"description" json:"description"`
 	Repositories []string `toml:"repositories" json:"repositories,omitempty"`
+	// WriteRepositories become writable workspace members.
+	WriteRepositories []string `toml:"write_repositories" json:"write_repositories,omitempty"`
 }
 
 // inlineBlocks extracts PEP 723 comment blocks as data. The UV resolver
@@ -137,18 +140,18 @@ func (m Metadata) validate() error {
 	if len(m.Description) > 1024 || strings.ContainsFunc(m.Description, unicode.IsControl) {
 		return errors.New("description must be a single line of at most 1024 bytes")
 	}
-	if len(m.Repositories) > 16 {
-		return errors.New("at most 16 related repositories are supported")
+	if len(m.Repositories)+len(m.WriteRepositories) > 16 {
+		return errors.New("at most 16 related repositories are supported across repositories and write_repositories")
 	}
 	seen := map[string]bool{namespace + ".gitea/" + m.Name: true}
-	for _, repo := range m.Repositories {
+	for _, repo := range slices.Concat(m.Repositories, m.WriteRepositories) {
 		identity := strings.ToLower(repo)
 		owner, name, _ := strings.Cut(identity, "/")
 		baseOwner := strings.TrimSuffix(owner, ".gitea")
 		if len(repo) > 255 || !identityPattern.MatchString(repo) || strings.HasSuffix(owner, ".local.gitea") ||
 			baseOwner == "" || baseOwner == "." || baseOwner == ".." ||
 			name == "." || name == ".." || seen[identity] {
-			return errors.New("repositories must contain distinct owner/repo or owner.gitea/repo identities")
+			return errors.New("repositories and write_repositories must together contain distinct owner/repo or owner.gitea/repo identities")
 		}
 		seen[identity] = true
 	}
@@ -169,8 +172,12 @@ func validPath(value string) bool {
 }
 
 func (m Metadata) workspace() ([]byte, error) {
-	repos := make(map[string]map[string]string, len(m.Repositories))
-	for index, identity := range m.Repositories {
+	repos := make(map[string]map[string]string, len(m.Repositories)+len(m.WriteRepositories))
+	for index, identity := range slices.Concat(m.Repositories, m.WriteRepositories) {
+		access := "read"
+		if index >= len(m.Repositories) {
+			access = "write"
+		}
 		owner, repo, _ := strings.Cut(identity, "/")
 		provider := "github"
 		if strings.HasSuffix(strings.ToLower(owner), ".gitea") {
@@ -181,7 +188,7 @@ func (m Metadata) workspace() ([]byte, error) {
 			alias += "-repo"
 		}
 		repos[alias] = map[string]string{
-			"provider": provider, "user": owner, "repository": repo, "access": "read", "ref": "main",
+			"provider": provider, "user": owner, "repository": repo, "access": access, "ref": "main",
 		}
 	}
 	return yaml.Marshal(map[string]any{"version": 2, "repositories": repos})

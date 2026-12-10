@@ -518,7 +518,7 @@ func writeTree(tree string, m Metadata, source []byte) error {
 	if err := os.WriteFile(filepath.Join(artifacts, artifactType+".yaml"), data, 0600); err != nil {
 		return err
 	}
-	if len(m.Repositories) == 0 {
+	if len(m.Repositories)+len(m.WriteRepositories) == 0 {
 		return nil
 	}
 	manifest, err := m.workspace()
