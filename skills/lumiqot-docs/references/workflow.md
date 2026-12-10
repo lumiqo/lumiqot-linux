@@ -8,6 +8,10 @@ Define an async function with `@workflow`, and use `await agent(...)` and `await
 
 The SDK retains validated results in a ledger and replays the fixed script after a restart. Construct issue contents and submission order deterministically. Use the existing recovery procedures for failed Worker issues. Services use systemd and journald.
 
+Per-agent profile: `agent(task, profile="codex")` selects the Worker profile label (for example `qwen-bridge` or `claude`) for that child issue. The default is `codex`, the root issue profile is unchanged, and the profile is part of the durable call identity, so changing it for an already-recorded call halts replay.
+
+Related repositories: in the `lumiqot` TOML block, `repositories` lists read-only workspace members and `write_repositories` lists writable ones, both as `owner/repo` (GitHub) or `owner.gitea/repo` (Internal Gitea). A repository appears in only one array; duplicates (case-insensitive, within or across arrays) are rejected, and the two arrays together allow at most 16. Aliases are `related-1`, `related-2`, ... with read-only members first.
+
 {{ if .Worker.GiteaEnabled -}}
 Internal Gitea is configured at `{{ .Worker.GiteaURL }}`.
 {{ else -}}

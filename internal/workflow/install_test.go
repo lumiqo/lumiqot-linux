@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/lumiqo/lumiqot-linux/internal/gitidentity"
+	"gopkg.in/yaml.v3"
 )
 
 type fakeUnits struct {
@@ -480,5 +481,72 @@ func TestResolveDependenciesFailure(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "workflow.py"), string(runtimeSource([]byte(demoScript))), 0600)
 	if err := resolveDependencies(t.Context(), home, registration{UVPath: uv}, dir); err != nil {
 		t.Fatalf("uv could not resolve the corrected script: %v", err)
+	}
+}
+
+func TestWriteRepositoriesWorkspace(t *testing.T) {
+	script := func(extra string) []byte {
+		return []byte(strings.Replace(demoScript, `# repositories = ["other.gitea/review", "owner/shared"]`,
+			`# repositories = ["other.gitea/review", "owner/shared"]`+"\n"+extra, 1))
+	}
+	meta, err := Parse(script("# write_repositories = [\"owner/target\", \"mine.gitea/docs\"]"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := meta.workspace()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Repositories map[string]map[string]string `yaml:"repositories"`
+	}
+	if err := yaml.Unmarshal(data, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][3]string{
+		"related-1": {"gitea", "review", "read"}, "related-2": {"github", "shared", "read"},
+		"related-3": {"github", "target", "write"}, "related-4": {"gitea", "docs", "write"},
+	}
+	if len(manifest.Repositories) != len(want) {
+		t.Fatalf("unexpected members: %v", manifest.Repositories)
+	}
+	for alias, w := range want {
+		got := manifest.Repositories[alias]
+		if got["provider"] != w[0] || got["repository"] != w[1] || got["access"] != w[2] {
+			t.Fatalf("%s = %v, want %v", alias, got, w)
+		}
+	}
+	tree := filepath.Join(t.TempDir(), "tree")
+	if err := writeTree(tree, meta, script("")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(tree, ".lumiqo", "workspace.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	// Write-only metadata still generates a manifest.
+	only := Metadata{Name: "demo", WriteRepositories: []string{"owner/target"}}
+	if err := only.validate(); err != nil {
+		t.Fatal(err)
+	}
+	tree = filepath.Join(t.TempDir(), "tree")
+	if err := writeTree(tree, only, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(tree, ".lumiqo", "workspace.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	for name, extra := range map[string]string{
+		"duplicate across arrays": `# write_repositories = ["OWNER/Shared"]`,
+		"duplicate within write":  `# write_repositories = ["a/b", "A/B"]`,
+		"local":                   `# write_repositories = ["a.local.gitea/b"]`,
+		"too many combined":       `# write_repositories = [` + `"a/1","a/2","a/3","a/4","a/5","a/6","a/7","a/8","a/9","a/10","a/11","a/12","a/13","a/14","a/15"]`,
+	} {
+		if _, err := Parse(script(extra)); err == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+	// 2 read + 14 write = 16 is allowed.
+	if _, err := Parse(script(`# write_repositories = ["a/1","a/2","a/3","a/4","a/5","a/6","a/7","a/8","a/9","a/10","a/11","a/12","a/13","a/14"]`)); err != nil {
+		t.Fatal(err)
 	}
 }
