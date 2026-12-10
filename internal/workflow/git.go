@@ -107,7 +107,7 @@ func initialCommit(ctx context.Context, directory, template, repository string, 
 		return "", err
 	}
 	// Use stable metadata so a retry recreates exactly the same root commit.
-	cmd := exec.CommandContext(ctx, gitidentity.Git, "commit-tree", strings.TrimSpace(tree), "-m", "Initialize Workflow task repository "+repository)
+	cmd := exec.CommandContext(ctx, "git", "commit-tree", strings.TrimSpace(tree), "-m", "Initialize Workflow task repository "+repository)
 	cmd.Dir = directory
 	date := createdAt.UTC().Format(time.RFC3339)
 	cmd.Env = append(identity.Environment(gitEnvironment()),

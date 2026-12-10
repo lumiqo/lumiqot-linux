@@ -4,7 +4,6 @@ package gitidentity
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/mail"
@@ -15,8 +14,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 )
-
-const Git = "/usr/bin/git"
 
 const (
 	DefaultName  = "lumiqo"
@@ -47,88 +44,16 @@ func (i Identity) valid() bool {
 	return err == nil && addr.Name == "" && addr.Address == i.Email
 }
 
-func configPath() (string, error) {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "lumiqot", "git-identity.json"), nil
-}
-
-func Read() (*Identity, error) {
-	path, err := configPath()
-	if err != nil {
-		return nil, err
-	}
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var value Identity
-	if json.Unmarshal(raw, &value) != nil || !value.valid() {
-		return nil, errors.New("invalid Lumiqot Git identity: set a valid name and email together, or clear the setting")
-	}
-	return &value, nil
-}
-
-func Set(value Identity) error {
-	if !value.valid() {
-		return errors.New("a nonempty Git name and valid email are required")
-	}
-	path, err := configPath()
-	if err != nil {
-		return err
-	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	temp, err := os.CreateTemp(dir, ".git-identity-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(temp.Name())
-	writeErr := json.NewEncoder(temp).Encode(value)
-	if err := errors.Join(writeErr, temp.Sync(), temp.Close()); err != nil {
-		return err
-	}
-	return os.Rename(temp.Name(), path)
-}
-
-func Clear() error {
-	path, err := configPath()
-	if err != nil {
-		return err
-	}
-	err = os.Remove(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
-}
-
-// Resolve accepts the Git global options preceding the subcommand (including
-// -C and -c) so Git performs its usual repository discovery and config lookup.
-// Isolated callers use the user's config only for this read-only identity probe.
-func Resolve(ctx context.Context, dir string, options, env []string, isolated bool) (Roles, error) {
-	override, err := Read()
-	if err != nil {
-		return Roles{}, err
-	}
-	if override != nil {
-		return Roles{*override, *override}, nil
-	}
+// Resolve returns the identity Git currently has configured in dir, so later
+// Git configuration changes apply. Isolated callers use the user's config
+// only for this read-only identity probe.
+func Resolve(ctx context.Context, dir string, env []string, isolated bool) (Roles, error) {
 	if isolated {
 		env = without(env, "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL")
 	}
 	probe := func(role string) Identity {
-		args := append([]string(nil), options...)
 		// Disable Git's guesses from the hostname and account database.
-		args = append(args, "-c", "user.useConfigOnly=true", "var", role)
-		cmd := exec.CommandContext(ctx, Git, args...)
+		cmd := exec.CommandContext(ctx, "git", "-c", "user.useConfigOnly=true", "var", role)
 		cmd.Dir, cmd.Env = dir, without(env, "EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE")
 		if out, err := cmd.Output(); err == nil {
 			name, rest, ok := strings.Cut(string(out), " <")
@@ -180,7 +105,7 @@ func SeedGlobal(ctx context.Context) error {
 	}
 	var defaults strings.Builder
 	for _, entry := range [][3]string{{"user.name", "name", DefaultName}, {"user.email", "email", DefaultEmail}} {
-		cmd := exec.CommandContext(ctx, Git, "config", "--get", entry[0])
+		cmd := exec.CommandContext(ctx, "git", "config", "--get", entry[0])
 		cmd.Dir, cmd.Env, cmd.Stderr = "/", env, os.Stderr
 		if err := cmd.Run(); err != nil {
 			var exit *exec.ExitError

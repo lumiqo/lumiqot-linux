@@ -90,7 +90,7 @@ func lifecycle(args []string) error {
 			if err != nil {
 				return err
 			}
-			if err := installUserGitShim(home); err != nil {
+			if err := removeLegacyGitLauncher(home); err != nil {
 				return err
 			}
 			if err := installAgentsFiles(home); err != nil {
@@ -615,4 +615,20 @@ func startWorker(ctx context.Context) error {
 		return errors.New("Worker did not resume")
 	}
 	return nil
+}
+
+// Releases for lumiqo/lumiqot-project#61 linked ~/.local/bin/git to a Git
+// launcher that is no longer shipped. Remove only that link and keep any
+// user-supplied entry.
+func removeLegacyGitLauncher(home string) error {
+	link := filepath.Join(home, ".local", "bin", "git")
+	target, err := os.Readlink(link)
+	if err != nil || target != packageRoot+"/current/libexec/lumiqot/git-bin/git" {
+		return nil
+	}
+	err = os.Remove(link)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }

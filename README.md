@@ -43,75 +43,28 @@ preserves the allowlist and internal network.
 
 ## Git identity
 
-Set the name and email as the Linux user running Lumiqot. These commands also
-provide a stable interface for settings clients.
-
-```sh
-lumiqot git-identity set "Example Name" "name@example.com"
-lumiqot git-identity show
-lumiqot git-identity clear
-```
-
-`show` returns a JSON object with `name` and `email` for the explicit setting
-or JSON `null` when Git defaults are in use. The setting is saved atomically in
-`${XDG_CONFIG_HOME:-~/.config}/lumiqot/git-identity.json`. Set both fields at
-once. Empty values, surrounding whitespace in the name, angle brackets,
-control characters, punctuation that Git trims, and malformed email addresses
-are rejected. An invalid settings file stops identity-dependent Git commands
-until it is replaced with `set` or removed with `clear`.
-
-Each new commit resolves both author and committer in this order.
-
-1. A valid explicit Lumiqot setting supplies the complete name and email for
-   both roles.
-2. Otherwise, Git resolves each role in the target repository or worktree.
-   Git's regular config precedence applies, including system, global,
-   repo-local, worktree and command-line config, and role-specific
-   identity settings. Git config changes are visible on the next invocation.
-3. If Git cannot resolve a valid pair for a role, that entire pair becomes
-   `lumiqo <noreply@lumiqot.com>`. The lookup skips Git's fallback to
-   `EMAIL`, the OS account, and the hostname.
-
-Git keeps its usual rules for authors supplied by an existing commit or by an
-explicit commit argument, including during cherry-pick, rebase, and amend.
-Worker and Librarian use the user's Git config for identity lookup while
-retaining their usual config isolation for the Git operation itself. The
-GitHub CLI/App and Gitea account settings govern authentication independently.
+Commits use the `user.name` and `user.email` that Git has configured at
+commit time, so later Git configuration changes apply. Git's regular config
+precedence applies, including repository-local settings, and Git keeps the
+original author on cherry-pick, rebase, and amend. Lumiqot has no identity
+setting of its own. Change the identity with `git config`.
 
 On initial install and updates, package activation adds any missing
-`user.name` and `user.email` to the managed user's Git global config, using
-the same fallback values at the start of `${XDG_CONFIG_HOME:-~/.config}/git/config`.
-An existing effective system or global entry is preserved, including an
-explicit blank. Repository-local settings and conditional user includes retain
-their precedence. The initial setup values are ordinary Git settings. The
-Lumiqot override leaves them intact.
+`user.name` and `user.email` to the managed user's Git global config as
+`lumiqo <noreply@lumiqot.com>`, at the start of
+`${XDG_CONFIG_HOME:-~/.config}/git/config`. An existing effective system or
+global entry is preserved, including an explicit blank. Repository-local
+settings and conditional user includes keep their precedence.
 
-The package applies this policy to Worker jobs and integration commits,
-Librarian snapshots, Remote Bash and workbench, managed Codex and Pi sessions,
-Workflow task repositories, and the Git initialization of managed Gitea
-workspace repositories and `+local` companions. Workflow publication retries
+Worker and Librarian run Git without the user's configuration. For new
+commits, they read `user.name` and `user.email` from the user's Git config on
+each commit. Remote workbench commits use Git's normal lookup. In all three,
+an unset value falls back to the default above. Workflow publication retries
 reuse the identity saved with the original creation intent. Unfinished
-registrations from older versions can recreate their original commit using
-the original Workflow identity. Commits created in Gitea's own web UI use
-Gitea's identity rules.
-
-For direct Git commands, managed services and sessions use the Git launcher on
-`PATH`. Activation also links it at `~/.local/bin/git` when that entry is
-available. If you started an interactive session before the update or use a
-custom PATH, prepend the launcher directory or invoke `lumiqot git` directly.
-Calling `/usr/bin/git` explicitly bypasses the Lumiqot override.
-
-```sh
-export PATH="/opt/lumiqo/distribution/current/libexec/lumiqot/git-bin:$PATH"
-git var GIT_AUTHOR_IDENT
-git var GIT_COMMITTER_IDENT
-```
-
-Source builds of Worker, Remote, and Librarian use the same launcher when
-run independently. Use the PATH above with an installed distribution. For
-a source-only build, place the Linux CLI at `DIST/bin/lumiqot` and
-`scripts/git-bin/git` at `DIST/libexec/lumiqot/git-bin/git`, then prepend
-that Git launcher directory for development and tests.
+registrations from older versions can recreate their original commit with the
+original Workflow identity. Commits created in Gitea's web UI use Gitea's
+identity rules. The GitHub CLI/App and Gitea account settings govern
+authentication independently.
 
 ## Git LFS
 

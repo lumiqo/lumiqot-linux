@@ -62,7 +62,7 @@ exit 37
 	gatewayOutput := gatewayBinary + "\ninherited value\n"
 	gatewayConfig := filepath.Join(home, ".config") + "\n"
 	workerOutput := "lumiqo-worker\ninherited value\n"
-	workerPath := filepath.Join(workerDir, "git-bin") + ":" + os.Getenv("PATH") + "\n"
+	workerPath := os.Getenv("PATH") + "\n"
 	for _, tc := range []struct {
 		name   string
 		args   []string

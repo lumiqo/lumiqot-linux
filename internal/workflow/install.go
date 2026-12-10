@@ -444,7 +444,7 @@ func publishSource(ctx context.Context, dir string, r *registration, g *gitea, s
 	}
 	repo := &r.Repository
 	if repo.Commit == "" {
-		identity, err := gitidentity.Resolve(ctx, bare, nil, gitEnvironment(), true)
+		identity, err := gitidentity.Resolve(ctx, bare, gitEnvironment(), true)
 		if err != nil {
 			return err
 		}

@@ -280,17 +280,26 @@ func TestScriptInstallerResumesAndRetires(t *testing.T) {
 	}
 	i.resolve = resolve
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if err := gitidentity.Set(gitidentity.Identity{Name: "Workflow Test", Email: "initial@example.test"}); err != nil {
-		t.Fatal(err)
+	// The initial commit uses the user's Git identity at creation time.
+	t.Setenv("HOME", t.TempDir())
+	config := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	setGitUser := func(name, email string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(config, "git"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		value := "[user]\n\tname = " + name + "\n\temail = " + email + "\n"
+		if err := os.WriteFile(filepath.Join(config, "git", "config"), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
+	setGitUser("Workflow Test", "initial@example.test")
 	f.loseCreateResponse = true
 	if _, err := i.Install(ctx, source); err == nil || f.creates != 1 {
 		t.Fatalf("lost create response was not recorded: %v", err)
 	}
-	if err := gitidentity.Set(gitidentity.Identity{Name: "Updated Test", Email: "changed@example.test"}); err != nil {
-		t.Fatal(err)
-	}
+	setGitUser("Updated Test", "changed@example.test")
 	units.failStart = true
 	if _, err := i.Install(ctx, source); err == nil || len(units.files) != 0 || units.enabled {
 		t.Fatalf("readiness failure did not remove the uncommitted unit: %v", err)

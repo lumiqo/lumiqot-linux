@@ -15,7 +15,6 @@ var version = "dev"
 const usage = `Usage:
   lumiqot status [--json]
   lumiqot github-cli set-account-type LOGIN {personal|work|ai}
-  lumiqot git-identity {show|set NAME EMAIL|clear}
   lumiqot version
   lumiqot codex-bridge
 ` + shortcutUsage + workflowUsage + `  lumiqot ollama {status|install|start|stop|cancel}
@@ -51,10 +50,6 @@ func main() {
 
 func run(args []string) error {
 	switch {
-	case len(args) > 0 && args[0] == "git":
-		return gitCommand(args[1:])
-	case len(args) > 0 && args[0] == "git-identity":
-		return gitIdentityCommand(args[1:])
 	case len(args) == 0 || slices.Equal(args, []string{"--help"}) ||
 		slices.Equal(args, []string{"-h"}) || slices.Equal(args, []string{"help"}):
 		fmt.Print(usage)
@@ -149,6 +144,5 @@ func workerExec(args []string) error {
 	if err != nil {
 		return err
 	}
-	env := cliEnvironment("PATH", filepath.Join(filepath.Dir(worker), "git-bin")+":"+os.Getenv("PATH"))
-	return execCLI(worker, worker, args, env)
+	return execCLI(worker, worker, args, os.Environ())
 }

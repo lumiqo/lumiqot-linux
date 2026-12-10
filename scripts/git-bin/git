@@ -1,3 +1,0 @@
-#!/bin/sh
-git_shim=$(/usr/bin/readlink -f -- "$0") || exit 1
-exec "${git_shim%/*}/../../../bin/lumiqot" git "$@"

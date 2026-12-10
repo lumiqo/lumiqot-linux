@@ -130,7 +130,6 @@ for arch in amd64 arm64; do
     export GOOS=linux GOARCH="$arch" CGO_ENABLED=0
     go build -trimpath -buildvcs=false -ldflags="-s -w -X main.version=$version" \
         -o "$package/bin/lumiqot" ./cmd/lumiqot
-    install -D scripts/git-bin/git "$package/libexec/lumiqot/git-bin/git"
     copy_module_licenses ./cmd/lumiqot "$package/licenses/lumiqot"
     (
         cd "$build_dir/worker"
