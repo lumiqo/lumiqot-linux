@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -23,6 +25,7 @@ case "$*" in
   n=$(cat "$state/count" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$state/count"
   echo "$LUMIQOT_WORKFLOW_REVISION $LUMIQOT_WORKFLOW_SOURCE_SHA256 $LUMIQOT_WORKFLOW_LOCK_SHA256" >> "$state/bindings"
   printf '{"run_id":"run-%s","state":"submitted","revision":%s}' "$n" "$LUMIQOT_WORKFLOW_REVISION" ;;
+"run --locked --no-config --script workflow.py") exit 0 ;;
 *) exit 1 ;;
 esac
 `
@@ -62,6 +65,17 @@ func readState(t *testing.T, dir, name string) string {
 	t.Helper()
 	data, _ := os.ReadFile(filepath.Join(dir, "state", name))
 	return string(data)
+}
+
+// RunRegistered changes the process environment and execs uv on successful startup.
+func TestWorkflowStartupHelper(t *testing.T) {
+	home := os.Getenv("LUMIQOT_TEST_WORKFLOW_STARTUP_HOME")
+	if home == "" {
+		return
+	}
+	if err := RunRegistered(home, "demo"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestSubmitUpdatesAndPreservesHistory(t *testing.T) {
@@ -125,12 +139,39 @@ func TestSubmitUpdatesAndPreservesHistory(t *testing.T) {
 	if _, err := i.Submit(ctx, changed, []byte("null")); err == nil || count() != "1" {
 		t.Fatalf("resolution failure: %v", err)
 	}
-	units.failRestart = true
-	if _, err := i.Submit(ctx, changed, []byte("null")); err == nil {
-		t.Fatal("restart failure was ignored")
+	restartFailure := errors.New("simulated restart failure after startup validation")
+	var startupRevisions []int
+	restartAttempts := 0
+	units.onRestart = func(ctx context.Context) error {
+		restartAttempts++
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWorkflowStartupHelper$")
+		cmd.Env = append(os.Environ(), "LUMIQOT_TEST_WORKFLOW_STARTUP_HOME="+i.home)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("startup validation: %w\n%s", err, out)
+		}
+		r, err := load(dir)
+		if err != nil {
+			return err
+		}
+		startupRevisions = append(startupRevisions, r.revision())
+		if restartAttempts == 1 {
+			return restartFailure
+		}
+		return nil
+	}
+	if _, err := i.Submit(ctx, changed, []byte("null")); !errors.Is(err, restartFailure) {
+		t.Fatalf("expected a readiness failure after startup validation: %v", err)
+	}
+	if !slices.Equal(startupRevisions, []int{2, 1}) || units.restarts != 1 {
+		t.Fatalf("activation and rollback startup revisions: %v", startupRevisions)
+	}
+	after, err = os.ReadFile(filepath.Join(dir, recordName))
+	if err != nil || string(before) != string(after) {
+		t.Fatalf("previous registration not restored: %v", err)
 	}
 	r, err := load(dir)
-	if err != nil || r.Digest != first.digest(t, source) || r.revision() != 1 {
+	if err != nil || r.Digest != sha256Hex(source) || r.revision() != 1 ||
+		r.LockDigest != lockDigest(filepath.Join(dir, "program")) {
 		t.Fatalf("registration after failed update: %+v, %v", r, err)
 	}
 	if _, err := registeredSource(dir, r.Digest); err != nil || readState(t, dir, "count") != "3\n" {
@@ -139,10 +180,15 @@ func TestSubmitUpdatesAndPreservesHistory(t *testing.T) {
 	if matches, _ := filepath.Glob(filepath.Join(dir, ".previous-*")); len(matches) != 0 {
 		t.Fatalf("backup left behind: %v", matches)
 	}
+	pushed, err := git(ctx, bare, nil, "rev-parse", "main")
+	if err != nil || count() != "2" {
+		t.Fatalf("expected revision to remain pushed after rollback: %v", err)
+	}
 
-	// The changed script becomes revision 2 in the same repository, preserving history.
+	// Retrying activates the revision already in Gitea and submits exactly one run.
 	second, err := i.Submit(ctx, changed, []byte(`"after"`))
-	if err != nil || second.Revision != 2 || second.RunID != "run-4" || second.CommitSHA == first.CommitSHA {
+	if err != nil || second.Revision != 2 || second.RunID != "run-4" || second.CommitSHA != strings.TrimSpace(pushed) ||
+		readState(t, dir, "input") != `"after"` || !slices.Equal(startupRevisions, []int{2, 1, 2}) {
 		t.Fatalf("update: %+v, %v", second, err)
 	}
 	if count() != "2" || f.creates != 1 {
@@ -174,11 +220,6 @@ func TestSubmitUpdatesAndPreservesHistory(t *testing.T) {
 	if err != nil || third.Revision != 3 || count() != "3" || units.restarts != 3 {
 		t.Fatalf("install changed back: %+v, %v", third, err)
 	}
-}
-
-func (r SubmitResult) digest(t *testing.T, source []byte) string {
-	t.Helper()
-	return sha256Hex(source)
 }
 
 // A registration written before revisions existed (and whose SDK cannot report runs) can still be updated.

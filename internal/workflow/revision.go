@@ -137,8 +137,8 @@ func Submit(ctx context.Context, home, name string, input io.Reader) (SubmitResu
 	return result, err
 }
 
-// update replaces the source of an installed workflow with a new revision. Nothing
-// changes in the registration unless every step succeeded.
+// update replaces the source of an installed workflow with a new revision,
+// restoring the previous revision if activation fails.
 func (i *Installer) update(ctx context.Context, dir string, r registration, meta Metadata, digest string, source []byte) (Result, error) {
 	var result Result
 	if r.Status != "installed" {
@@ -249,10 +249,12 @@ func (i *Installer) update(ctx context.Context, dir string, r registration, meta
 		return result, err
 	}
 	rollback := func(cause error) error {
-		err := errors.Join(cause, restore())
+		if err := restore(); err != nil {
+			return errors.Join(cause, fmt.Errorf("restore previous workflow revision: %w", err))
+		}
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
 		defer cancel()
-		return errors.Join(err, i.units.restart(cleanup, r.unit()))
+		return errors.Join(cause, i.units.restart(cleanup, r.unit()))
 	}
 	if err := i.step("install dependencies", func() error { return i.resolve(ctx, next, filepath.Join(dir, "program"), true) }); err != nil {
 		return result, errors.Join(err, restore())
@@ -260,21 +262,26 @@ func (i *Installer) update(ctx context.Context, dir string, r registration, meta
 	if _, err := registeredSource(dir, digest); err != nil {
 		return result, errors.Join(err, restore())
 	}
+	if err := save(dir, next); err != nil {
+		return result, errors.Join(err, restore())
+	}
 	if err := i.step("restart and wait for consumer readiness", func() error { return i.units.restart(ctx, r.unit()) }); err != nil {
 		return result, rollback(fmt.Errorf("workflow did not become ready; inspect journalctl -u %s: %w", r.unit(), err))
-	}
-	if err := save(dir, next); err != nil {
-		return result, rollback(err)
 	}
 	discard()
 	return next.result(resources), nil
 }
 
 // activate swaps the staged source and program into the workflow directory.
-// restore puts the previous files back; discard deletes them after a successful update.
+// restore puts the previous files and registration back; discard deletes the backup.
 func activate(dir, stage string) (restore func() error, discard func(), err error) {
 	backup, err := os.MkdirTemp(dir, ".previous-*")
 	if err != nil {
+		return nil, nil, err
+	}
+	// save replaces the registration atomically, so this link retains the original file.
+	if err := os.Link(filepath.Join(dir, recordName), filepath.Join(backup, recordName)); err != nil {
+		os.RemoveAll(backup)
 		return nil, nil, err
 	}
 	pairs := []string{"workflow.py", "program"}
@@ -287,7 +294,12 @@ func activate(dir, stage string) (restore func() error, discard func(), err erro
 		for _, name := range moved {
 			errs = append(errs, os.Rename(filepath.Join(backup, name), filepath.Join(dir, name)))
 		}
-		return errors.Join(append(errs, syncDirectory(dir))...)
+		errs = append(errs, os.Rename(filepath.Join(backup, recordName), filepath.Join(dir, recordName)), syncDirectory(dir))
+		if err := errors.Join(errs...); err != nil {
+			return err
+		}
+		os.RemoveAll(backup)
+		return nil
 	}
 	for _, name := range pairs {
 		if err := os.Rename(filepath.Join(dir, name), filepath.Join(backup, name)); err != nil {
@@ -304,13 +316,7 @@ func activate(dir, stage string) (restore func() error, discard func(), err erro
 	if err := syncDirectory(dir); err != nil {
 		return nil, nil, errors.Join(err, undo())
 	}
-	return func() error {
-		err := undo()
-		if err == nil {
-			os.RemoveAll(backup)
-		}
-		return err
-	}, func() { os.RemoveAll(backup) }, nil
+	return undo, func() { os.RemoveAll(backup) }, nil
 }
 
 // commitRevision adds a commit with the new source and lock on top of the repository's

@@ -21,15 +21,15 @@ import (
 )
 
 type fakeUnits struct {
-	files       map[string]string
-	failReload  int
-	failRemove  bool
-	failStart   bool
-	failRestart bool
-	restarts    int
-	starts      int
-	enabled     bool
-	active      bool
+	files      map[string]string
+	failReload int
+	failRemove bool
+	failStart  bool
+	onRestart  func(context.Context) error
+	restarts   int
+	starts     int
+	enabled    bool
+	active     bool
 }
 
 func (s *fakeUnits) check(_ context.Context, unit, marker string, allowOwned bool) error {
@@ -80,10 +80,11 @@ func (s *fakeUnits) start(context.Context, string) error {
 	return nil
 }
 
-func (s *fakeUnits) restart(context.Context, string) error {
-	if s.failRestart {
-		s.failRestart = false
-		return errors.New("simulated restart failure")
+func (s *fakeUnits) restart(ctx context.Context, _ string) error {
+	if s.onRestart != nil {
+		if err := s.onRestart(ctx); err != nil {
+			return err
+		}
 	}
 	s.restarts++
 	s.active = true
