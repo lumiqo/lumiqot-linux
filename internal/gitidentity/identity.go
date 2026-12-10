@@ -17,7 +17,7 @@ import (
 
 const (
 	DefaultName  = "lumiqo"
-	DefaultEmail = "noreply@lumiqot.com"
+	DefaultEmail = "lumiqo@localhost.invalid"
 )
 
 type Identity struct {

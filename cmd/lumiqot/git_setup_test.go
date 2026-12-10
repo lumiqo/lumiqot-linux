@@ -48,7 +48,7 @@ func TestGitIdentitySetup(t *testing.T) {
 	}
 	git("init", "-q")
 	git("commit", "--allow-empty", "-m", "new setup")
-	if got := git("log", "-1", "--format=%an <%ae> / %cn <%ce>"); got != "lumiqo <noreply@lumiqot.com> / lumiqo <noreply@lumiqot.com>" {
+	if got := git("log", "-1", "--format=%an <%ae> / %cn <%ce>"); got != "lumiqo <lumiqo@localhost.invalid> / lumiqo <lumiqo@localhost.invalid>" {
 		t.Fatal(got)
 	}
 	git("config", "--global", "user.name", "Existing")
@@ -61,7 +61,7 @@ func TestGitIdentitySetup(t *testing.T) {
 	if got := git("config", "--global", "--get", "user.name"); got != "Existing" {
 		t.Fatal(got)
 	}
-	if got := git("config", "--get-all", "user.email"); got != "noreply@lumiqot.com" {
+	if got := git("config", "--get-all", "user.email"); got != "lumiqo@localhost.invalid" {
 		t.Fatal(got)
 	}
 }

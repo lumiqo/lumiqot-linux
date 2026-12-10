@@ -51,7 +51,7 @@ setting of its own. Change the identity with `git config`.
 
 On initial install and updates, package activation adds any missing
 `user.name` and `user.email` to the managed user's Git global config as
-`lumiqo <noreply@lumiqot.com>`, at the start of
+`lumiqo <lumiqo@localhost.invalid>`, at the start of
 `${XDG_CONFIG_HOME:-~/.config}/git/config`. An existing effective system or
 global entry is preserved, including an explicit blank. Repository-local
 settings and conditional user includes keep their precedence.
