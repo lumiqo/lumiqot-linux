@@ -69,15 +69,10 @@ func workflowManage(args []string) error {
 	defer cancel()
 	switch command {
 	case "run":
-		out, err := workflow.Control(ctx, home, opts.name, []string{"submit"}, os.Stdin)
+		result, err := workflow.Submit(ctx, home, opts.name, os.Stdin)
 		if err != nil {
 			return err
 		}
-		var result map[string]any
-		if json.Unmarshal(out, &result) != nil {
-			return fmt.Errorf("unexpected submit output")
-		}
-		result["workflow"] = opts.name
 		return json.NewEncoder(os.Stdout).Encode(result)
 	case "list":
 		entries, err := workflow.List(ctx, home)
@@ -115,6 +110,7 @@ func printStatus(name string, data []byte) error {
 		Run *struct {
 			RunID    string `json:"run_id"`
 			State    string `json:"state"`
+			Revision *int   `json:"revision"`
 			Legacy   bool   `json:"legacy"`
 			Error    string `json:"error"`
 			Result   any    `json:"result"`
@@ -139,7 +135,11 @@ func printStatus(name string, data []byte) error {
 		return nil
 	}
 	r := status.Run
-	fmt.Printf("%s %s: %s (%d runs)\n", name, r.RunID, r.State, len(status.Runs))
+	revision := ""
+	if r.Revision != nil {
+		revision = fmt.Sprintf(" revision %d", *r.Revision)
+	}
+	fmt.Printf("%s %s: %s%s (%d runs)\n", name, r.RunID, r.State, revision, len(status.Runs))
 	if r.Error != "" {
 		fmt.Println("error:", r.Error)
 	}

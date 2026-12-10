@@ -28,6 +28,7 @@ func TestWorkflowCLI(t *testing.T) {
 		t.Fatalf("help: %q, %v", out, err)
 	}
 	for _, args := range [][]string{
+		{"submit", "--input"}, {"submit", "extra"}, {"submit", "--input", "1", "x"},
 		{"install", "owner/repo"}, {"install", "--resume", "demo"},
 		{"info"}, {"run"}, {"status"}, {"logs", "demo", "--lines", "0"}, {"list", "demo"}, {"uninstall"}, {"uninstall", "demo", "--json"},
 	} {
@@ -37,7 +38,12 @@ func TestWorkflowCLI(t *testing.T) {
 			t.Errorf("%v: stdout=%q, err=%v", args, out, err)
 		}
 	}
-	cmd := command("install")
+	cmd := command("submit", "--input", "{}")
+	cmd.Stdin = strings.NewReader("print('must not execute')\n")
+	if out, err := cmd.Output(); err == nil || len(out) != 0 {
+		t.Fatalf("submit of invalid script: stdout=%q, err=%v", out, err)
+	}
+	cmd = command("install")
 	cmd.Stdin = strings.NewReader("print('must not execute')\n")
 	out, err := cmd.Output()
 	exit, ok := err.(*exec.ExitError)

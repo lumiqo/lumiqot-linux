@@ -109,12 +109,18 @@ func Control(ctx context.Context, home, name string, args []string, stdin io.Rea
 	if _, err := registeredSource(dir, r.Digest); err != nil {
 		return nil, err
 	}
+	return runControl(ctx, home, r, dir, filepath.Join(dir, "program"), args, stdin, nil)
+}
+
+// runControl runs a control command with program as the script directory.
+func runControl(ctx context.Context, home string, r registration, dir, program string, args []string, stdin io.Reader, env []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, r.UVPath, append([]string{"run", "--locked", "--no-config", "--script", "workflow.py"}, args...)...)
-	cmd.Dir = filepath.Join(dir, "program")
+	cmd.Dir = program
 	cmd.Env = append(os.Environ(),
 		"LUMIQOT_WORKFLOW_CONFIG="+filepath.Join(dir, recordName),
 		"LUMIQOT_WORKFLOW_STATE_DIR="+r.StateDir,
 		"PATH="+workflowPath(home), "UV_CACHE_DIR="+uvCache(home))
+	cmd.Env = append(cmd.Env, env...)
 	cmd.Stdin = stdin
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -126,12 +132,14 @@ func Control(ctx context.Context, home, name string, args []string, stdin io.Rea
 		// A script installed with an SDK from before direct runs starts the service instead
 		// of handling control commands, and exits without printing JSON.
 		if !json.Valid(stdout.Bytes()) && !strings.HasPrefix(message, "error:") {
-			message += "\n(workflow may use an older SDK without direct runs; reinstall it under a new name)"
+			message += "\n(" + oldSDKHint + ")"
 		}
 		return nil, errors.New(message)
 	}
 	return stdout.Bytes(), nil
 }
+
+const oldSDKHint = "workflow may use an older SDK without direct runs; install or submit the script again to upgrade it"
 
 // Logs writes the last lines of the workflow service journal. With a run ID it keeps
 // only entries about that run.

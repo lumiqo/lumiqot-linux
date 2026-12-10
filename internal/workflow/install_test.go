@@ -21,13 +21,15 @@ import (
 )
 
 type fakeUnits struct {
-	files      map[string]string
-	failReload int
-	failRemove bool
-	failStart  bool
-	starts     int
-	enabled    bool
-	active     bool
+	files       map[string]string
+	failReload  int
+	failRemove  bool
+	failStart   bool
+	failRestart bool
+	restarts    int
+	starts      int
+	enabled     bool
+	active      bool
 }
 
 func (s *fakeUnits) check(_ context.Context, unit, marker string, allowOwned bool) error {
@@ -75,6 +77,16 @@ func (s *fakeUnits) start(context.Context, string) error {
 		s.active = true
 		s.starts++
 	}
+	return nil
+}
+
+func (s *fakeUnits) restart(context.Context, string) error {
+	if s.failRestart {
+		s.failRestart = false
+		return errors.New("simulated restart failure")
+	}
+	s.restarts++
+	s.active = true
 	return nil
 }
 
@@ -242,7 +254,7 @@ func testInstaller(t *testing.T, service *fakeGitea) (*Installer, *fakeUnits) {
 	writeFile(t, filepath.Join(bin, "uv"), "#!/bin/sh\nexit 0\n", 0755)
 	units := &fakeUnits{files: make(map[string]string)}
 	installer.units = units
-	installer.resolve = func(context.Context, registration, string) error { return nil }
+	installer.resolve = func(context.Context, registration, string, bool) error { return nil }
 	credentials := filepath.Join(home, "client.env")
 	data, err := json.Marshal(map[string]any{"nats": map[string]string{"credentials_file": credentials}})
 	if err != nil {
@@ -272,7 +284,7 @@ func TestScriptInstallerResumesAndRetires(t *testing.T) {
 	source := []byte(demoScript)
 
 	resolve := i.resolve
-	i.resolve = func(context.Context, registration, string) error {
+	i.resolve = func(context.Context, registration, string, bool) error {
 		return errors.New("dependency resolution failed")
 	}
 	if _, err := i.Install(ctx, source); err == nil || f.creates != 0 || len(units.files) != 0 {
@@ -383,9 +395,6 @@ func TestScriptInstallerResumesAndRetires(t *testing.T) {
 	if err != nil || agents != userInstructions {
 		t.Fatalf("reinstall changed user instructions: %q, %v", agents, err)
 	}
-	if _, err := i.Install(ctx, append([]byte(demoScript), '\n')); err == nil {
-		t.Fatal("accepted a different source under the same name")
-	}
 	units.active = false
 	restarted, err := i.Install(ctx, source)
 	if err != nil || !reflect.DeepEqual(restarted, result) || units.starts != 2 {
@@ -484,11 +493,11 @@ func TestResolveDependenciesFailure(t *testing.T) {
 	dir, home := t.TempDir(), t.TempDir()
 	source := strings.Replace(demoScript, "dependencies = []", `dependencies = ["missing-fixture @ file:///nonexistent-lumiqot-wheel.whl"]`, 1)
 	writeFile(t, filepath.Join(dir, "workflow.py"), string(runtimeSource([]byte(source))), 0600)
-	if err := resolveDependencies(t.Context(), home, registration{UVPath: uv}, dir); err == nil || strings.Contains(err.Error(), "nonexistent-lumiqot") {
+	if err := resolveDependencies(t.Context(), home, registration{UVPath: uv}, dir, true); err == nil || strings.Contains(err.Error(), "nonexistent-lumiqot") {
 		t.Fatalf("expected a redacted dependency error: %v", err)
 	}
 	writeFile(t, filepath.Join(dir, "workflow.py"), string(runtimeSource([]byte(demoScript))), 0600)
-	if err := resolveDependencies(t.Context(), home, registration{UVPath: uv}, dir); err != nil {
+	if err := resolveDependencies(t.Context(), home, registration{UVPath: uv}, dir, true); err != nil {
 		t.Fatalf("uv could not resolve the corrected script: %v", err)
 	}
 }

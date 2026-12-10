@@ -2,6 +2,7 @@
 package workflow
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -51,6 +52,11 @@ type registration struct {
 	WorkerConfig string         `json:"worker_config"`
 	UVPath       string         `json:"uv_path"`
 	UID          int            `json:"uid"`
+	// Revision counts source/lock revisions from 1. Registrations written before
+	// revisions existed have zero, which means revision 1 at the initial commit.
+	Revision   int    `json:"revision,omitempty"`
+	Head       string `json:"head_commit,omitempty"`
+	LockDigest string `json:"lock_sha256,omitempty"`
 }
 
 func (r registration) marker() string { return "lumiqot-workflow-script:" + r.WorkflowID }
@@ -80,6 +86,7 @@ type Result struct {
 	Slug               string    `json:"slug"`
 	URL                string    `json:"url"`
 	CommitSHA          string    `json:"commit_sha"`
+	Revision           int       `json:"revision"`
 	ArtifactRepository string    `json:"artifact_repository"`
 	ArtifactRepoID     int64     `json:"artifact_repository_id"`
 	Unit               string    `json:"unit"`
@@ -97,7 +104,7 @@ func (r registration) result(resources workerResources) Result {
 	return Result{
 		Name: r.Name, Description: r.Description, WorkflowID: r.WorkflowID, Repository: "workflow.gitea/" + r.Name,
 		RepositoryID: r.Repository.ID, InstanceID: r.Repository.InstanceID, Slug: r.Repository.Name,
-		URL: url, CommitSHA: r.Repository.Commit, ArtifactRepository: resources.ArtifactRepository,
+		URL: url, CommitSHA: r.head(), Revision: r.revision(), ArtifactRepository: resources.ArtifactRepository,
 		ArtifactRepoID: resources.ArtifactRepoID, Unit: r.unit(), RootIssue: root,
 	}
 }
@@ -107,7 +114,9 @@ type Installer struct {
 	units                                      units
 	gitea                                      func(context.Context) (*gitea, error)
 	workerCall                                 func(context.Context, ...string) ([]byte, error)
-	resolve                                    func(context.Context, registration, string) error
+	resolve                                    func(context.Context, registration, string, bool) error
+	findUV                                     func(string) (string, error)
+	activeRuns                                 func(context.Context, registration, string, string) ([]runInfo, error)
 	Timings                                    io.Writer
 }
 
@@ -126,8 +135,12 @@ func New(home, launcher, worker, workerConfig string) (*Installer, error) {
 		workerCall: func(ctx context.Context, args ...string) ([]byte, error) {
 			return exec.CommandContext(ctx, worker, append([]string{"-config", workerConfig}, args...)...).Output()
 		},
-		resolve: func(ctx context.Context, r registration, dir string) error {
-			return resolveDependencies(ctx, home, r, dir)
+		resolve: func(ctx context.Context, r registration, dir string, sync bool) error {
+			return resolveDependencies(ctx, home, r, dir, sync)
+		},
+		findUV: func(home string) (string, error) { return unitExecutable("uv", home) },
+		activeRuns: func(ctx context.Context, r registration, dir, program string) ([]runInfo, error) {
+			return queryRuns(ctx, home, r, dir, program)
 		},
 	}, nil
 }
@@ -146,16 +159,21 @@ func (i *Installer) step(label string, run func() error) error {
 }
 
 func (i *Installer) locked(ctx context.Context, name string, operation func(string) error) error {
+	return withLock(ctx, i.root, name, operation)
+}
+
+// withLock serializes every mutation and run admission of one workflow.
+func withLock(ctx context.Context, root, name string, operation func(string) error) error {
 	if os.Geteuid() == 0 || os.Getuid() == 0 || os.Geteuid() != os.Getuid() {
 		return errors.New("run workflow mutations as the non-root Lumiqot user")
 	}
 	if !namePattern.MatchString(name) {
 		return errors.New("invalid workflow name")
 	}
-	if err := os.MkdirAll(i.root, 0700); err != nil {
+	if err := os.MkdirAll(root, 0700); err != nil {
 		return err
 	}
-	lock, err := os.OpenFile(filepath.Join(i.root, "."+name+".lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := os.OpenFile(filepath.Join(root, "."+name+".lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return err
 	}
@@ -163,7 +181,7 @@ func (i *Installer) locked(ctx context.Context, name string, operation func(stri
 	for {
 		err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
-			return operation(filepath.Join(i.root, name))
+			return operation(filepath.Join(root, name))
 		}
 		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
 			return err
@@ -278,68 +296,96 @@ func (i *Installer) Install(ctx context.Context, source []byte) (Result, error) 
 	if err != nil {
 		return result, err
 	}
-	digest := fmt.Sprintf("%x", sha256.Sum256(source))
-	err = i.locked(ctx, meta.Name, func(dir string) error {
-		r, err := load(dir)
-		if errors.Is(err, os.ErrNotExist) {
-			uv, err := unitExecutable("uv", i.home)
-			if err != nil {
-				return err
-			}
-			r = registration{
-				Version: 2, Metadata: meta, WorkflowID: fmt.Sprintf("wf-%x", randBytes()), Digest: digest,
-				Status: "installing", CreatedAt: time.Now().UTC().Truncate(time.Second),
-				Repository: taskRepository{Name: namespace + "/" + meta.Name},
-				StateDir:   filepath.Join(dir, "state"), WorkerPath: i.worker, WorkerConfig: i.workerConfig,
-				UVPath: uv, UID: os.Getuid(),
-			}
-			if err := create(dir, r, source); err != nil {
-				return err
-			}
-		} else if err != nil {
-			return err
-		}
-		if r.Version != 2 {
-			return errors.New("workflow name belongs to a previous SDK registration; use a new name")
-		}
-		if r.Status == "retired" || r.Status == "retiring" {
-			return errors.New("workflow name is retired; use a new name")
-		}
-		if r.Digest != digest {
-			return errors.New("workflow name is reserved for different source bytes; use a new name")
-		}
-		saved, err := registeredSource(dir, r.Digest)
-		if err != nil {
-			return err
-		}
-		if _, err := natsEnvironment(r.WorkerConfig); err != nil {
-			return err
-		}
-		if err := i.units.check(ctx, r.unit(), r.marker(), true); err != nil {
-			return err
-		}
-		if r.Status == "installing" {
-			if err := i.step("resolve dependencies", func() error { return i.resolve(ctx, r, filepath.Join(dir, "program")) }); err != nil {
-				return err
-			}
-		}
-		var resources workerResources
-		if err := i.step("provision Gitea repository and Persistent Local", func() error {
-			var err error
-			resources, err = i.provision(ctx, dir, &r, saved)
-			return err
-		}); err != nil {
-			return err
-		}
-		if err := i.step("start and wait for consumer readiness", func() error {
-			return i.start(ctx, dir, &r)
-		}); err != nil {
-			return err
-		}
-		result = r.result(resources)
-		return nil
+	err = i.locked(ctx, meta.Name, func(dir string) (err error) {
+		result, err = i.installLocked(ctx, dir, meta, source)
+		return err
 	})
 	return result, err
+}
+
+// Submit installs or updates the script and queues a run, all under the workflow lock.
+// No run starts unless the installation or update succeeded.
+func (i *Installer) Submit(ctx context.Context, source, input []byte) (SubmitResult, error) {
+	var result SubmitResult
+	meta, err := Parse(source)
+	if err != nil {
+		return result, err
+	}
+	if err := checkInput(input); err != nil {
+		return result, err
+	}
+	err = i.locked(ctx, meta.Name, func(dir string) error {
+		if _, err := i.installLocked(ctx, dir, meta, source); err != nil {
+			return err
+		}
+		var err error
+		result, err = submitLocked(ctx, i.home, meta.Name, bytes.NewReader(input))
+		return err
+	})
+	return result, err
+}
+
+func (i *Installer) installLocked(ctx context.Context, dir string, meta Metadata, source []byte) (Result, error) {
+	var result Result
+	digest := fmt.Sprintf("%x", sha256.Sum256(source))
+	r, err := load(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		uv, err := i.findUV(i.home)
+		if err != nil {
+			return result, err
+		}
+		r = registration{
+			Version: 2, Metadata: meta, WorkflowID: fmt.Sprintf("wf-%x", randBytes()), Digest: digest,
+			Status: "installing", CreatedAt: time.Now().UTC().Truncate(time.Second), Revision: 1,
+			Repository: taskRepository{Name: namespace + "/" + meta.Name},
+			StateDir:   filepath.Join(dir, "state"), WorkerPath: i.worker, WorkerConfig: i.workerConfig,
+			UVPath: uv, UID: os.Getuid(),
+		}
+		if err := create(dir, r, source); err != nil {
+			return result, err
+		}
+	} else if err != nil {
+		return result, err
+	}
+	if r.Version != 2 {
+		return result, errors.New("workflow name belongs to a previous SDK registration; use a new name")
+	}
+	if r.Status == "retired" || r.Status == "retiring" {
+		return result, errors.New("workflow name is retired; use a new name")
+	}
+	if r.Digest != digest {
+		return i.update(ctx, dir, r, meta, digest, source)
+	}
+	saved, err := registeredSource(dir, r.Digest)
+	if err != nil {
+		return result, err
+	}
+	if _, err := natsEnvironment(r.WorkerConfig); err != nil {
+		return result, err
+	}
+	if err := i.units.check(ctx, r.unit(), r.marker(), true); err != nil {
+		return result, err
+	}
+	if r.Status == "installing" {
+		if err := i.step("resolve dependencies", func() error { return i.resolve(ctx, r, filepath.Join(dir, "program"), true) }); err != nil {
+			return result, err
+		}
+		r.LockDigest = lockDigest(filepath.Join(dir, "program"))
+	}
+	var resources workerResources
+	if err := i.step("provision Gitea repository and Persistent Local", func() error {
+		var err error
+		resources, err = i.provision(ctx, dir, &r, saved)
+		return err
+	}); err != nil {
+		return result, err
+	}
+	if err := i.step("start and wait for consumer readiness", func() error {
+		return i.start(ctx, dir, &r)
+	}); err != nil {
+		return result, err
+	}
+	return r.result(resources), nil
 }
 
 // rand.Read in Go 1.25 always fills the buffer or terminates.
@@ -349,11 +395,13 @@ func randBytes() [16]byte {
 	return b
 }
 
-func resolveDependencies(ctx context.Context, home string, r registration, dir string) error {
-	for _, args := range [][]string{
-		{"lock", "--no-config", "--script", "workflow.py"},
-		{"sync", "--locked", "--no-config", "--script", "workflow.py"},
-	} {
+// resolveDependencies locks the script's dependencies in dir and, with sync, installs them.
+func resolveDependencies(ctx context.Context, home string, r registration, dir string, sync bool) error {
+	steps := [][]string{{"lock", "--no-config", "--script", "workflow.py"}}
+	if sync {
+		steps = append(steps, []string{"sync", "--locked", "--no-config", "--script", "workflow.py"})
+	}
+	for _, args := range steps {
 		cmd := exec.CommandContext(ctx, r.UVPath, args...)
 		cmd.Dir = dir
 		cmd.Env = []string{"HOME=" + home, "PATH=" + workflowPath(home), "UV_CACHE_DIR=" + uvCache(home)}

@@ -15,7 +15,8 @@ import (
 	"github.com/lumiqo/lumiqot-linux/internal/workflow"
 )
 
-const workflowUsage = `  lumiqot workflow install < workflow.py
+const workflowUsage = `  lumiqot workflow submit [--input JSON] < workflow.py
+  lumiqot workflow install < workflow.py
   lumiqot workflow uninstall NAME
   lumiqot workflow run NAME < input.json
   lumiqot workflow list [--json]
@@ -24,13 +25,22 @@ const workflowUsage = `  lumiqot workflow install < workflow.py
 `
 
 const workflowRunHelp = `
+submit installs or updates the script from stdin like install, then queues a run without a
+root Issue and prints {"workflow","revision","commit_sha","run_id","state"} as JSON. The run
+input defaults to JSON null; --input JSON gives it explicitly. No run starts if the
+installation or update fails. Installing or submitting a script under an existing name
+reuses its repository and keeps history, artifacts and runs. Changed source or dependencies
+make a new revision (a Git commit); identical content makes none. A change of revision is
+rejected while the workflow has unfinished runs; resubmitting the same revision is allowed.
+Every run is bound to the revision and dependency lock it was submitted with.
+
 run reads one JSON value from stdin, queues a new run and prints its durable run ID
 without waiting for completion. The value is passed unchanged to the script's @workflow
-function. status shows the latest run (or --run ID): its state, known child tasks and their
+function (run starts a new run of the saved workflow). status shows the latest run (or --run ID): its state, known child tasks and their
 states, and the result or error. list shows installed workflows. Use --json for
 machine-readable list and status output. logs prints the service journal, optionally
-limited to one run. Scripts installed with an SDK older than direct runs must be reinstalled
-under a new name.
+limited to one run. Scripts installed with an SDK older than direct runs are upgraded by
+installing or submitting a changed script under the same name.
 `
 
 func workflowCommand(args []string) error {
@@ -42,7 +52,18 @@ func workflowCommand(args []string) error {
 	case "run", "list", "status", "logs":
 		return workflowManage(args)
 	}
-	install := slices.Equal(args, []string{"install"})
+	submit := len(args) > 0 && args[0] == "submit"
+	var input []byte = []byte("null")
+	if submit {
+		switch {
+		case len(args) == 1:
+		case len(args) == 3 && args[1] == "--input":
+			input = []byte(args[2])
+		default:
+			return fmt.Errorf("%w: see lumiqot workflow --help", errUsage)
+		}
+	}
+	install := slices.Equal(args, []string{"install"}) || submit
 	uninstall := len(args) == 2 && args[0] == "uninstall" && args[1] != "" && args[1][0] != '-'
 	run := len(args) == 2 && args[0] == "run-registered"
 	if !install && !uninstall && !run {
@@ -87,6 +108,13 @@ func workflowCommand(args []string) error {
 	defer cancel()
 	if uninstall {
 		return installer.Uninstall(ctx, args[1])
+	}
+	if submit {
+		result, err := installer.Submit(ctx, source, input)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
 	}
 	result, err := installer.Install(ctx, source)
 	if err != nil {

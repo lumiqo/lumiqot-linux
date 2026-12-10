@@ -3,14 +3,17 @@
 Use the [SDK example](https://github.com/lumiqo/lumiqot-workflow-sdk-python/blob/main/examples/workflow.py) to prepare a Python script with a PEP 723 `script` block and a `lumiqot` TOML comment block. Dependencies may use the SDK's Git URL. Define an async function with `@workflow` and call it from `if __name__ == "__main__":`.
 
 ```sh
-lumiqot workflow install < workflow.py > installed.json
+lumiqot workflow install < workflow.py > installed.json     # register/update without running
+lumiqot workflow submit [--input JSON] < workflow.py         # install/update, then queue a run
 ```
+
+`submit` prints `{"workflow","revision","commit_sha","run_id","state"}`; input defaults to JSON `null`. Installing or submitting a changed script under an existing name reuses the repository, history, artifacts and runs and creates a new revision commit (identical content creates none). Revision changes are rejected while the workflow has `submitted`, `running` or `blocked` runs; failed updates keep the previous registration and `submit` starts no run.
 
 The `lumiqot` block requires `name` and accepts `description`. List related repositories under `repositories` using Worker names such as `owner/repo` or `owner.gitea/repo`. The installer generates a workspace v2 manifest with read members at `main`.
 
 The installer creates a private `workflow/NAME` repository containing the input source and generated definitions in its initial commit. Worker provisions `+local`. The execution environment supplies NATS, Gitea, and persistent state. Keep secrets out of input, dependency URLs, and logs. Only trusted callers should install scripts.
 
-Install and run are separate. Start a run directly with a JSON value; no root issue is needed:
+`workflow run NAME` reruns a saved workflow. Start a run directly with a JSON value; no root issue is needed:
 
 ```sh
 lumiqot workflow run NAME < input.json   # prints {"run_id":"run-1",...}; does not wait

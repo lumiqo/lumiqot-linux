@@ -220,8 +220,17 @@ Its PEP 723 dependency uses the SDK's Git distribution. You can pin the SDK
 commit in the dependency URL. The installer locks resolved dependencies.
 
 ```sh
-lumiqot workflow install < workflow.py > installed.json
+lumiqot workflow install < workflow.py > installed.json   # register or update only
+lumiqot workflow submit [--input JSON] < workflow.py       # install or update, then run
+# {"workflow":"NAME","revision":1,"commit_sha":"...","run_id":"run-1","state":"submitted"}
 ```
+
+`submit` saves the script in its managed Git repository, resolves and locks
+dependencies, registers or updates the workflow and immediately queues a
+direct run, without a root Issue. It prints the workflow name, revision and
+durable run ID as JSON. The run input defaults to JSON `null`; `--input JSON`
+sets it explicitly (stdin carries the script). If installation or update fails,
+no run starts and the previous registration stays usable.
 
 The input is one UTF-8 Python script, up to 1 MiB, with two TOML comment
 blocks. The PEP 723 `script` block specifies `requires-python` and
@@ -250,11 +259,12 @@ to stderr and program logs go to the unit journal.
 
 ### Run, list, inspect
 
-Install and run are separate. Start a run with one JSON value on stdin:
+`install` registers or updates without running; `run` queues a run of the saved
+workflow. Start a run with one JSON value on stdin:
 
 ```sh
 lumiqot workflow run NAME < input.json
-# {"run_id":"run-1","state":"submitted","workflow":"NAME"}
+# {"workflow":"NAME","revision":1,"commit_sha":"...","run_id":"run-1","state":"submitted"}
 ```
 
 The command records the run durably in the workflow's SQLite ledger and
@@ -289,19 +299,31 @@ legacy root-Issue runs.
 
 Compatibility: a workflow's SDK is locked at install time, so a script
 installed before this change keeps the previous behavior and does not
-support `run`, `status` or per-run logs until you reinstall it under a new
-name. After the upgraded SDK first opens an existing database, root Issues
+support `run`, `status` or per-run logs until you install or submit a changed
+script under the same name. After the upgraded SDK first opens an existing database, root Issues
 created earlier still start runs, which finish normally and appear in
 `status` as `issue-N`; root Issues created after that point are ignored.
 Existing child Issues, results and state are kept.
 
 ### Retry, restart and uninstall
 
-- The first valid request reserves the name for its exact input bytes. Repeat
-  the same input to recover from a failure or obtain the result again. The
-  installer verifies saved repository identity and will only publish the
-  initial commit to an empty repository it created. A different script
-  needs a new name, including after uninstall.
+- The first valid request creates the workflow. Repeat the same input to
+  recover from a failure or obtain the result again. The installer verifies
+  saved repository identity and will only publish the initial commit to an
+  empty repository it created. A retired (uninstalled) name cannot be reused.
+- Installing or submitting a different script under an existing name updates
+  that workflow in place. The repository, service, history, artifacts and run
+  records are reused. Changed source or dependency lock becomes the next
+  revision, committed on top of `main` (together with `workflow.py.lock` and the
+  workspace manifest); identical content creates no commit. Each run records its
+  revision, source digest and lock digest. While any run is `submitted`,
+  `running` or `blocked`, an update that would change the revision is rejected
+  with a list of those runs; resubmitting the identical revision is allowed.
+  Updates and run admission are serialized per workflow. A failed update
+  (resolution, Git, dependency install or service restart) restores the previous
+  program and registration, and `submit` starts no run. Simultaneous execution of
+  several revisions is not supported yet. Workflows whose SDK predates direct runs
+  are upgraded by their first update.
 - A failed dependency resolution or readiness check returns a nonzero
   status. For a readiness failure, inspect
   `lumiqot workflow logs NAME` (or `journalctl -u lumiqot-workflow-script-NAME.service`). Repeat the same install

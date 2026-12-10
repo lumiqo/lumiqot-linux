@@ -170,15 +170,7 @@ func (g *gitea) verifyPublished(ctx context.Context, expected taskRepository, ma
 
 func (g *gitea) publish(ctx context.Context, repo taskRepository, directory string) error {
 	remote := g.URL + "/" + repo.Name + ".git"
-	helper := g.GitCredentialHelper
-	if helper == "" { // Older Worker.
-		helper = "!" + "'" + strings.ReplaceAll(g.Tea, "'", "'\\''") + "' login helper"
-	}
-	run := func(args ...string) (string, error) {
-		return git(ctx, directory, nil, append([]string{
-			"-c", "credential.helper=", "-c", "credential." + g.URL + ".helper=" + helper, "-c", "http.followRedirects=false",
-		}, args...)...)
-	}
+	run := g.runner(ctx, directory)
 	refs, err := run("ls-remote", "--refs", remote)
 	if err != nil {
 		return err
@@ -191,4 +183,17 @@ func (g *gitea) publish(ctx context.Context, repo taskRepository, directory stri
 	}
 	_, err = run("push", "--force-with-lease=refs/heads/main:", remote, repo.Commit+":refs/heads/main")
 	return err
+}
+
+// runner returns a Git command runner that authenticates to the managed Gitea.
+func (g *gitea) runner(ctx context.Context, directory string) func(args ...string) (string, error) {
+	helper := g.GitCredentialHelper
+	if helper == "" { // Older Worker.
+		helper = "!" + "'" + strings.ReplaceAll(g.Tea, "'", "'\\''") + "' login helper"
+	}
+	return func(args ...string) (string, error) {
+		return git(ctx, directory, nil, append([]string{
+			"-c", "credential.helper=", "-c", "credential." + g.URL + ".helper=" + helper, "-c", "http.followRedirects=false",
+		}, args...)...)
+	}
 }

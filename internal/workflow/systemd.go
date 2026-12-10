@@ -16,6 +16,7 @@ type units interface {
 	remove(context.Context, string, string) error
 	reload(context.Context) error
 	start(context.Context, string) error
+	restart(context.Context, string) error
 	enable(context.Context, string) error
 }
 
@@ -212,5 +213,10 @@ func (s systemUnits) enable(ctx context.Context, name string) error {
 		return nil
 	}
 	_, err := s.call(ctx, true, "", "/usr/bin/systemctl", "enable", name)
+	return err
+}
+
+func (s systemUnits) restart(ctx context.Context, name string) error {
+	_, err := s.call(ctx, true, "", "/usr/bin/systemctl", "restart", name)
 	return err
 }
