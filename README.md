@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Librarian, Remote, Gateway, Closed CLI, and Runner CLI.
+Build the Linux CLI with the bundled Worker, Result MCP, Librarian, Remote, Gateway, Closed CLI, Runner CLI, and Linkdex CLI.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
 
@@ -9,11 +9,11 @@ go test ./...
 scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/gateway GATEWAY_COMMIT /path/to/librarian LIBRARIAN_COMMIT \
     /path/to/remote REMOTE_COMMIT /path/to/closed CLOSED_COMMIT \
-    /path/to/runner RUNNER_COMMIT
+    /path/to/runner RUNNER_COMMIT /path/to/linkdex LINKDEX_COMMIT
 ```
 
 Build on Linux with Go 1.26 or newer, Python 3.11 or newer, Git, and tar.
-The script archives the six input commits, builds for Linux amd64 and arm64,
+The script archives the eight input commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
 the active symlink. The Worker source also provides `lumiqo-result-mcp`, a static stdio MCP server installed beside Worker under `libexec/lumiqot/`; Worker launches it for Pi result submission. The installed Gateway is available at
@@ -622,3 +622,26 @@ it resolvable. Runner behavior and Docker image builds remain Runner's
 responsibility. `lumiqot-project` deployment scripts that call `package.sh`
 must pass the two new arguments (runner repository and commit); that is a
 change in a separate repository.
+
+## Linkdex CLI
+
+The package installs the standalone `linkdex` (from `lumiqo/linkdex`, built for
+amd64 and arm64) under `libexec/lumiqot/`, next to Worker. Run it through
+`lumiqot linkdex COMMAND [OPTIONS...]`; arguments, stdin, and the environment are
+forwarded unchanged. Before each trusted job Worker runs
+`linkdex sync` (lockfile-based dependency install of the writable workspace members,
+then linking the members to each other). Worker resolves the executable installed next to
+its own binary (or `linkdex_binary` in its configuration), so the service `PATH` does not
+need to contain it, and the `current` symlink keeps it resolvable after an update.
+
+Worker and Linkdex are installed and replaced together in one archive, so an update can
+never leave a Worker that expects `sync` with an older Linkdex. `scripts/package.sh` also
+enforces compatibility at build time: it builds the pinned Linkdex source and refuses to
+produce a release unless its help lists `install`, `sync` and the options Worker passes
+(`--member`, `--target`, `--require-tracked`, `--porcelain`, `--timeout`, `--skip-lang`).
+It does not run Worker against Linkdex; that is covered by the Worker's tests with a real
+Linkdex build.
+
+`package.sh` takes two more arguments (Linkdex repository and commit), after the Runner
+pair. `lumiqot-project` deployment scripts that call it must pass them; `deploy-linux`
+in the persistent `lumiqot-project+local` companion is updated accordingly.

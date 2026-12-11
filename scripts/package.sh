@@ -2,8 +2,8 @@
 set -euo pipefail
 export GOWORK=off
 
-if [[ $# != 13 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT" >&2
+if [[ $# != 15 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT LINKDEX_REPO LINKDEX_COMMIT" >&2
     exit 2
 fi
 version=$1
@@ -19,6 +19,8 @@ closed_repo=$(cd -- "${10}" && pwd)
 closed_ref=${11}
 runner_repo=$(cd -- "${12}" && pwd)
 runner_ref=${13}
+linkdex_repo=$(cd -- "${14}" && pwd)
+linkdex_ref=${15}
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
@@ -26,7 +28,7 @@ output=$(realpath -- "$output")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
 mkdir -p "$build_dir/worker" "$build_dir/gateway" "$build_dir/librarian" \
-    "$build_dir/remote" "$build_dir/closed" "$build_dir/runner"
+    "$build_dir/remote" "$build_dir/closed" "$build_dir/runner" "$build_dir/linkdex"
 copy_source() {
     local repo=$1 ref=$2 destination=$3 commit
     if [[ $ref == WORKTREE ]]; then
@@ -46,6 +48,7 @@ copy_source "$librarian_repo" "$librarian_ref" "$build_dir/librarian"
 copy_source "$remote_repo" "$remote_ref" "$build_dir/remote"
 copy_source "$closed_repo" "$closed_ref" "$build_dir/closed"
 copy_source "$runner_repo" "$runner_ref" "$build_dir/runner"
+copy_source "$linkdex_repo" "$linkdex_ref" "$build_dir/linkdex"
 
 if [[ ! -f "$build_dir/worker/cmd/lumiqo-result-mcp/main.go" ]]; then
     echo "Worker source $worker_ref does not provide the lumiqo-result-mcp command" >&2
@@ -82,6 +85,26 @@ if [[ $remote_help != *"-unix-socket "* ]]; then
     echo "Remote source $remote_ref does not support the managed socket" >&2
     exit 1
 fi
+
+# Worker runs `linkdex sync` before the agent starts. Refuse a linkdex that
+# cannot take the workspace member selection and the options Worker passes, so
+# an incompatible pair never reaches a release. The source is built for this
+# check exactly like the shipped binary.
+linkdex_check="$build_dir/linkdex-check"
+if ! (
+    cd "$build_dir/linkdex"
+    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$linkdex_check" ./cmd/linkdex
+); then
+    echo "Linkdex source $linkdex_ref does not build" >&2
+    exit 1
+fi
+linkdex_help=$("$linkdex_check" help 2>&1) || true
+for linkdex_option in "sync" "install" "--member" "--target" "--require-tracked" "--porcelain" "--timeout" "--skip-lang"; do
+    if [[ $linkdex_help != *"$linkdex_option"* ]]; then
+        echo "Linkdex source $linkdex_ref does not support $linkdex_option, which Worker requires" >&2
+        exit 1
+    fi
+done
 
 # Check that the pinned Gateway can validate explicit upstream routes.
 check_dir="$build_dir/check"
@@ -172,6 +195,12 @@ for arch in amd64 arm64; do
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/libexec/lumiqot/lumiqo-runner" "$runner_pkg"
         copy_module_licenses "$runner_pkg" "$package/licenses/runner"
+    )
+    (
+        cd "$build_dir/linkdex"
+        go build -trimpath -buildvcs=false -ldflags="-s -w" \
+            -o "$package/libexec/lumiqot/linkdex" ./cmd/linkdex
+        copy_module_licenses ./cmd/linkdex "$package/licenses/linkdex"
     )
     cp cmd/lumiqot/services.json "$package/services.json"
     mkdir -p "$package/share/lumiqot"

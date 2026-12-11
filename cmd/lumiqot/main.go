@@ -25,6 +25,7 @@ const usage = `Usage:
   lumiqot service manifest
   lumiqot closed COMMAND [ARGS...]
   lumiqot runner COMMAND [ARGS...]
+  lumiqot linkdex COMMAND [OPTIONS...]
   lumiqot gateway --help
   lumiqot gateway COMMAND [ARGS...]
   lumiqot gateway worker-webhook register --secret-file FILE --installation ID
@@ -83,6 +84,12 @@ func run(args []string) error {
 		return execCLI(path, path, args[1:], os.Environ())
 	case len(args) > 0 && args[0] == "runner":
 		path, err := installedCLIPath("../libexec/lumiqot/lumiqo-runner")
+		if err != nil {
+			return err
+		}
+		return execCLI(path, path, args[1:], os.Environ())
+	case len(args) > 0 && args[0] == "linkdex":
+		path, err := installedCLIPath("../libexec/lumiqot/linkdex")
 		if err != nil {
 			return err
 		}
