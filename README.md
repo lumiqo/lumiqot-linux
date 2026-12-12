@@ -526,6 +526,14 @@ lumiqot gitea web login
 lumiqot gitea web disable
 ```
 
+`lumiqot url URL` prints a one-time Gateway sign-in link that opens an
+internal `https://` URL on a Gateway session host, for example
+`lumiqot url https://gitea.example.com/lumiqo/example/issues/123`. A browser
+that already has a Gateway session goes straight to the URL. For the Gitea web
+host, the link starts Gitea's `lumiqot` sign-in with the URL in `redirect_to`,
+so the browser is signed in to Gitea and lands on the URL without further
+interaction. Treat the link as a credential.
+
 Each service has a private preference file at
 `$HOME/.local/state/lumiqot/services/<service>`. The CLI writes it atomically
 as the service user. A missing file selects that service's documented default.

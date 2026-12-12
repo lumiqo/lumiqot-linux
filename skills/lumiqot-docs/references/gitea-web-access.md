@@ -41,6 +41,14 @@ lumiqot gitea web login
 
 This command prints a one-time Gateway URL for `/user/login` on the Gitea host. Treat it as a credential and deliver it only to the authorized user. From the Gitea login page, choose the `lumiqot` sign-in button.
 
+To open a specific page, issue a link for its URL instead:
+
+```sh
+lumiqot url https://HOST/lumiqo/example/issues/123
+```
+
+The link opens `/user/oauth2/lumiqot?redirect_to=PATH` on the Gitea host. The Gateway session created by the link completes the OIDC sign-in without a button, and Gitea keeps `redirect_to`, including any `#` fragment, in a cookie, so the browser lands on the page. This requires a Gateway version that does not reject queries on Gitea's OAuth2 start route. The same command works for other Gateway session hosts and paths, such as `https://<route_host>/viewer/`. For those hosts, the fragment is dropped.
+
 ## Verify
 
 - Unauthenticated access to the Gitea host is denied by Gateway, and Gitea has no direct public listener.
