@@ -285,7 +285,8 @@ func TestWelcomeTemplate(t *testing.T) {
 		{"Gitea only", `{"auth":{"state":"available","value":{"gh":"signed_out","gt":"signed_in"}}}`, false, true, false},
 		{"unavailable component", `{"auth":{"state":"error","value":{"gh":"signed_in","gt":"signed_in"}}}`, false, false, false},
 		{"no components", `null`, false, false, false},
-		{"Worker", `{"workerSettings":{"state":"available","value":{"profiles":{"claude":{"harness":"pi","provider":"anthropic","description":"Writing."}}}}}`, false, false, true},
+		{"Worker", `{"workerSettings":{"state":"available","value":{"profiles":{"claude":{"harness":"pi","provider":"anthropic","description":"Writing.","quotaProvider":"anthropic"}}}},
+            "workerQuota":{"state":"available","value":{"anthropic":{"observedAt":"now","windows":[{"label":"5-hour","remainingPercent":60},{"label":"7-day","remainingPercent":70}]}}}}`, false, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var data map[string]any
@@ -304,7 +305,7 @@ func TestWelcomeTemplate(t *testing.T) {
 				{"The `gh` CLI is signed in.", tc.gh},
 				{"The `gt` CLI is signed in.", tc.gt},
 				{"## Issue Worker", tc.worker},
-				{"  - `claude` (pi, anthropic): Writing.", tc.worker},
+				{"  - `claude` (pi, anthropic): Writing. Remaining usage as of now: 5-hour ~60%, 7-day ~70%.", tc.worker},
 				{"labeled `codex`", false},
 				{"- **notes** — Notes (`/s/SKILL.md`)", true},
 			} {

@@ -19,14 +19,16 @@ func TestStatusWorkerSettingsProfiles(t *testing.T) {
 	}
 	settings, err := read(`{"poll_seconds":60,"auth_file":"/secret","profiles":{
 		"codex":{"harness":"codex","concurrency":2,"description":"General work."},
-		"qwen":{"harness":"pi","provider":"ollama","model":"qwen","timeout":"60m","runtime":"docker",
+		"claude":{"harness":"pi","provider":"anthropic"},
+        "qwen":{"harness":"pi","provider":"ollama","model":"qwen","timeout":"60m","runtime":"docker",
 			"gpu":{"ollama":"http://127.0.0.1:11434","model":"qwen","min_free_vram":"12GiB"}}}}`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]statusWorkerProfile{
-		"codex": {Harness: "codex", Provider: "openai", Concurrency: 2, Timeout: "30m", Runtime: "host", Description: "General work.", QuotaProvider: "openai"},
-		"qwen":  {Harness: "pi", Provider: "ollama", Model: "qwen", Concurrency: 1, Timeout: "60m", Runtime: "docker", Network: "bridge", GPU: true},
+		"codex":  {Harness: "codex", Provider: "openai", Concurrency: 2, Timeout: "30m", Runtime: "host", Description: "General work.", QuotaProvider: "openai"},
+		"claude": {Harness: "pi", Provider: "anthropic", Concurrency: 1, Timeout: "30m", Runtime: "host", QuotaProvider: "anthropic"},
+		"qwen":   {Harness: "pi", Provider: "ollama", Model: "qwen", Concurrency: 1, Timeout: "60m", Runtime: "docker", Network: "bridge", GPU: true},
 	}
 	if settings.PollSeconds != 60 || !reflect.DeepEqual(settings.Profiles, want) {
 		t.Fatalf("settings = %+v", settings)

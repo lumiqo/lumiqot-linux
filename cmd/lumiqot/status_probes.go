@@ -287,7 +287,7 @@ func readStatusWorkerSettings(config string) (*statusWorkerSettings, error) {
 			profile.Runtime = "host"
 		}
 		// The Worker measures these providers; Codex and Pi's openai share one account.
-		if profile.Provider == "openai" || profile.Provider == "openai-codex" {
+		if profile.Provider == "openai" || profile.Provider == "openai-codex" || profile.Provider == "anthropic" {
 			profile.QuotaProvider = profile.Provider
 		}
 		if profile.Runtime == "docker" && profile.Network == "" {
