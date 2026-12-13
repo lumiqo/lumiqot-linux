@@ -67,6 +67,7 @@ Write one `/ai key value` directive per top-level line in the initial issue body
 | `/ai branch release/v2` | Shared starting and publication branch for ordinary writable repositories. Defaults to `main`. |
 | `/ai artifact-type report` | Uses `.lumiqo/artifacts/report.yaml` in the issue's repository to provision an artifact destination. Disabled when omitted. |
 | `/ai needs #13` | Waits for successful Worker completion of the referenced issue. One dependency per line; none by default. |
+| `/ai longrun <id>` | Read-only access to a finished lumiqo-longrun result at `<longrun_root>/<id>/` (default `~/longrun`). One per line; the run must have `status.json` schema 1 with state succeeded/failed/killed/canceled, otherwise the issue is rejected (running longruns are not awaited). |
 
 Only `needs` may be repeated. Duplicate other keys, unknown keys, and invalid values cause an acceptance error. Settings are frozen at initial acceptance and survive body edits, replies, and recovery. Fix pre-acceptance input errors by editing the body. To change accepted settings, create a new issue.
 
