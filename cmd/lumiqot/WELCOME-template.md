@@ -66,6 +66,24 @@
 {{- end }}
 {{- end }}
 
+### Discover available tasks
+
+Before searching repositories or writing custom scripts for deployment, builds, tests, or maintenance, run:
+
+`taskdex --root ~/repos`
+
+This lists available tasks with their descriptions, working directories, and exact commands. Prefer existing tasks when applicable.
+
+{{- with .components }}{{ with .gateway }}{{ with .value }}{{ with .config }}{{ with .connectivity }}{{ with .public_url }}
+### Share internal links
+
+When presenting internal links (Gitea and others) to the user, convert them into browser-accessible, automatic-login URLs using:
+
+`lumiqot url <https-url>`
+
+Use the generated URL in your response instead of the original internal URL.
+{{- end }}{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}
+
 ## Remote work
 
 - Existing repository checkouts are under `~/repos/`.
