@@ -1,6 +1,7 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Librarian, Remote, Gateway, Closed CLI, Runner CLI, and Linkdex CLI.
+Build the Linux CLI with the bundled Worker, Result MCP, Librarian, Remote, Gateway, Closed CLI, Runner CLI, Linkdex CLI, and the Workflow SDK's
+`workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
 
@@ -9,11 +10,12 @@ go test ./...
 scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/gateway GATEWAY_COMMIT /path/to/librarian LIBRARIAN_COMMIT \
     /path/to/remote REMOTE_COMMIT /path/to/closed CLOSED_COMMIT \
-    /path/to/runner RUNNER_COMMIT /path/to/linkdex LINKDEX_COMMIT
+    /path/to/runner RUNNER_COMMIT /path/to/linkdex LINKDEX_COMMIT \
+    /path/to/lumiqot-workflow-sdk-python WORKFLOW_SDK_COMMIT
 ```
 
 Build on Linux with Go 1.26 or newer, Python 3.11 or newer, Git, and tar.
-The script archives the eight input commits, builds for Linux amd64 and arm64,
+The script archives the nine input commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
 the active symlink. The Worker source also provides `lumiqo-result-mcp`, a static stdio MCP server installed beside Worker under `libexec/lumiqot/`; Worker launches it for Pi result submission. The installed Gateway is available at
@@ -238,12 +240,8 @@ Worker, managed Gitea and Persistent Local enabled, Manager-provisioned NATS
 with the `LUMIQO_EVENTS` stream, `uv`, and systemd with noninteractive sudo access. The
 Workflow SDK uses Worker-managed `gt` authentication. Update pinned SDK
 dependencies before installing workflows on a fresh host. Existing hosts retain
-their earlier Worker-managed tea login for older SDK builds. SDK versions that call
-`artifact-collector scan` to validate Git Artifacts require a separately
-provisioned executable on the workflow service PATH, such as in the runtime
-user's `~/.local/bin`. Before switching to this package, verify Git Artifact
-validation with that executable or migrate the workflows to an SDK version that
-validates without the CLI. Install runs dependency builds and Python with the
+their earlier Worker-managed tea login for older SDK builds. The SDK validates
+published Git Artifacts in Python and needs no external CLI. Install runs dependency builds and Python with the
 runtime user's permissions. Keep credentials out of scripts and dependency URLs.
 
 Use the [Map/Reduce script](https://github.com/lumiqo/lumiqot-workflow-sdk-python/blob/main/examples/workflow.py).
@@ -653,3 +651,19 @@ Linkdex build.
 `package.sh` takes two more arguments (Linkdex repository and commit), after the Runner
 pair. `lumiqot-project` deployment scripts that call it must pass them; `deploy-linux`
 in the persistent `lumiqot-project+local` companion is updated accordingly.
+
+## Workflow results checker
+
+The package builds `workflow-results-check` from the pinned Workflow SDK commit
+(`lumiqo/lumiqot-workflow-sdk-python`, directory `workflow-results-check/`) and
+installs it as `libexec/lumiqot/agent-tools/workflow-results-check`. Agents run it
+before finishing a Workflow SDK child Issue to check `$LUMIQO_ARTIFACT_DIR` with the
+same rules the SDK applies after publication; the SDK's Issue instructions ask for it
+when the command is available. `agent-tools/` holds only commands meant for agents:
+Worker adds that directory, not the rest of `libexec/lumiqot/`, to the agent `PATH`.
+Docker runtimes need the command in the image or mounted by Worker.
+
+`scripts/package.sh` takes the SDK repository and commit as its last two arguments and
+refuses to produce a release when that source lacks the command or its `--json`,
+`--definition`, `--no-definition` options and `LUMIQO_ARTIFACT_*` defaults.
+`lumiqot-project` deployment scripts that call it must pass them.

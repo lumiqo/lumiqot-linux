@@ -2,8 +2,8 @@
 set -euo pipefail
 export GOWORK=off
 
-if [[ $# != 15 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT LINKDEX_REPO LINKDEX_COMMIT" >&2
+if [[ $# != 17 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT" >&2
     exit 2
 fi
 version=$1
@@ -21,6 +21,8 @@ runner_repo=$(cd -- "${12}" && pwd)
 runner_ref=${13}
 linkdex_repo=$(cd -- "${14}" && pwd)
 linkdex_ref=${15}
+sdk_repo=$(cd -- "${16}" && pwd)
+sdk_ref=${17}
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
@@ -28,7 +30,7 @@ output=$(realpath -- "$output")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
 mkdir -p "$build_dir/worker" "$build_dir/gateway" "$build_dir/librarian" \
-    "$build_dir/remote" "$build_dir/closed" "$build_dir/runner" "$build_dir/linkdex"
+    "$build_dir/remote" "$build_dir/closed" "$build_dir/runner" "$build_dir/linkdex" "$build_dir/sdk"
 copy_source() {
     local repo=$1 ref=$2 destination=$3 commit
     if [[ $ref == WORKTREE ]]; then
@@ -49,6 +51,7 @@ copy_source "$remote_repo" "$remote_ref" "$build_dir/remote"
 copy_source "$closed_repo" "$closed_ref" "$build_dir/closed"
 copy_source "$runner_repo" "$runner_ref" "$build_dir/runner"
 copy_source "$linkdex_repo" "$linkdex_ref" "$build_dir/linkdex"
+copy_source "$sdk_repo" "$sdk_ref" "$build_dir/sdk"
 
 if [[ ! -f "$build_dir/worker/cmd/lumiqo-result-mcp/main.go" ]]; then
     echo "Worker source $worker_ref does not provide the lumiqo-result-mcp command" >&2
@@ -102,6 +105,29 @@ linkdex_help=$("$linkdex_check" help 2>&1) || true
 for linkdex_option in "sync" "install" "--member" "--target" "--require-tracked" "--porcelain" "--timeout" "--skip-lang"; do
     if [[ $linkdex_help != *"$linkdex_option"* ]]; then
         echo "Linkdex source $linkdex_ref does not support $linkdex_option, which Worker requires" >&2
+        exit 1
+    fi
+done
+
+# Agents run workflow-results-check from the Workflow SDK to check a child
+# Issue's output before publication. Refuse an SDK source without the command
+# or without the options and environment the SDK's Issue instructions rely on.
+if [[ ! -f "$build_dir/sdk/workflow-results-check/go.mod" ]]; then
+    echo "Workflow SDK source $sdk_ref does not provide workflow-results-check" >&2
+    exit 1
+fi
+checker_check="$build_dir/workflow-results-check-check"
+if ! (
+    cd "$build_dir/sdk/workflow-results-check"
+    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$checker_check" .
+); then
+    echo "Workflow SDK source $sdk_ref: workflow-results-check does not build" >&2
+    exit 1
+fi
+checker_help=$("$checker_check" --help 2>&1) || true
+for checker_option in "--json" "--definition" "--no-definition" "LUMIQO_ARTIFACT_DIR" "LUMIQO_ARTIFACT_DEFINITION"; do
+    if [[ $checker_help != *"$checker_option"* ]]; then
+        echo "Workflow SDK source $sdk_ref: workflow-results-check does not support $checker_option" >&2
         exit 1
     fi
 done
@@ -201,6 +227,14 @@ for arch in amd64 arm64; do
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/libexec/lumiqot/linkdex" ./cmd/linkdex
         copy_module_licenses ./cmd/linkdex "$package/licenses/linkdex"
+    )
+    (
+        # Tools for agents, not for services: Worker exposes this directory
+        # on the agent PATH, never the rest of libexec.
+        cd "$build_dir/sdk/workflow-results-check"
+        go build -trimpath -buildvcs=false -ldflags="-s -w" \
+            -o "$package/libexec/lumiqot/agent-tools/workflow-results-check" .
+        copy_module_licenses . "$package/licenses/workflow-results-check"
     )
     cp cmd/lumiqot/services.json "$package/services.json"
     mkdir -p "$package/share/lumiqot"
