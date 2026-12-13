@@ -45,20 +45,11 @@ func collectStatus(change *githubCLIAccount) error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
 	defer cancel()
-	lock, err := os.OpenFile(filepath.Join(dir, "status.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := lockStatus(ctx, dir)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	if err := waitFor(ctx, func() (bool, error) {
-		err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return false, nil
-		}
-		return err == nil, err
-	}); err != nil {
-		return err
-	}
 
 	var changedAccount *githubCLIAccount
 	if change != nil {
@@ -154,6 +145,78 @@ func collectStatus(change *githubCLIAccount) error {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(history)
+}
+
+// lockStatus serializes writers of status.json and the files rendered from it.
+func lockStatus(ctx context.Context, dir string) (*os.File, error) {
+	lock, err := os.OpenFile(filepath.Join(dir, "status.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := waitFor(ctx, func() (bool, error) {
+		err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return false, nil
+		}
+		return err == nil, err
+	}); err != nil {
+		lock.Close()
+		return nil, err
+	}
+	return lock, nil
+}
+
+// refreshQuotaStatus re-reads only the Worker quota record into the cached
+// status and re-renders the agent instructions. The timer
+// lumiqot-quota-refresh.timer runs it so remaining usage stays close to the
+// Worker's own readings without repeating the full status probes. Without a
+// cached status it falls back to a full collection.
+func refreshQuotaStatus() error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(home, ".cache", "lumiqot")
+	name := filepath.Join(dir, "status.json")
+	if _, err := os.Stat(name); errors.Is(err, os.ErrNotExist) {
+		return collectStatus(nil)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
+	defer cancel()
+	lock, err := lockStatus(ctx, dir)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return err
+	}
+	var history statusHistory
+	if err := json.Unmarshal(data, &history); err != nil || history.SchemaVersion != 1 || history.Components == nil {
+		lock.Close()
+		return collectStatus(nil)
+	}
+	settings, settingsErr := readStatusWorkerSettings(filepath.Join(home, ".config", "lumiqot", "worker.json"))
+	component := statusComponent{State: "unavailable"}
+	if value, err := statusWorkerQuota(settings, settingsErr); err == nil && value != nil {
+		component = statusComponent{State: "available", Value: value}
+	}
+	quota, err := json.Marshal(component)
+	if err != nil {
+		return err
+	}
+	var cached bytes.Buffer
+	if json.Compact(&cached, history.Components["workerQuota"]) == nil && bytes.Equal(cached.Bytes(), quota) {
+		return nil
+	}
+	history.Components["workerQuota"] = quota
+	history.AgentsError = ""
+	if err := updateAgents(home, history); err != nil {
+		history.AgentsError = err.Error()
+	}
+	return writeStatusJSON(dir, name, history)
 }
 
 // volatileStatusComponents change with routine use, not configuration, so

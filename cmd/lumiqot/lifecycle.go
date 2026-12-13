@@ -26,6 +26,14 @@ import (
 var workerUnitFile []byte
 
 const workerUnit = "lumiqot-worker.service"
+
+//go:embed lumiqot-quota-refresh.service
+var quotaRefreshServiceFile []byte
+
+//go:embed lumiqot-quota-refresh.timer
+var quotaRefreshTimerFile []byte
+
+const quotaRefreshTimer = "lumiqot-quota-refresh.timer"
 const packageRoot = "/opt/lumiqo/distribution"
 
 var errUsage = errors.New("invalid usage")
@@ -615,7 +623,21 @@ func startWorker(ctx context.Context) error {
 	if !state.Ready || state.Draining {
 		return errors.New("Worker did not resume")
 	}
-	return nil
+	return enableQuotaRefresh(ctx)
+}
+
+// enableQuotaRefresh installs the timer that re-renders agent instructions
+// with the Worker's quota readings, which the Worker refreshes about every
+// 15 minutes.
+func enableQuotaRefresh(ctx context.Context) error {
+	if err := registerUnit(ctx, "lumiqot-quota-refresh.service", quotaRefreshServiceFile); err != nil {
+		return err
+	}
+	if err := registerUnit(ctx, quotaRefreshTimer, quotaRefreshTimerFile); err != nil {
+		return err
+	}
+	_, err := systemctl(ctx, "enable", "--now", "--", quotaRefreshTimer)
+	return err
 }
 
 // Releases for lumiqo/lumiqot-project#61 linked ~/.local/bin/git to a Git

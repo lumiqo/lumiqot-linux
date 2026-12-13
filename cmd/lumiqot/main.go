@@ -14,6 +14,7 @@ var version = "dev"
 
 const usage = `Usage:
   lumiqot status [--json]
+  lumiqot status --quota
   lumiqot github-cli set-account-type LOGIN {personal|work|ai}
   lumiqot version
   lumiqot codex-bridge
@@ -60,6 +61,8 @@ func run(args []string) error {
 		return nil
 	case slices.Equal(args, []string{"status"}), slices.Equal(args, []string{"status", "--json"}):
 		return collectStatus(nil)
+	case slices.Equal(args, []string{"status", "--quota"}):
+		return refreshQuotaStatus()
 	case len(args) == 4 && args[0] == "github-cli" && args[1] == "set-account-type":
 		if !githubLoginPattern.MatchString(args[2]) || !validGitHubAccountType(args[3]) {
 			return errUsage

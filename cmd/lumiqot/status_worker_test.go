@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestStatusWorkerSettingsProfiles(t *testing.T) {
@@ -76,5 +78,50 @@ func TestStatusChangesIgnoreWorkerQuota(t *testing.T) {
 	previous := map[string]json.RawMessage{"workerQuota": json.RawMessage(`{"state":"available","value":{"a":1}}`)}
 	if changes := statusChanges(previous, map[string]json.RawMessage{"workerQuota": json.RawMessage(`{"state":"unavailable"}`)}); len(changes) != 0 {
 		t.Fatal(changes)
+	}
+}
+
+func TestRefreshQuotaStatus(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	state := filepath.Join(home, "state")
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(home, ".config", "lumiqot", "worker.json"), `{"state_dir":"`+state+`"}`)
+	write(filepath.Join(home, ".cache", "lumiqot", "status.json"), `{"schemaVersion":1,"collectedAt":"2026-12-10T07:00:00Z",
+		"components":{"workerSettings":{"state":"available","value":{"profiles":{"codex":{"harness":"codex","provider":"openai",
+		"quotaProvider":"openai","description":"General work."}}}},"workerQuota":{"state":"unavailable"}},"changedComponents":["githubCli"]}`)
+	write(filepath.Join(state, "quota.json"), `{"schema_version":1,"providers":{"openai":{"observed_at":"2026-12-10T07:15:42Z",
+		"windows":[{"window_minutes":300,"remaining_percent":72.4}]}}}`)
+
+	if err := refreshQuotaStatus(); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{filepath.Join(home, ".codex", "AGENTS.md"), filepath.Join(home, ".claude", "CLAUDE.md"), filepath.Join(home, ".pi", "agent", "AGENTS.md")} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), "General work. Remaining usage as of 2026-12-10 07:15 UTC: 5-hour ~70%.") {
+			t.Errorf("%s lacks refreshed quota:\n%s", path, data)
+		}
+	}
+	var history statusHistory
+	data, err := os.ReadFile(filepath.Join(home, ".cache", "lumiqot", "status.json"))
+	if err != nil || json.Unmarshal(data, &history) != nil {
+		t.Fatalf("status = %s (%v)", data, err)
+	}
+	if !strings.Contains(string(history.Components["workerQuota"]), `"available"`) || history.CollectedAt.Format(time.RFC3339) != "2026-12-10T07:00:00Z" ||
+		!reflect.DeepEqual(history.ChangedComponents, []string{"githubCli"}) {
+		t.Fatalf("status = %s", data)
 	}
 }

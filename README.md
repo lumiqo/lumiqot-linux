@@ -119,7 +119,10 @@ Worker measures. `.components.workerQuota.value` maps each such provider to
 the Worker's last successful reading from `state_dir/quota.json`:
 `observedAt` and `windows` with `label` (such as `5-hour`),
 `remainingPercent` rounded to 5% and `resetsAt`. `workerQuota` is not
-reported in `changedComponents`. The bundled templates list Profiles with a
+reported in `changedComponents`. `lumiqot status --quota` re-reads only this
+record into the cached `~/.cache/lumiqot/status.json` and re-renders the agent
+instructions when it changed; starting the Worker enables the user timer
+`lumiqot-quota-refresh.timer`, which runs it every 15 minutes. The bundled templates list Profiles with a
 description as delegation targets, with their remaining usage when known,
 and name the others only by label.
 Template errors are reported in `agentsError` and leave the previous output

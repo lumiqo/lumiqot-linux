@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh Lumiqot agent instructions with Worker quota
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h
+Environment=HOME=%h
+ExecStart=/opt/lumiqo/distribution/current/bin/lumiqot status --quota
