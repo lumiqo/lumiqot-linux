@@ -237,6 +237,7 @@ func serviceCommand(args []string) error {
 			}
 			fmt.Printf("%s: desired=%s actual=%s health=%s converged=%t\n",
 				s.name, status.Desired, status.Actual, status.Health, status.Converged)
+			printProviders(os.Stdout, status.Providers)
 			return nil
 		}
 		return mutate(append([]string{"service"}, args...), *timeout, func(ctx context.Context) error {

@@ -32,9 +32,10 @@ var errUsage = errors.New("invalid usage")
 var userSystemctl = "/usr/bin/systemctl"
 
 type workerControl struct {
-	Ready    bool `json:"ready"`
-	Draining bool `json:"draining"`
-	Active   int  `json:"active"`
+	Ready     bool                      `json:"ready"`
+	Draining  bool                      `json:"draining"`
+	Active    int                       `json:"active"`
+	Providers map[string]providerStatus `json:"providers,omitempty"`
 }
 
 type lifecycleStatus struct {
@@ -325,7 +326,7 @@ func controlWorker(ctx context.Context, method, action string) (workerControl, e
 		return workerControl{}, fmt.Errorf("Worker %s: %s: %s", action, response.Status, strings.TrimSpace(string(body)))
 	}
 	var state workerControl
-	err = json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&state)
+	err = json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&state)
 	return state, err
 }
 
