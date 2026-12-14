@@ -1,10 +1,6 @@
 {{/* LUMIQOT-AUTO-UPDATE: This template is updated automatically. Remove this line before editing to keep your changes. */ -}}
 ## Tools
 
-- Use `gh` for GitHub and `gt` for the private internal Gitea server. `gt` is a `gh`-like Gitea CLI, not the Graphite CLI.
-{{- with .components }}{{ if and .auth (eq .auth.state "available") .auth.value (eq .auth.value.gt "signed_in") }}
-- The `gt` CLI is signed in.
-{{- end }}{{ end }}
 - Before searching repositories or writing custom scripts for deployment, builds, tests, or maintenance, run `taskdex --root ~/repos`. It lists available tasks with their descriptions, working directories, and exact commands. Prefer an existing task when one applies.
 {{- with .components }}{{ with .workerSettings }}{{ if and (eq .state "available") .value }}{{ with .value.profiles }}
 

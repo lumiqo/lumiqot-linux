@@ -11,6 +11,7 @@
 
 - Prefer `uv` for Python dependencies and `mise` for language runtime management.
 - Consult `~/.local/share/lumiqot/docs/ENVIRONMENT.md` before installing software globally or modifying shared environment settings, or when checking available tools and versions.
+- Use `gh` for GitHub and `gt` for the private internal Gitea server. `gt` is a `gh`-like Gitea CLI, not the Graphite CLI.
 {{- with .components }}
 {{- if and .githubCli (eq .githubCli.state "available") .githubCli.value }}
 {{- with .githubCli.value }}
@@ -18,6 +19,9 @@
 {{- end }}
 {{- else if and .auth (eq .auth.state "available") .auth.value (eq .auth.value.gh "signed_in") }}
 - The `gh` CLI is signed in.
+{{- end }}
+{{- if and .auth (eq .auth.state "available") .auth.value (eq .auth.value.gt "signed_in") }}
+- The `gt` CLI is signed in.
 {{- end }}
 {{- end }}
 

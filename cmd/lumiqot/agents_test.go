@@ -246,6 +246,9 @@ func TestAgentsWorkerProfiles(t *testing.T) {
 			if strings.Contains(string(data), "Issue Worker") {
 				t.Errorf("%s has a Worker section:\n%s", global, data)
 			}
+			if !strings.Contains(string(data), "`gt` for the private internal Gitea server") {
+				t.Errorf("%s lacks the gt guidance:\n%s", global, data)
+			}
 		}
 		data, err := os.ReadFile(filepath.Join(home, "repos", "AGENTS.md"))
 		if err != nil {
@@ -424,7 +427,7 @@ func TestReposInstructions(t *testing.T) {
 	}
 	base := read(filepath.Join(repos, "AGENTS.md"))
 	if !strings.HasPrefix(base, header+"## Tools\n") || !strings.Contains(base, "`taskdex --root ~/repos`") ||
-		!strings.Contains(base, "`gt` for the private internal Gitea server") || strings.Contains(base, "The `gt` CLI is signed in.") ||
+		strings.Contains(base, "`gt`") ||
 		strings.Contains(base, "Issue Worker") || !strings.HasSuffix(base, "one applies.\n") {
 		t.Fatalf("AGENTS.md without REPOS-USER.md = %q", base)
 	}
