@@ -6,8 +6,14 @@ environment status:
 - `~/.config/lumiqot/CODEX-template.md` to `~/.codex/AGENTS.md`
 - `~/.config/lumiqot/PI-template.md` to `~/.pi/agent/AGENTS.md`
 - `~/.config/lumiqot/CLAUDE-template.md` to `~/.claude/CLAUDE.md`
+- `~/.config/lumiqot/REPOS-template.md` to `~/repos/AGENTS.md` (the Worker
+  `human_path`), read only by agents started under that directory
 - `~/.config/lumiqot/WELCOME-template.md` is rendered by Lumiqo Remote on
   each MCP `connect`.
+
+Write your own instructions in `~/.config/lumiqot/USER.md` (every agent,
+including Worker jobs) or `~/.config/lumiqot/REPOS-USER.md` (only agents
+started under `~/repos`). These files are never replaced and may be removed.
 
 Before customizing a template, remove its first line containing
 `LUMIQOT-AUTO-UPDATE` to keep your changes. The templates receive the decoded

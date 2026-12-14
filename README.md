@@ -102,6 +102,7 @@ missing:
 | `CODEX-template.md` | `~/.codex/AGENTS.md` | Codex CLI and Worker `codex` Profiles |
 | `PI-template.md` | `~/.pi/agent/AGENTS.md` (or `$PI_CODING_AGENT_DIR/AGENTS.md`) | Pi and Worker `pi` Profiles on the host |
 | `CLAUDE-template.md` | `~/.claude/CLAUDE.md` (or `$CLAUDE_CONFIG_DIR/CLAUDE.md`) | Claude Code |
+| `REPOS-template.md` | `~/repos/AGENTS.md` and `~/repos/CLAUDE.md` (the Worker `human_path`) | Agents started under `~/repos`, not Worker jobs |
 | `WELCOME-template.md` | Rendered by Lumiqo Remote on each `connect` | MCP clients |
 
 A status refresh renders the Codex, Pi and Claude Code templates. Each
@@ -131,6 +132,32 @@ description as delegation targets, with their remaining usage when known,
 and name the others only by label.
 Template errors are reported in `agentsError` and leave the previous output
 in place; the other entry points still render.
+
+Write your own instructions in two plain Markdown files, which package
+activation creates empty and never replaces. They are inserted verbatim, not
+executed as templates, and a missing file counts as empty:
+
+- `~/.config/lumiqot/USER.md` applies everywhere, including Worker jobs. The
+  bundled Codex, Pi and Claude Code templates end with
+  `{{- with .userInstructions }}`; add the same block to a customized template
+  to keep it.
+- `~/.config/lumiqot/REPOS-USER.md` applies only to agents started under the
+  human clone root (`human_path` in `worker.json`, default `~/repos`), such as
+  a policy to merge to `main` and push without a pull request. Worker jobs run
+  outside that directory and do not read it. `REPOS-template.md` inserts it
+  with `{{ .reposUserInstructions }}`.
+
+A status refresh renders `REPOS-template.md` to `<human_path>/AGENTS.md` when
+that directory exists. Pi reads it as a parent context file. Lumiqot also
+writes `<human_path>/CLAUDE.md`, which imports it with `@AGENTS.md`, and the
+marker `<human_path>/.lumiqot-root`, and adds
+`project_root_markers = [".lumiqot-root"]` to `~/.codex/config.toml` so Codex
+reads AGENTS.md files from that root down. With this setting Codex no longer
+stops at a `.git` directory, so a subdirectory of a repository outside the
+human clone root reads only its own AGENTS.md. An existing
+`project_root_markers` with another value, or a `CLAUDE.md` or `AGENTS.md`
+there without the generated comment, is left unchanged and reported in
+`agentsError`.
 
 The Remote welcome template receives the same status JSON plus
 `.environment`, `.skills` and `.workbench`, and the `skillText` and

@@ -8,7 +8,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"text/template"
+
+	"github.com/pelletier/go-toml/v2"
 )
 
 //go:embed CODEX-template.md
@@ -20,6 +23,9 @@ var defaultPiTemplate []byte
 //go:embed CLAUDE-template.md
 var defaultClaudeTemplate []byte
 
+//go:embed REPOS-template.md
+var defaultReposTemplate []byte
+
 //go:embed WELCOME-template.md
 var defaultWelcomeTemplate []byte
 
@@ -28,6 +34,18 @@ var agentsReadme []byte
 
 const agentsUpdateMarker = "{{/* LUMIQOT-AUTO-UPDATE:"
 
+// User-written instruction files in ~/.config/lumiqot. They are inserted
+// verbatim, never executed as templates, and a missing file reads as empty.
+const (
+	userInstructionsFile      = "USER.md"
+	reposUserInstructionsFile = "REPOS-USER.md"
+)
+
+// reposRootMarker makes Codex treat the human clone root as the project
+// root, so interactive Codex sessions read <root>/AGENTS.md while Worker jobs,
+// which run outside it, do not.
+const reposRootMarker = ".lumiqot-root"
+
 // agentTarget is one agent entry point. Each has its own template so the
 // instructions can differ by how the agent reaches this environment.
 type agentTarget struct {
@@ -35,8 +53,11 @@ type agentTarget struct {
 	template string
 	defaults []byte
 	// output returns the rendered instructions path; nil means another
-	// program renders the template (the Remote welcome).
-	output func(home string) string
+	// program renders the template (the Remote welcome). An empty path skips
+	// the target.
+	output func(home string) (string, error)
+	// after runs once the output is current, with its path.
+	after func(home, output string) error
 	// adopt replaces an existing output that Lumiqot did not generate.
 	// Only Codex predates the generated-file header.
 	adopt bool
@@ -44,9 +65,10 @@ type agentTarget struct {
 
 var agentTargets = []agentTarget{
 	{name: "Codex", template: "CODEX-template.md", defaults: defaultCodexTemplate, adopt: true,
-		output: func(home string) string { return filepath.Join(home, ".codex", "AGENTS.md") }},
+		output: func(home string) (string, error) { return filepath.Join(home, ".codex", "AGENTS.md"), nil }},
 	{name: "Pi", template: "PI-template.md", defaults: defaultPiTemplate, output: piAgentsPath},
 	{name: "Claude Code", template: "CLAUDE-template.md", defaults: defaultClaudeTemplate, output: claudeInstructionsPath},
+	{name: "Repositories", template: "REPOS-template.md", defaults: defaultReposTemplate, output: reposAgentsPath, after: finishReposInstructions},
 	{name: "Remote welcome", template: "WELCOME-template.md", defaults: defaultWelcomeTemplate},
 }
 
@@ -56,20 +78,133 @@ func agentTemplatePath(home, name string) string {
 
 // piAgentsPath follows Pi's global agent directory, which
 // PI_CODING_AGENT_DIR overrides.
-func piAgentsPath(home string) string {
+func piAgentsPath(home string) (string, error) {
 	if dir := os.Getenv("PI_CODING_AGENT_DIR"); filepath.IsAbs(dir) {
-		return filepath.Join(dir, "AGENTS.md")
+		return filepath.Join(dir, "AGENTS.md"), nil
 	}
-	return filepath.Join(home, ".pi", "agent", "AGENTS.md")
+	return filepath.Join(home, ".pi", "agent", "AGENTS.md"), nil
 }
 
 // claudeInstructionsPath follows Claude Code's user memory file, whose
 // directory CLAUDE_CONFIG_DIR overrides.
-func claudeInstructionsPath(home string) string {
+func claudeInstructionsPath(home string) (string, error) {
 	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); filepath.IsAbs(dir) {
-		return filepath.Join(dir, "CLAUDE.md")
+		return filepath.Join(dir, "CLAUDE.md"), nil
 	}
-	return filepath.Join(home, ".claude", "CLAUDE.md")
+	return filepath.Join(home, ".claude", "CLAUDE.md"), nil
+}
+
+// humanReposRoot is the Worker's human clone root: human_path in worker.json,
+// or ~/repos. It returns "" while the directory does not exist.
+func humanReposRoot(home string) (string, error) {
+	root := filepath.Join(home, "repos")
+	config := filepath.Join(home, ".config", "lumiqot", "worker.json")
+	data, err := os.ReadFile(config)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	if err == nil {
+		var settings struct {
+			HumanPath string `json:"human_path"`
+		}
+		if err := json.Unmarshal(data, &settings); err != nil {
+			return "", fmt.Errorf("read human_path from %s: %w", config, err)
+		}
+		if settings.HumanPath != "" {
+			if !filepath.IsAbs(settings.HumanPath) {
+				return "", fmt.Errorf("human_path in %s must be absolute", config)
+			}
+			root = filepath.Clean(settings.HumanPath)
+		}
+	}
+	info, err := os.Stat(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("%s is not a directory", root)
+	}
+	return root, nil
+}
+
+func reposAgentsPath(home string) (string, error) {
+	root, err := humanReposRoot(home)
+	if root == "" || err != nil {
+		return "", err
+	}
+	return filepath.Join(root, "AGENTS.md"), nil
+}
+
+// finishReposInstructions lets every agent started under the human clone
+// root read its AGENTS.md: Claude Code through an importing CLAUDE.md, Codex
+// through the project root marker. Pi reads parent AGENTS.md files itself.
+func finishReposInstructions(home, agents string) error {
+	root := filepath.Dir(agents)
+	header := generatedHeader("REPOS-template.md")
+	claude := filepath.Join(root, "CLAUDE.md")
+	content := []byte(header + "@AGENTS.md\n")
+	existing, err := os.ReadFile(claude)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err == nil && !bytes.HasPrefix(existing, []byte(header)) {
+		return fmt.Errorf("%s exists and was not generated by Lumiqot; move it away to enable generated instructions", claude)
+	}
+	if !bytes.Equal(existing, content) {
+		if err := writeAgentsFile(claude, content, true); err != nil {
+			return err
+		}
+	}
+	marker := []byte("Lumiqot: Codex treats this directory as the project root (project_root_markers).\n")
+	if err := writeAgentsFile(filepath.Join(root, reposRootMarker), marker, false); err != nil {
+		return err
+	}
+	return ensureCodexProjectRootMarker(home)
+}
+
+// ensureCodexProjectRootMarker adds project_root_markers to the Codex user
+// config, keeping the rest of the file unchanged. A different existing value
+// is the user's choice and is reported instead of replaced.
+func ensureCodexProjectRootMarker(home string) error {
+	path := filepath.Join(home, ".codex", "config.toml")
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	var config map[string]any
+	if err := toml.Unmarshal(data, &config); err != nil {
+		return fmt.Errorf("parse %s: %w", path, err)
+	}
+	if value, ok := config["project_root_markers"]; ok {
+		if markers, ok := value.([]any); ok && len(markers) == 1 && markers[0] == reposRootMarker {
+			return nil
+		}
+		return fmt.Errorf("%s sets project_root_markers; set it to [%q] so Codex reads the repositories AGENTS.md", path, reposRootMarker)
+	}
+	setting := "# Added by Lumiqot: read AGENTS.md from the human clone root.\nproject_root_markers = [\"" + reposRootMarker + "\"]\n"
+	if len(data) != 0 {
+		setting += "\n"
+	}
+	return writeAgentsFile(path, append([]byte(setting), data...), true)
+}
+
+// readUserInstructions reads a user-written instruction file. A missing file
+// is empty; surrounding blank lines are dropped.
+func readUserInstructions(home, name string) (string, error) {
+	data, err := os.ReadFile(agentTemplatePath(home, name))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(data)), nil
 }
 
 func generatedHeader(templateName string) string {
@@ -145,6 +280,11 @@ func installAgentsFiles(home string) error {
 	if err := writeAgentsFile(path, agentsReadme, false); err != nil {
 		return fmt.Errorf("install AGENTS notice: %w", err)
 	}
+	for _, name := range []string{userInstructionsFile, reposUserInstructionsFile} {
+		if err := writeAgentsFile(agentTemplatePath(home, name), nil, false); err != nil {
+			return fmt.Errorf("install %s: %w", name, err)
+		}
+	}
 	return nil
 }
 
@@ -160,7 +300,9 @@ func updateAgents(home string, status statusHistory) error {
 	if err != nil {
 		return err
 	}
-	var errs []error
+	user, userErr := readUserInstructions(home, userInstructionsFile)
+	reposUser, reposUserErr := readUserInstructions(home, reposUserInstructionsFile)
+	errs := []error{userErr, reposUserErr}
 	for _, target := range agentTargets {
 		if target.output == nil {
 			continue
@@ -170,6 +312,8 @@ func updateAgents(home string, status statusHistory) error {
 			return err
 		}
 		templateData["home"] = home
+		templateData["userInstructions"] = user
+		templateData["reposUserInstructions"] = reposUser
 		if err := renderAgentTarget(home, target, templateData); err != nil {
 			errs = append(errs, fmt.Errorf("%s instructions: %w", target.name, err))
 		}
@@ -178,6 +322,20 @@ func updateAgents(home string, status statusHistory) error {
 }
 
 func renderAgentTarget(home string, target agentTarget, data map[string]any) error {
+	output, err := target.output(home)
+	if output == "" || err != nil {
+		return err
+	}
+	if err := writeAgentTarget(home, target, data, output); err != nil {
+		return err
+	}
+	if target.after != nil {
+		return target.after(home, output)
+	}
+	return nil
+}
+
+func writeAgentTarget(home string, target agentTarget, data map[string]any, output string) error {
 	path := agentTemplatePath(home, target.template)
 	source, err := os.ReadFile(path)
 	if err != nil {
@@ -187,14 +345,14 @@ func renderAgentTarget(home string, target agentTarget, data map[string]any) err
 	if err != nil {
 		return err
 	}
-	var output bytes.Buffer
-	output.WriteString(generatedHeader(target.template))
-	if err := parsed.Execute(&output, data); err != nil {
+	var rendered bytes.Buffer
+	rendered.WriteString(generatedHeader(target.template))
+	if err := parsed.Execute(&rendered, data); err != nil {
 		return err
 	}
-	path = target.output(home)
+	path = output
 	existing, err := os.ReadFile(path)
-	if err == nil && bytes.Equal(existing, output.Bytes()) {
+	if err == nil && bytes.Equal(existing, rendered.Bytes()) {
 		return nil
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -203,7 +361,7 @@ func renderAgentTarget(home string, target agentTarget, data map[string]any) err
 	if err == nil && !target.adopt && !bytes.HasPrefix(existing, []byte(generatedHeader(target.template))) {
 		return fmt.Errorf("%s exists and was not generated by Lumiqot; move it away to enable generated instructions", path)
 	}
-	return writeAgentsFile(path, output.Bytes(), true)
+	return writeAgentsFile(path, rendered.Bytes(), true)
 }
 
 func writeAgentsFile(path string, data []byte, replace bool) error {

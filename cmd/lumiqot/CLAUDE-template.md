@@ -49,3 +49,7 @@
 {{- $first := true }}{{ range $name, $p := . }}{{ if not $p.description }}{{ if not $first }},{{ end }} `{{ $name }}`{{ $first = false }}{{ end }}{{ end }}.
 {{- end }}
 {{- end }}{{ end }}{{ end }}{{ end }}
+{{- with .userInstructions }}
+
+{{ . }}
+{{- end }}

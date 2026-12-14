@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"text/template"
+
+	"github.com/pelletier/go-toml/v2"
 )
 
 func TestAgentsFilesAndStatusRendering(t *testing.T) {
@@ -146,6 +148,7 @@ func TestAgentTargetsRenderSeparately(t *testing.T) {
 	for name, want := range map[string][]byte{
 		"CODEX-template.md": defaultCodexTemplate, "PI-template.md": defaultPiTemplate,
 		"CLAUDE-template.md": defaultClaudeTemplate, "WELCOME-template.md": defaultWelcomeTemplate,
+		"REPOS-template.md": defaultReposTemplate, userInstructionsFile: nil, reposUserInstructionsFile: nil,
 	} {
 		if data, err := os.ReadFile(agentTemplatePath(home, name)); err != nil || string(data) != string(want) {
 			t.Fatalf("%s was not installed: %v", name, err)
@@ -168,7 +171,7 @@ func TestAgentTargetsRenderSeparately(t *testing.T) {
 	if data, _ := os.ReadFile(outputs["CLAUDE-template.md"]); !strings.Contains(string(data), "read its root `AGENTS.md`") {
 		t.Fatalf("Claude Code instructions do not point to AGENTS.md: %s", data)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(home, ".config", "lumiqot")); len(entries) != 4 {
+	if entries, _ := os.ReadDir(filepath.Join(home, ".config", "lumiqot")); len(entries) != 7 {
 		t.Fatalf("unexpected templates: %v", entries)
 	}
 
@@ -314,5 +317,163 @@ func TestWelcomeTemplate(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestUserInstructions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if err := installAgentsFiles(home); err != nil {
+		t.Fatal(err)
+	}
+	outputs := []string{
+		filepath.Join(home, ".codex", "AGENTS.md"),
+		filepath.Join(home, ".pi", "agent", "AGENTS.md"),
+		filepath.Join(home, ".claude", "CLAUDE.md"),
+	}
+	render := func() []string {
+		t.Helper()
+		if err := updateAgents(home, statusHistory{SchemaVersion: 1}); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, path := range outputs {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, string(data))
+		}
+		return got
+	}
+	empty := render()
+	user := agentTemplatePath(home, userInstructionsFile)
+	if err := os.WriteFile(user, []byte("\n- Merge to main {{ not a template }}.\n\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for i, got := range render() {
+		if want := strings.TrimSuffix(empty[i], "\n") + "\n\n- Merge to main {{ not a template }}.\n"; got != want {
+			t.Fatalf("%s = %q, want %q", outputs[i], got, want)
+		}
+	}
+	if err := os.Remove(user); err != nil {
+		t.Fatal(err)
+	}
+	for i, got := range render() {
+		if got != empty[i] {
+			t.Fatalf("%s without USER.md = %q", outputs[i], got)
+		}
+	}
+	// Without a human clone root nothing is written for repositories.
+	for _, path := range []string{filepath.Join(home, "repos"), filepath.Join(home, ".codex", "config.toml")} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Fatalf("%s was created: %v", path, err)
+		}
+	}
+}
+
+func TestReposInstructions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	repos := filepath.Join(home, "repos")
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(path string) string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if err := os.MkdirAll(repos, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := installAgentsFiles(home); err != nil {
+		t.Fatal(err)
+	}
+	header := generatedHeader("REPOS-template.md")
+	if err := updateAgents(home, statusHistory{SchemaVersion: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(filepath.Join(repos, "AGENTS.md")); got != header {
+		t.Fatalf("AGENTS.md without REPOS-USER.md = %q", got)
+	}
+
+	codexConfig := filepath.Join(home, ".codex", "config.toml")
+	original := "model = \"gpt\"\n\n[profiles.fast]\nmodel = \"mini\"\n"
+	write(codexConfig, original)
+	write(agentTemplatePath(home, reposUserInstructionsFile), "- Push to main without a PR.\n")
+	for range 2 {
+		if err := updateAgents(home, statusHistory{SchemaVersion: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := read(filepath.Join(repos, "AGENTS.md")); got != header+"- Push to main without a PR.\n" {
+		t.Fatalf("AGENTS.md = %q", got)
+	}
+	if got := read(filepath.Join(repos, "CLAUDE.md")); got != header+"@AGENTS.md\n" {
+		t.Fatalf("CLAUDE.md = %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(repos, reposRootMarker)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(read(filepath.Join(home, ".codex", "AGENTS.md")), "Push to main") {
+		t.Fatal("repository instructions leaked into the global Codex instructions")
+	}
+	updated := read(codexConfig)
+	var config struct {
+		ProjectRootMarkers []string `toml:"project_root_markers"`
+		Model              string
+		Profiles           map[string]struct{ Model string }
+	}
+	if err := toml.Unmarshal([]byte(updated), &config); err != nil || !strings.HasSuffix(updated, "\n"+original) ||
+		len(config.ProjectRootMarkers) != 1 || config.ProjectRootMarkers[0] != reposRootMarker ||
+		config.Model != "gpt" || config.Profiles["fast"].Model != "mini" {
+		t.Fatalf("config.toml = %q (%v)", updated, err)
+	}
+
+	// A user-chosen marker list and a hand-written CLAUDE.md are kept.
+	write(codexConfig, "project_root_markers = [\".git\"]\n")
+	write(filepath.Join(repos, "CLAUDE.md"), "# Mine\n")
+	err := updateAgents(home, statusHistory{SchemaVersion: 1})
+	if err == nil || !strings.Contains(err.Error(), "not generated by Lumiqot") {
+		t.Fatalf("hand-written CLAUDE.md was not reported: %v", err)
+	}
+	if read(filepath.Join(repos, "CLAUDE.md")) != "# Mine\n" {
+		t.Fatal("hand-written CLAUDE.md was replaced")
+	}
+	if err := os.Remove(filepath.Join(repos, "CLAUDE.md")); err != nil {
+		t.Fatal(err)
+	}
+	err = updateAgents(home, statusHistory{SchemaVersion: 1})
+	if err == nil || !strings.Contains(err.Error(), "project_root_markers") || read(codexConfig) != "project_root_markers = [\".git\"]\n" {
+		t.Fatalf("existing project_root_markers was not reported: %v", err)
+	}
+
+	// human_path in worker.json moves the target.
+	other := filepath.Join(home, "work")
+	if err := os.MkdirAll(other, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(home, ".config", "lumiqot", "worker.json"), `{"human_path":"`+other+`"}`)
+	write(codexConfig, "")
+	if err := updateAgents(home, statusHistory{SchemaVersion: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(filepath.Join(other, "AGENTS.md")); got != header+"- Push to main without a PR.\n" {
+		t.Fatalf("human_path AGENTS.md = %q", got)
+	}
+	if got := read(codexConfig); !strings.HasSuffix(got, "project_root_markers = [\".lumiqot-root\"]\n") {
+		t.Fatalf("empty config.toml = %q", got)
 	}
 }

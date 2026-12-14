@@ -254,7 +254,7 @@ for arch in amd64 arm64; do
     cp cmd/lumiqot/services.json "$package/services.json"
     mkdir -p "$package/share/lumiqot"
     cp cmd/lumiqot/CODEX-template.md cmd/lumiqot/PI-template.md cmd/lumiqot/CLAUDE-template.md \
-        cmd/lumiqot/WELCOME-template.md cmd/lumiqot/AGENTS-Lumiqot-README.md \
+        cmd/lumiqot/WELCOME-template.md cmd/lumiqot/REPOS-template.md cmd/lumiqot/AGENTS-Lumiqot-README.md \
         cmd/lumiqot/ENVIRONMENT-template.md "$package/share/lumiqot/"
     cp -a skills "$package/share/lumiqot/"
     mkdir -p "$package/licenses/go"
