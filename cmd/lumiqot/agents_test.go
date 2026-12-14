@@ -225,6 +225,9 @@ func TestAgentsWorkerProfiles(t *testing.T) {
 	render := func(t *testing.T, profiles string) string {
 		t.Helper()
 		home := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(home, "repos"), 0700); err != nil {
+			t.Fatal(err)
+		}
 		status := statusHistory{SchemaVersion: 1, statusSnapshot: statusSnapshot{Components: map[string]json.RawMessage{
 			"workerSettings": json.RawMessage(`{"state":"available","value":{"profiles":` + profiles + `}}`),
 			"workerQuota": json.RawMessage(`{"state":"available","value":{"openai":{"observedAt":"2026-12-10 07:15 UTC",
@@ -233,7 +236,18 @@ func TestAgentsWorkerProfiles(t *testing.T) {
 		if err := updateAgents(home, status); err != nil {
 			t.Fatal(err)
 		}
-		data, err := os.ReadFile(filepath.Join(home, ".codex", "AGENTS.md"))
+		// Only interactive sessions under the human clone root may delegate
+		// issues, so the global instructions that Worker jobs read omit it.
+		for _, global := range []string{filepath.Join(home, ".codex", "AGENTS.md"), filepath.Join(home, ".claude", "CLAUDE.md"), filepath.Join(home, ".pi", "agent", "AGENTS.md")} {
+			data, err := os.ReadFile(global)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(data), "Issue Worker") {
+				t.Errorf("%s has a Worker section:\n%s", global, data)
+			}
+		}
+		data, err := os.ReadFile(filepath.Join(home, "repos", "AGENTS.md"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -311,6 +325,9 @@ func TestWelcomeTemplate(t *testing.T) {
 				{"  - `claude` (pi, anthropic): Writing. Remaining usage as of now: 5-hour ~60%, 7-day ~70%.", tc.worker},
 				{"labeled `codex`", false},
 				{"- **notes** — Notes (`/s/SKILL.md`)", true},
+				{"## Environment\n\n- Default working directory", true},
+				{"\n## Discover available tasks\n", true},
+				{"### ", false},
 			} {
 				if strings.Contains(welcome, check.text) != check.want {
 					t.Errorf("presence of %q should be %t in:\n%s", check.text, check.want, welcome)
@@ -405,8 +422,11 @@ func TestReposInstructions(t *testing.T) {
 	if err := updateAgents(home, statusHistory{SchemaVersion: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(filepath.Join(repos, "AGENTS.md")); got != header {
-		t.Fatalf("AGENTS.md without REPOS-USER.md = %q", got)
+	base := read(filepath.Join(repos, "AGENTS.md"))
+	if !strings.HasPrefix(base, header+"## Tools\n") || !strings.Contains(base, "`taskdex --root ~/repos`") ||
+		!strings.Contains(base, "`gt` for the private internal Gitea server") || strings.Contains(base, "The `gt` CLI is signed in.") ||
+		strings.Contains(base, "Issue Worker") || !strings.HasSuffix(base, "one applies.\n") {
+		t.Fatalf("AGENTS.md without REPOS-USER.md = %q", base)
 	}
 
 	codexConfig := filepath.Join(home, ".codex", "config.toml")
@@ -418,7 +438,7 @@ func TestReposInstructions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := read(filepath.Join(repos, "AGENTS.md")); got != header+"- Push to main without a PR.\n" {
+	if got := read(filepath.Join(repos, "AGENTS.md")); got != base+"\n- Push to main without a PR.\n" {
 		t.Fatalf("AGENTS.md = %q", got)
 	}
 	if got := read(filepath.Join(repos, "CLAUDE.md")); got != header+"@AGENTS.md\n" {
@@ -470,7 +490,7 @@ func TestReposInstructions(t *testing.T) {
 	if err := updateAgents(home, statusHistory{SchemaVersion: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(filepath.Join(other, "AGENTS.md")); got != header+"- Push to main without a PR.\n" {
+	if got := read(filepath.Join(other, "AGENTS.md")); got != base+"\n- Push to main without a PR.\n" {
 		t.Fatalf("human_path AGENTS.md = %q", got)
 	}
 	if got := read(codexConfig); !strings.HasSuffix(got, "project_root_markers = [\".lumiqot-root\"]\n") {

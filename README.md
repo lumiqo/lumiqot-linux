@@ -127,9 +127,11 @@ the Worker's last successful reading from `state_dir/quota.json`:
 reported in `changedComponents`. `lumiqot status --quota` re-reads only this
 record into the cached `~/.cache/lumiqot/status.json` and re-renders the agent
 instructions when it changed; starting the Worker enables the user timer
-`lumiqot-quota-refresh.timer`, which runs it every 15 minutes. The bundled templates list Profiles with a
-description as delegation targets, with their remaining usage when known,
-and name the others only by label.
+`lumiqot-quota-refresh.timer`, which runs it every 15 minutes. The bundled
+Repositories and Remote welcome templates list Profiles with a description as
+delegation targets, with their remaining usage when known, and name the others
+only by label. The Codex, Pi and Claude Code templates leave them out because
+Worker jobs read those instructions.
 Template errors are reported in `agentsError` and leave the previous output
 in place; the other entry points still render.
 

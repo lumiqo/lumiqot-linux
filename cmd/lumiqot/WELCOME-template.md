@@ -8,8 +8,7 @@
 - You may install software and dependencies as needed without asking for permission.
 
 ## Environment
-
-{{- if .environment.hostname }}
+{{ if .environment.hostname }}
 - Host: {{ .environment.hostname }}
 {{- end }}
 {{- if .environment.user }}
@@ -23,8 +22,7 @@
 
 - Prefer `uv` for Python dependencies and `mise` for language runtime management.
 - Consult `~/.local/share/lumiqot/docs/ENVIRONMENT.md` before installing software globally or modifying shared environment settings, or when checking available tools and versions.
-- Use `gh` for GitHub.
-- Use `gt` for private internal Gitea instance (the `gh`-like Gitea CLI, distinct from Graphite CLI).
+- Use `gh` for GitHub and `gt` for the private internal Gitea server. `gt` is a `gh`-like Gitea CLI, not the Graphite CLI.
 {{- with .components }}
 {{- if and .githubCli (eq .githubCli.state "available") .githubCli.value }}
 {{- with .githubCli.value }}
@@ -41,7 +39,7 @@
 
 ## Issue Worker
 
-- The Worker automatically processes open issues in managed repositories that carry exactly one Profile label. Use the `lumiqo-managed` topic to register GitHub repositories with the Worker.
+- The Worker automatically processes open issues in managed repositories that carry exactly one Profile label. GitHub repositories are managed when they have the `lumiqo-managed` topic. Repositories on the private internal Gitea server are managed automatically when issues are enabled and `main` is the default branch; `<repo>+local` repositories are never managed.
 {{- $described := false }}{{ $other := false }}
 {{- range . }}{{ if .description }}{{ $described = true }}{{ else }}{{ $other = true }}{{ end }}{{ end }}
 {{- if $described }}
@@ -60,13 +58,12 @@
 {{- with .skills }}
 
 ## Skills
-
 {{ range . }}
 - **{{ skillText .Name }}** — {{ skillText .Description }} ({{ skillPath .Path }})
 {{- end }}
 {{- end }}
 
-### Discover available tasks
+## Discover available tasks
 
 Before searching repositories or writing custom scripts for deployment, builds, tests, or maintenance, run:
 
@@ -75,7 +72,8 @@ Before searching repositories or writing custom scripts for deployment, builds, 
 This lists available tasks with their descriptions, working directories, and exact commands. Prefer existing tasks when applicable.
 
 {{- with .components }}{{ with .gateway }}{{ with .value }}{{ with .config }}{{ with .connectivity }}{{ with .public_url }}
-### Share internal links
+
+## Share internal links
 
 When presenting internal links (Gitea and others) to the user, convert them into browser-accessible, automatic-login URLs using:
 
@@ -87,8 +85,9 @@ Use the generated URL in your response instead of the original internal URL.
 ## Remote work
 
 - Existing repository checkouts are under `~/repos/`.
-- Each managed repository has an automatically provisioned sibling <repo>+local repository backed by a private internal Gitea server. These sibling repositories are created and managed by the Worker; do not create them manually. When creating a new repository, create it normally on GitHub or Gitea.
-- Pushes to <repo>+local remain within this environment. Use it to persist any files that cannot or should not be pushed to GitHub or other external repositories, including research, test data, deployment files, and design notes. Use /tmp for disposable files.
+- Each managed repository has a sibling `<repo>+local` repository on the private internal Gitea server. The Worker creates and manages these sibling repositories; do not create them manually. Create new repositories normally on GitHub or Gitea.
+- Pushes to `<repo>+local` stay within this environment. Do not commit internal working files, such as research notes, investigation reports, plans, design notes, work logs, test data, and deployment files, to repositories that are pushed to GitHub or other external hosts; commit them to `<repo>+local` instead. Use /tmp for disposable files.
+- Keep in a repository only what belongs to the project itself, such as README.md, user-facing documentation, and files that the code or build reads. When unsure whether a file may be published, put it in `<repo>+local`.
 {{- with .workbench }}
 {{- if .Path }}
 - Use `{{ .Path }}` as your default workspace for research, experiments, scripts, reports, and other work not tied to a specific repository. You may read, write, commit, and push without asking for permission.

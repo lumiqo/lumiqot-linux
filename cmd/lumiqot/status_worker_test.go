@@ -97,6 +97,9 @@ func TestRefreshQuotaStatus(t *testing.T) {
 		}
 	}
 	write(filepath.Join(home, ".config", "lumiqot", "worker.json"), `{"state_dir":"`+state+`"}`)
+	if err := os.MkdirAll(filepath.Join(home, "repos"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	write(filepath.Join(home, ".cache", "lumiqot", "status.json"), `{"schemaVersion":1,"collectedAt":"2026-12-10T07:00:00Z",
 		"components":{"workerSettings":{"state":"available","value":{"profiles":{"codex":{"harness":"codex","provider":"openai",
 		"quotaProvider":"openai","description":"General work."}}}},"workerQuota":{"state":"unavailable"}},"changedComponents":["githubCli"]}`)
@@ -106,14 +109,10 @@ func TestRefreshQuotaStatus(t *testing.T) {
 	if err := refreshQuotaStatus(); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{filepath.Join(home, ".codex", "AGENTS.md"), filepath.Join(home, ".claude", "CLAUDE.md"), filepath.Join(home, ".pi", "agent", "AGENTS.md")} {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(string(data), "General work. Remaining usage as of 2026-12-10 07:15 UTC: 5-hour ~70%.") {
-			t.Errorf("%s lacks refreshed quota:\n%s", path, data)
-		}
+	if data, err := os.ReadFile(filepath.Join(home, "repos", "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	} else if !strings.Contains(string(data), "General work. Remaining usage as of 2026-12-10 07:15 UTC: 5-hour ~70%.") {
+		t.Errorf("repository instructions lack refreshed quota:\n%s", data)
 	}
 	var history statusHistory
 	data, err := os.ReadFile(filepath.Join(home, ".cache", "lumiqot", "status.json"))
