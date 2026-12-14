@@ -318,6 +318,7 @@ lumiqot workflow list [--json]                    # installed workflows and serv
 lumiqot workflow status NAME [--run ID] [--json]  # latest run, or one run
 lumiqot workflow trace NAME --run ID [--json]
 lumiqot workflow logs NAME [--run ID] [--lines N] # service journal, optionally one run
+lumiqot workflow force-stop NAME (--run ID | --all) [--children] [--reason TEXT] [--json]
 ```
 
 `status --json` returns `run` (state `submitted`, `running`, `blocked`,
@@ -326,6 +327,22 @@ each known child Issue's number, profile and state) and `runs`, a summary of
 all runs. Workflows decide their calls dynamically, so there is no fixed
 total; `children` lists only the tasks created so far. `blocked` means a
 child Issue failed and the run resumes when Worker recovers it.
+
+`force-stop` is the emergency stop for a run (`--run ID`) or for every
+unfinished run (`--all`). It records the request durably in the workflow's
+SQLite ledger and wakes the service through a socket in the state directory.
+The service then cancels the run's Python task and marks the run `cancelled`;
+a restart never resumes it. The run shows as `cancelling` until the service
+applies the request, which also happens on the next start if the service is
+stopped. Child Issue requests not yet sent are dropped (`cancelled` in
+`children`). Child Issues that are already running keep running unless
+`--children` is given: then the service posts `/ai stop` (with the optional
+single-line `--reason`) to every unfinished child Issue, including one whose
+uncertain creation is confirmed later, and `children[].stop` reports
+`pending` or `sent`. An `evaluate` or `promote` call already accepted by the
+Worker finishes there. Runs that already finished are reported and left
+unchanged. A script that ignores task cancellation is still recorded as
+cancelled, but stop or restart its service to end the code itself.
 
 Worker provides `$LUMIQO_ARTIFACT_DIR` for each child Issue. A verified
 `results/<issue_number>/results.jsonl` in the companion repository becomes

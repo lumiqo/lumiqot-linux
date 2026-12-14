@@ -25,7 +25,8 @@ func TestWorkflowCLI(t *testing.T) {
 	}
 	if out, err := command("--help").CombinedOutput(); err != nil ||
 		!strings.Contains(string(out), "install < workflow.py") || !strings.Contains(string(out), "PEP 723") ||
-		!strings.Contains(string(out), "workflow trace NAME --run ID [--json]") {
+		!strings.Contains(string(out), "workflow trace NAME --run ID [--json]") ||
+		!strings.Contains(string(out), "workflow force-stop NAME (--run ID | --all)") {
 		t.Fatalf("help: %q, %v", out, err)
 	}
 	for _, args := range [][]string{
@@ -34,6 +35,9 @@ func TestWorkflowCLI(t *testing.T) {
 		{"trace", "demo"}, {"trace", "--run", "run-1"}, {"trace", "demo", "--run"},
 		{"trace", "demo", "--run", "7"}, {"trace", "demo", "--run", "run-1", "--run", "run-2"},
 		{"trace", "demo", "--run", "run-1", "--lines", "5"},
+		{"force-stop", "demo"}, {"force-stop", "--all"}, {"force-stop", "demo", "--run", "run-1", "--all"},
+		{"force-stop", "demo", "--all", "--reason", "a\nb"}, {"force-stop", "demo", "--all", "--reason"},
+		{"force-stop", "demo", "--run", "7"}, {"force-stop", "demo", "--all", "--lines", "5"},
 		{"info"}, {"run"}, {"status"}, {"logs", "demo", "--lines", "0"}, {"list", "demo"}, {"uninstall"}, {"uninstall", "demo", "--json"},
 	} {
 		out, err := command(args...).Output()
@@ -63,6 +67,7 @@ func TestParseManage(t *testing.T) {
 	}{
 		{"run", []string{"demo"}}, {"list", []string{"--json"}}, {"status", []string{"demo", "--run", "run-2", "--json"}},
 		{"status", []string{"--json", "demo"}}, {"logs", []string{"demo", "--lines", "5", "--run", "issue-9"}},
+		{"force-stop", []string{"demo", "--run", "run-1"}}, {"force-stop", []string{"--all", "demo", "--children", "--json"}},
 	}
 	for _, c := range good {
 		if _, err := parseManage(c.command, c.args); err != nil {
@@ -76,6 +81,10 @@ func TestParseManage(t *testing.T) {
 		{"run", nil}, {"run", []string{"demo", "--json"}}, {"list", []string{"demo"}},
 		{"status", []string{"demo", "--run", "7"}}, {"logs", []string{"demo", "--lines", "x"}},
 		{"status", []string{"a", "b"}}, {"logs", []string{"demo", "--json"}},
+		{"force-stop", []string{"demo"}}, {"force-stop", []string{"demo", "--run", "run-1", "--all"}},
+		{"force-stop", []string{"demo", "--all", "--all"}}, {"force-stop", []string{"demo", "--all", "--reason", " "}},
+		{"force-stop", []string{"demo", "--all", "--reason", strings.Repeat("x", 201)}},
+		{"status", []string{"demo", "--children"}}, {"status", []string{"demo", "--all"}},
 	}
 	for _, c := range bad {
 		if _, err := parseManage(c.command, c.args); err == nil {
@@ -92,6 +101,8 @@ func TestWorkflowControlArgs(t *testing.T) {
 		{"trace demo --run run-2 --json", "trace --run run-2 --json"},
 		{"status demo --run run-2 --json", "status --run run-2"},
 		{"status demo", "status"},
+		{"force-stop demo --run run-2", "cancel --run run-2"},
+		{"force-stop demo --all --children --json", "cancel --all --children"},
 	} {
 		args := strings.Fields(tc.cli)
 		opts, err := parseManage(args[0], args[1:])
@@ -101,5 +112,16 @@ func TestWorkflowControlArgs(t *testing.T) {
 		if got := opts.controlArgs(args[0]); opts.name != "demo" || !slices.Equal(got, strings.Fields(tc.sdk)) {
 			t.Errorf("%s: workflow %q, SDK args %q, want demo and %q", tc.cli, opts.name, got, tc.sdk)
 		}
+	}
+}
+
+func TestForceStopReasonArgs(t *testing.T) {
+	opts, err := parseManage("force-stop", []string{"demo", "--run", "run-3", "--reason", " runaway loop "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"cancel", "--run", "run-3", "--reason", "runaway loop"}
+	if got := opts.controlArgs("force-stop"); !slices.Equal(got, want) {
+		t.Errorf("SDK args %q, want %q", got, want)
 	}
 }

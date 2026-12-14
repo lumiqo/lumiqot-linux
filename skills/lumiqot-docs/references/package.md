@@ -21,6 +21,7 @@ lumiqot workflow list [--json]
 lumiqot workflow status NAME [--run run-1] [--json]
 lumiqot workflow trace NAME --run ID [--json]
 lumiqot workflow logs NAME [--run run-1] [--lines 200]
+lumiqot workflow force-stop NAME --run run-1 [--children] [--reason TEXT]   # or --all
 ```
 
 ```sh

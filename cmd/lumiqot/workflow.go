@@ -23,6 +23,7 @@ const workflowUsage = `  lumiqot workflow submit [--input JSON] < workflow.py
   lumiqot workflow status NAME [--run ID] [--json]
   lumiqot workflow trace NAME --run ID [--json]
   lumiqot workflow logs NAME [--run ID] [--lines N]
+  lumiqot workflow force-stop NAME (--run ID | --all) [--children] [--reason TEXT] [--json]
 `
 
 const workflowRunHelp = `
@@ -43,6 +44,15 @@ list shows installed workflows. Use --json for machine-readable list, status, an
 output. logs prints the service journal, optionally
 limited to one run. Scripts installed with an SDK older than direct runs are upgraded by
 installing or submitting a changed script under the same name.
+
+force-stop durably records an emergency stop of one run (--run ID) or of every unfinished
+run (--all) and wakes the service, which cancels the run's Python task and marks it
+cancelled; a restart never resumes it. Child Issue requests that were not sent yet are
+dropped. Child Issues that are already running continue unless --children is given, which
+posts "/ai stop" (with the optional --reason) to each unfinished child Issue. The run shows
+as cancelling until the service applies the request, for example while the service is
+stopped. Runs that already finished are reported and left unchanged. Scripts need an SDK
+with force-stop support; install or submit the script again to upgrade it.
 `
 
 func workflowCommand(args []string) error {
@@ -51,7 +61,7 @@ func workflowCommand(args []string) error {
 		return nil
 	}
 	switch args[0] {
-	case "run", "list", "status", "trace", "logs":
+	case "run", "list", "status", "trace", "logs", "force-stop":
 		return workflowManage(args)
 	}
 	submit := len(args) > 0 && args[0] == "submit"
