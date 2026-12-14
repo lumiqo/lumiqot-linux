@@ -175,8 +175,11 @@ status JSON as AGENTS, plus `.home`. The
 `.components.environment.value` object contains `versions` (a map of shared
 tool names to version strings),
 `managedBin` (Manager's command directory),
-`aptPackages` (installed package names and versions, one per line), `languages`,
-and `policy`. Each language reports its ID, name, executable, version, detected
+`commands` (common commands such as `git`, `gh`, `docker` and `jq`, each with
+its `name` and PATH-resolved `path`, empty when not found), `languages`, and
+`policy`. `aptPackages` (installed package names and versions, one per line) is
+deprecated: the default template no longer renders it, and it remains only for
+customized templates and will be removed in a later release. Each language reports its ID, name, executable, version, detected
 installation source, mise installations, and state: `installed`, `not-selected`,
 `missing`, `error`, or `unknown`. PATH-visible runtimes and installed but
 unselected mise versions are distinguished. A failed version check or inventory

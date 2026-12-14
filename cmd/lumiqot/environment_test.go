@@ -35,17 +35,26 @@ func TestEnvironmentTemplateLifecycle(t *testing.T) {
 	}
 	status := statusHistory{SchemaVersion: 1, statusSnapshot: statusSnapshot{
 		Components: map[string]json.RawMessage{
-			"environment": json.RawMessage(`{"state":"available","value":{"managedBin":"/fixture/bin","versions":{"uv":"uv 0.13.9"},"languages":[{"id":"node","name":"JavaScript / TypeScript (Node.js)","state":"installed","version":"v24.10.0","path":"/fixture/bin/node","source":"manager","installations":[]}],"policy":{"nodeMajor":24,"goMajor":1,"minimumReleaseAgeDays":7},"inventoryError":"","aptPackages":"git 1.2.3\n"}}`),
+			"environment": json.RawMessage(`{"state":"available","value":{"managedBin":"/fixture/bin","versions":{"uv":"uv 0.13.9"},"languages":[{"id":"node","name":"JavaScript / TypeScript (Node.js)","state":"installed","version":"v24.10.0","path":"/fixture/bin/node","source":"manager","installations":[]}],"policy":{"nodeMajor":24,"goMajor":1,"minimumReleaseAgeDays":7},"inventoryError":"","commands":[{"name":"git","path":"/usr/bin/git"},{"name":"fd","path":"/usr/bin/fdfind"},{"name":"docker","path":""}],"aptPackages":"git 1.2.3\n"}}`),
 		},
 	}}
 	if err := updateEnvironment(home, status); err != nil {
 		t.Fatal(err)
 	}
 	got := read(output)
-	for _, want := range []string{"# Lumiqot environment", "Current version: `v24.10.0`", "Node.js 24.x", "at least 7 days ago", "uv: uv 0.13.9", "```text\ngit 1.2.3\n```"} {
+	for _, want := range []string{"# Lumiqot environment", "Current version: `v24.10.0`", "Node.js 24.x", "at least 7 days ago", "uv: uv 0.13.9", "On PATH: `git`, `fd`.", "Not found: `docker`.", "dpkg -s PACKAGE"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("rendered document missing %q: %s", want, got)
 		}
+	}
+	if !strings.HasPrefix(got, "# Lumiqot environment\n") {
+		t.Fatalf("rendered document does not start with its heading: %q", got[:min(len(got), 40)])
+	}
+	if strings.Contains(got, "git 1.2.3") || strings.Contains(got, "apt packages") {
+		t.Fatal("rendered document still lists apt packages")
+	}
+	if strings.Count(got, "7 days ago") != 1 {
+		t.Fatalf("release policy should be stated once: %s", got)
 	}
 	if strings.Contains(got, "LUMIQOT-AUTO-UPDATE") {
 		t.Fatal("template marker leaked into the rendered document")
@@ -97,7 +106,7 @@ func TestEnvironmentUnavailable(t *testing.T) {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(filepath.Join(home, ".local", "share", "lumiqot", "docs", "ENVIRONMENT.md"))
-		if err != nil || !strings.Contains(string(data), "Shared tool version information is unavailable.") || !strings.Contains(string(data), "Package information is unavailable.") {
+		if err != nil || !strings.Contains(string(data), "Shared tool version information is unavailable.") || !strings.Contains(string(data), "command -v CMD") || strings.Contains(string(data), "On PATH:") {
 			t.Fatalf("missing environment facts were not handled: %s, %v", data, err)
 		}
 	}
@@ -157,13 +166,14 @@ func TestStatusEnvironment(t *testing.T) {
 	write("node", "printf 'v24.10.0\\n'")
 	write("go", "[ \"$1\" = version ] || exit 1\nprintf 'go version go1.27.3 linux/amd64\\n'")
 	write("dpkg-query", "printf 'installed\\tgit 1.2.3\\nconfig-files\\tremoved 4.5.6\\n'")
+	write("fdfind", "exit 0")
 	t.Setenv("PATH", bin)
 	value, err := statusEnvironment(context.Background(), bin)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := value.(environmentStatus)
-	if got.ManagedBin != bin || got.Languages[1].Version != "v24.10.0" || got.Languages[2].Version != "go version go1.27.3 linux/amd64" || got.Languages[2].Source != "manager" || got.Languages[6].State != "missing" || got.AptPackages != "git 1.2.3\n" {
+	if got.ManagedBin != bin || got.Languages[1].Version != "v24.10.0" || got.Languages[2].Version != "go version go1.27.3 linux/amd64" || got.Languages[2].Source != "manager" || got.Languages[6].State != "missing" || got.AptPackages != "git 1.2.3\n" || len(got.Commands) != len(commonCommands) || got.Commands[0].Name != "git" || got.Commands[0].Path != "" || got.Commands[6].Name != "fd" || got.Commands[6].Path != filepath.Join(bin, "fdfind") {
 		t.Fatalf("unexpected managed environment facts: %+v", got)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -218,11 +228,11 @@ func TestRuntimeGuidanceByStateAndOwner(t *testing.T) {
 	for _, tc := range []struct {
 		name, id, state, source, want, absent string
 	}{
-		{"managed", "go", "installed", "manager", "Manager controls this shared installation", "Not detected."},
-		{"missing", "ruby", "missing", "", "Not detected.", "Current version:"},
-		{"unselected", "dotnet", "not-selected", "mise", "no executable is currently selected", "Not detected."},
-		{"broken", "java", "error", "external", "version check failed", "Not detected."},
-		{"unknown", "node", "unknown", "", "installed-version inventory failed", "Not detected."},
+		{"managed", "go", "installed", "manager", "Manager controls this shared installation", "### Not detected"},
+		{"missing", "ruby", "missing", "", "### Not detected\n\nUnless the user or project specifies another method, install these with the\ncommand shown and record the selected version in the project. Install rustup\nfrom `https://rustup.rs` first if it is missing.\n\n- Fixture runtime: `mise use ruby@VERSION`\n", "### Fixture runtime"},
+		{"unselected", "dotnet", "not-selected", "mise", "no executable is currently selected", "### Not detected"},
+		{"broken", "java", "error", "external", "version check failed", "### Not detected"},
+		{"unknown", "node", "unknown", "", "installed-version inventory failed", "### Not detected"},
 		{"external", "go", "installed", "external", "installer could not be identified", "Manager controls this shared installation"},
 		{"mise rust", "rust", "installed", "mise", "mise use rust@VERSION", "rustup toolchain install"},
 	} {

@@ -24,9 +24,10 @@ The same update rule applies to `~/.config/lumiqot/ENVIRONMENT-template.md`.
 Lumiqot renders it to `~/.local/share/lumiqot/docs/ENVIRONMENT.md` during
 status refresh. Remove its first line before customizing environment or
 installation policies. It receives the status JSON and `.home`; managed
-tool versions and installed apt packages are under
+tool versions and common command paths are under
 `.components.environment.value.versions` and
-`.components.environment.value.aptPackages`. Rendering errors appear in
+`.components.environment.value.commands`. The installed apt package list in
+`.components.environment.value.aptPackages` is deprecated and will be removed. Rendering errors appear in
 `environmentError` and leave the previous document in place.
 
 Language-specific versions, installation sources, mise inventory, and probe

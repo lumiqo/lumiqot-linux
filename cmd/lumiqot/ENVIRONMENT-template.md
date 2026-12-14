@@ -1,7 +1,6 @@
 {{/* LUMIQOT-AUTO-UPDATE: This template is updated automatically. Remove this line before editing to keep your changes. */ -}}
-{{- $environment := false }}
-{{- with .components }}{{ with index . "environment" }}{{ if eq .state "available" }}{{ $environment = .value }}{{ end }}{{ end }}{{ end }}
-
+{{- $environment := false -}}
+{{- with .components }}{{ with index . "environment" }}{{ if eq .state "available" }}{{ $environment = .value }}{{ end }}{{ end }}{{ end -}}
 # Lumiqot environment
 
 ## Common policy
@@ -23,7 +22,14 @@
 Mise inventory check: {{ $environment.inventoryError }}. A missing executable
 alone does not establish that a runtime is uninstalled.
 {{- end }}
+{{- $missing := "" }}
 {{- range $environment.languages }}
+{{- if eq .state "missing" }}
+{{- $install := printf "mise use %s@VERSION" .id }}
+{{- if eq .id "python" }}{{ $install = "uv python install VERSION" }}
+{{- else if eq .id "rust" }}{{ $install = "rustup toolchain install VERSION" }}{{ end }}
+{{- $missing = printf "%s\n- %s: `%s`" $missing .name $install }}
+{{- else }}
 
 ### {{ .name }}
 {{- if eq .state "installed" }}
@@ -31,16 +37,10 @@ alone does not establish that a runtime is uninstalled.
 - Current version: `{{ .version }}`.
 - Executable: `{{ .path }}`; installation source: {{ .source }}.
 {{- if eq .source "manager" }}
-- Manager controls this shared installation. Update it with
-  `sudo lumiqo-manager reconcile --apply --environment-only` (this also updates
-  or repairs other managed environment components).
-{{- if and $environment.policy (eq .id "node") }}
-- Automatic selection: latest stable Node.js {{ $environment.policy.nodeMajor }}.x
-  published at least {{ $environment.policy.minimumReleaseAgeDays }} days ago.
-{{- else if and $environment.policy (eq .id "go") }}
-- Automatic selection: latest stable Go {{ $environment.policy.goMajor }}.x
-  published at least {{ $environment.policy.minimumReleaseAgeDays }} days ago.
-{{- end }}
+- Manager controls this shared installation and updates it automatically
+  (see the release policy below). To update it now, run
+  `sudo lumiqo-manager reconcile --apply --environment-only`; this also
+  updates or repairs other managed environment components.
 - To use a different version for one project, select it with mise and save that
   selection in the project; leave the shared installation in place.
 {{- else if eq .source "ubuntu" }}
@@ -62,10 +62,6 @@ alone does not establish that a runtime is uninstalled.
 
 - No executable was found, and the installed-version inventory failed.
   Check the existing installation before treating this language as absent.
-{{- else }}
-
-- Not detected. Unless the user or project specifies another method, use the
-  recommended installation method below.
 {{- end }}
 {{- with .installations }}
 - Mise installations (not all are necessarily selected):
@@ -87,7 +83,6 @@ alone does not establish that a runtime is uninstalled.
   `rustup toolchain install VERSION` and select it in `rust-toolchain.toml`.
   Update a floating stable toolchain with `rustup update stable`; for a pinned
   project, install and record the desired new toolchain instead.
-- If rustup itself is missing, install it from `https://rustup.rs` first.
 {{- end }}
 {{- else }}
 - Project installation or update: `mise use {{ .id }}@VERSION`.
@@ -103,6 +98,16 @@ alone does not establish that a runtime is uninstalled.
 {{- end }}
 {{- end }}
 {{- end }}
+{{- end }}
+{{- if $missing }}
+
+### Not detected
+
+Unless the user or project specifies another method, install these with the
+command shown and record the selected version in the project. Install rustup
+from `https://rustup.rs` first if it is missing.
+{{ $missing }}
+{{- end }}
 {{- else }}
 
 Runtime detection is unavailable. Check installed versions before installing
@@ -116,25 +121,22 @@ or updating runtimes.
   overrides can change this schedule.
 - When the timer is active, Updater updates Manager if needed, then runs
   `reconcile --apply`. Worker does not need to be enabled.
-- Manager-managed Node.js and Go follow the release policy reported above.
-  uv, mise, and DuckDB follow versions pinned in Manager's recipe; they are not
-  independently upgraded to their latest releases on each check.
 {{- if and $environment $environment.policy }}
-- Shared runtime policy: Node.js {{ $environment.policy.nodeMajor }}.x and
-  Go {{ $environment.policy.goMajor }}.x; stable releases must be at least
-  {{ $environment.policy.minimumReleaseAgeDays }} days old. This policy does
-  not change a user-selected runtime shown above.
+- Manager-managed Node.js and Go follow this release policy: the latest stable
+  release of Node.js {{ $environment.policy.nodeMajor }}.x and Go {{ $environment.policy.goMajor }}.x published at least {{ $environment.policy.minimumReleaseAgeDays }} days ago.
+  The policy does not change a user-selected runtime shown above.
 {{- else }}
 - The installed Manager's runtime policy could not be read. Inspect its
   environment recipe before assuming a major-version pin or release-age rule.
 {{- end }}
+- uv, mise, and DuckDB follow versions pinned in Manager's recipe; they are not
+  independently upgraded to their latest releases on each check.
 - Project-selected runtimes, project dependencies, and the shared Python
   workspace are not automatically upgraded by this process.
 {{- with .components }}
 {{- with index . "updater" }}
 {{- if eq .state "available" }}
-- Updater timer now: active state `{{ index .value "timerActive" }}`;
-  unit-file state `{{ index .value "timerEnabled" }}`.
+- Updater timer now: active state `{{ index .value "timerActive" }}`; unit-file state `{{ index .value "timerEnabled" }}`.
 {{- else }}
 - The current Updater timer state could not be checked.
 {{- end }}
@@ -153,12 +155,27 @@ or updating runtimes.
 Shared tool version information is unavailable.
 {{- end }}
 
-## Installed apt packages
-{{- if and $environment $environment.aptPackages }}
-
-```text
-{{ $environment.aptPackages }}```
-{{- else }}
-
-Package information is unavailable.
+## Common commands
+{{- $commands := false }}{{ if $environment }}{{ $commands = index $environment "commands" }}{{ end }}
+{{- if $commands }}
+{{- $found := "" }}{{ $absent := "" }}
+{{- range $commands }}
+{{- if .path }}{{ $found = printf "%s%s`%s`" $found (or (and $found ", ") "") .name }}
+{{- else }}{{ $absent = printf "%s%s`%s`" $absent (or (and $absent ", ") "") .name }}
 {{- end }}
+{{- end }}
+{{- if $found }}
+
+- On PATH: {{ $found }}.
+{{- end }}
+{{- if $absent }}
+{{- if not $found }}
+{{ end }}
+- Not found: {{ $absent }}.
+{{- end }}
+{{- else }}
+{{ end }}
+- Check other commands with `command -v CMD` and Ubuntu packages with
+  `dpkg -s PACKAGE` before assuming they are missing.
+- Install system packages with `sudo apt-get install -y PACKAGE` only when no
+  project-local or user-level method (uv, mise, npm) fits.

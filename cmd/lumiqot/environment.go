@@ -39,13 +39,33 @@ type runtimePolicy struct {
 	MinimumReleaseAgeDays int `json:"minimumReleaseAgeDays"`
 }
 
+type commandStatus struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+// commonCommands lists general-purpose commands whose availability agents
+// often need to know. Alternatives cover Ubuntu's renamed binaries.
+var commonCommands = []struct {
+	name         string
+	alternatives []string
+}{
+	{"git", nil}, {"gh", nil}, {"docker", nil}, {"curl", nil}, {"jq", nil},
+	{"rg", nil}, {"fd", []string{"fdfind"}}, {"sqlite3", nil}, {"make", nil},
+	{"gcc", nil}, {"cmake", nil}, {"ffmpeg", nil}, {"blender", nil},
+	{"zstd", nil}, {"7z", nil},
+}
+
 type environmentStatus struct {
 	ManagedBin     string            `json:"managedBin"`
 	Versions       map[string]string `json:"versions"`
 	Languages      []languageStatus  `json:"languages"`
 	Policy         *runtimePolicy    `json:"policy"`
 	InventoryError string            `json:"inventoryError"`
-	AptPackages    string            `json:"aptPackages"`
+	Commands       []commandStatus   `json:"commands"`
+	// Deprecated: the default template no longer renders the package list.
+	// Kept so customized templates that reference it continue to render.
+	AptPackages string `json:"aptPackages"`
 }
 
 // Probe outside the caller's project so version checks cannot select/download
@@ -217,6 +237,16 @@ func statusEnvironment(ctx context.Context, bin string) (any, error) {
 				status.Versions[name] = value
 			}
 		}
+	}
+	for _, command := range commonCommands {
+		found := commandStatus{Name: command.name}
+		for _, name := range append([]string{command.name}, command.alternatives...) {
+			if path, err := exec.LookPath(name); err == nil {
+				found.Path = path
+				break
+			}
+		}
+		status.Commands = append(status.Commands, found)
 	}
 	pending.Wait()
 	if data, err := environmentCommand(ctx, "dpkg-query", "-W", "-f=${db:Status-Status}\t${binary:Package} ${Version}\n"); err == nil {
