@@ -74,3 +74,62 @@ func TestSignInURLRejectsInvalidURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestSignInURLMapsLoopbackGiteaURL(t *testing.T) {
+	const gitea = "https://gitea.example.test/user/oauth2/lumiqot/callback"
+	cases := []struct{ name, raw, want string }{
+		{"issue", "http://127.0.0.1:3031/lumiqo/example/issues/123",
+			"--host gitea.example.test --path /user/oauth2/lumiqot?redirect_to=%2Flumiqo%2Fexample%2Fissues%2F123"},
+		{"query and fragment", "http://127.0.0.1:3031/lumiqo/example/pulls?state=all#issuecomment-5",
+			"--host gitea.example.test --path /user/oauth2/lumiqot?redirect_to=%2Flumiqo%2Fexample%2Fpulls%3Fstate%3Dall%23issuecomment-5"},
+		{"root", "http://127.0.0.1:3031/",
+			"--host gitea.example.test --path /user/oauth2/lumiqot?redirect_to=%2F"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := &fakeGiteaWeb{t: t, clients: []gatewayOIDCClient{{ID: "gitea", RedirectURI: gitea}}}
+			var out, warn bytes.Buffer
+			if err := f.web().signInURL(context.Background(), c.raw, &out, &warn); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.calls[len(f.calls)-1]; got != "gateway session issue "+c.want {
+				t.Fatalf("issued %q", got)
+			}
+			if n := strings.Count(strings.Join(f.calls, "\n"), "oidc client list"); n != 1 {
+				t.Fatalf("listed OIDC clients %d times: %v", n, f.calls)
+			}
+			if warn.Len() != 0 {
+				t.Fatalf("warning %q", warn.String())
+			}
+		})
+	}
+}
+
+func TestSignInURLRejectsUnmappedLoopbackURLs(t *testing.T) {
+	const gitea = "https://gitea.example.test/user/oauth2/lumiqot/callback"
+	cases := []struct {
+		name, raw string
+		clients   []gatewayOIDCClient
+		usage     bool
+	}{
+		{"other port", "http://127.0.0.1:8080/x", []gatewayOIDCClient{{ID: "gitea", RedirectURI: gitea}}, true},
+		{"no port", "http://127.0.0.1/x", []gatewayOIDCClient{{ID: "gitea", RedirectURI: gitea}}, true},
+		{"userinfo", "http://user@127.0.0.1:3031/x", []gatewayOIDCClient{{ID: "gitea", RedirectURI: gitea}}, true},
+		{"gitea web disabled", "http://127.0.0.1:3031/x", nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := &fakeGiteaWeb{t: t, clients: c.clients}
+			var out, warn bytes.Buffer
+			err := f.web().signInURL(context.Background(), c.raw, &out, &warn)
+			if err == nil || errors.Is(err, errUsage) != c.usage {
+				t.Fatalf("error %v", err)
+			}
+			for _, call := range f.calls {
+				if strings.HasPrefix(call, "gateway session issue") {
+					t.Fatalf("issued a session: %v", f.calls)
+				}
+			}
+		})
+	}
+}

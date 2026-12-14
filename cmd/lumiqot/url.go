@@ -16,7 +16,8 @@ const urlUsage = `  lumiqot url URL
 
 // urlCommand prints a one-time Gateway sign-in URL that opens an internal
 // HTTPS URL. A browser that already has a Gateway session for the host goes
-// straight to the destination.
+// straight to the destination. A loopback managed Gitea URL, as returned to
+// internal clients, is mapped to the Gitea web host.
 func urlCommand(args []string) error {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Print("Usage:\n" + urlUsage)
@@ -87,12 +88,55 @@ func giteaDestination(path, fragment string) string {
 	return "/user/oauth2/" + giteaAuthSource + "?redirect_to=" + url.QueryEscape(path)
 }
 
+// isLoopbackGiteaURL reports whether raw looks like a managed Gitea URL seen
+// by internal clients, which use loopback HTTP.
+func isLoopbackGiteaURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "http" && u.Hostname() == "127.0.0.1"
+}
+
+// publicGiteaURL maps a loopback managed Gitea URL to the Gitea web host and
+// returns that host with the mapped URL.
+func (w *giteaWeb) publicGiteaURL(ctx context.Context, raw string) (string, string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.User != nil || u.Port() == "" {
+		return "", "", fmt.Errorf("%w: supply a managed Gitea URL such as http://127.0.0.1:PORT/PATH", errUsage)
+	}
+	status, err := w.status(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	base, err := url.Parse(status.URL)
+	if err != nil || base.Scheme != "http" || base.Hostname() != "127.0.0.1" || base.Port() == "" {
+		return "", "", errors.New("Managed Gitea must listen on a loopback HTTP URL")
+	}
+	if u.Port() != base.Port() {
+		return "", "", fmt.Errorf("%w: %s is not the managed Gitea URL %s", errUsage, u.Host, base.Host)
+	}
+	host := w.giteaHost(ctx)
+	if host == "" {
+		return "", "", errors.New("Gitea web access is not enabled; run lumiqot gitea web enable --host HOST")
+	}
+	u.Scheme, u.Host = "https", host
+	return host, u.String(), nil
+}
+
 func (w *giteaWeb) signInURL(ctx context.Context, raw string, out, warn io.Writer) error {
+	giteaHost := ""
+	if isLoopbackGiteaURL(raw) {
+		var err error
+		if giteaHost, raw, err = w.publicGiteaURL(ctx, raw); err != nil {
+			return err
+		}
+	}
 	host, path, fragment, err := parseSessionTarget(raw)
 	if err != nil {
 		return err
 	}
-	if host == w.giteaHost(ctx) {
+	if giteaHost == "" {
+		giteaHost = w.giteaHost(ctx)
+	}
+	if host == giteaHost {
 		path = giteaDestination(path, fragment)
 	} else if fragment != "" {
 		fmt.Fprintln(warn, "lumiqot: warning: the URL fragment is dropped; Gateway destinations cannot include one")

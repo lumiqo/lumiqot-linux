@@ -574,7 +574,9 @@ internal `https://` URL on a Gateway session host, for example
 that already has a Gateway session goes straight to the URL. For the Gitea web
 host, the link starts Gitea's `lumiqot` sign-in with the URL in `redirect_to`,
 so the browser is signed in to Gitea and lands on the URL without further
-interaction. Treat the link as a credential.
+interaction. A managed Gitea URL seen by internal clients, such as
+`http://127.0.0.1:PORT/lumiqo/example/issues/123`, is mapped to the Gitea web
+host when its port matches the managed Gitea. Treat the link as a credential.
 
 Each service has a private preference file at
 `$HOME/.local/state/lumiqot/services/<service>`. The CLI writes it atomically
