@@ -463,6 +463,10 @@ systemd with cgroup v2 and passwordless sudo for that user. PDF extraction uses
 
 Host listens on the service user's private runtime socket. It has no authentication
 and grants file and command access as that user. Keep the runtime directory private.
+For event subscriptions the Host user unit optionally loads Manager's
+`NATS_URL` and `NATS_TOKEN` from `/etc/lumiqo/nats/clients/%U.env` (%U is the
+numeric service UID). Restart Host after changing this file. Other Host APIs
+remain available without NATS.
 Check both direct HTTP and the stdio bridge after installation or an update.
 Both requests should return `{"ok":true}`.
 

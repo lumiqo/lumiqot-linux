@@ -7,6 +7,7 @@ UMask=0077
 WorkingDirectory=%h
 Environment=HOME=%h
 Environment=PATH=/opt/lumiqo/environment/current/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=-/etc/lumiqo/nats/clients/%U.env
 ExecCondition=/opt/lumiqo/distribution/current/bin/lumiqot service check-enabled host
 ExecStart=/opt/lumiqo/distribution/current/bin/lumiqot-host serve --listen unix://%t/lumiqot-host.sock
 TimeoutStopSec=30s
