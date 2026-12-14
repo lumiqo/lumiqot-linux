@@ -24,12 +24,16 @@ func TestWorkflowCLI(t *testing.T) {
 		return cmd
 	}
 	if out, err := command("--help").CombinedOutput(); err != nil ||
-		!strings.Contains(string(out), "install < workflow.py") || !strings.Contains(string(out), "PEP 723") {
+		!strings.Contains(string(out), "install < workflow.py") || !strings.Contains(string(out), "PEP 723") ||
+		!strings.Contains(string(out), "workflow trace NAME --run ID [--json]") {
 		t.Fatalf("help: %q, %v", out, err)
 	}
 	for _, args := range [][]string{
 		{"submit", "--input"}, {"submit", "extra"}, {"submit", "--input", "1", "x"},
 		{"install", "owner/repo"}, {"install", "--resume", "demo"},
+		{"trace", "demo"}, {"trace", "--run", "run-1"}, {"trace", "demo", "--run"},
+		{"trace", "demo", "--run", "7"}, {"trace", "demo", "--run", "run-1", "--run", "run-2"},
+		{"trace", "demo", "--run", "run-1", "--lines", "5"},
 		{"info"}, {"run"}, {"status"}, {"logs", "demo", "--lines", "0"}, {"list", "demo"}, {"uninstall"}, {"uninstall", "demo", "--json"},
 	} {
 		out, err := command(args...).Output()
@@ -76,6 +80,26 @@ func TestParseManage(t *testing.T) {
 	for _, c := range bad {
 		if _, err := parseManage(c.command, c.args); err == nil {
 			t.Errorf("%s %v accepted", c.command, c.args)
+		}
+	}
+}
+
+func TestWorkflowControlArgs(t *testing.T) {
+	for _, tc := range []struct {
+		cli, sdk string
+	}{
+		{"trace demo --run run-2", "trace --run run-2"},
+		{"trace demo --run run-2 --json", "trace --run run-2 --json"},
+		{"status demo --run run-2 --json", "status --run run-2"},
+		{"status demo", "status"},
+	} {
+		args := strings.Fields(tc.cli)
+		opts, err := parseManage(args[0], args[1:])
+		if err != nil {
+			t.Fatalf("%s: %v", tc.cli, err)
+		}
+		if got := opts.controlArgs(args[0]); opts.name != "demo" || !slices.Equal(got, strings.Fields(tc.sdk)) {
+			t.Errorf("%s: workflow %q, SDK args %q, want demo and %q", tc.cli, opts.name, got, tc.sdk)
 		}
 	}
 }

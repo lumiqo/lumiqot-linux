@@ -19,6 +19,7 @@ The installer creates a private `workflow/NAME` repository containing the input 
 lumiqot workflow run NAME < input.json   # prints {"run_id":"run-1",...}; does not wait
 lumiqot workflow list [--json]
 lumiqot workflow status NAME [--run run-1] [--json]
+lumiqot workflow trace NAME --run ID [--json]
 lumiqot workflow logs NAME [--run run-1] [--lines 200]
 ```
 

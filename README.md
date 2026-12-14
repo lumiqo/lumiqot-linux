@@ -312,6 +312,7 @@ artifacts and the configured writable related repositories.
 ```sh
 lumiqot workflow list [--json]                    # installed workflows and service state
 lumiqot workflow status NAME [--run ID] [--json]  # latest run, or one run
+lumiqot workflow trace NAME --run ID [--json]
 lumiqot workflow logs NAME [--run ID] [--lines N] # service journal, optionally one run
 ```
 

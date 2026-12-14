@@ -26,9 +26,9 @@ func parseManage(command string, args []string) (manageOptions, error) {
 	bad := fmt.Errorf("%w: see lumiqot workflow --help", errUsage)
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
-		case a == "--json" && (command == "list" || command == "status"):
+		case a == "--json" && (command == "list" || command == "status" || command == "trace"):
 			o.json = true
-		case a == "--run" && (command == "status" || command == "logs") && i+1 < len(args) && o.run == "":
+		case a == "--run" && (command == "status" || command == "trace" || command == "logs") && i+1 < len(args) && o.run == "":
 			i++
 			o.run = args[i]
 			if !workflow.RunIDPattern.MatchString(o.run) {
@@ -50,7 +50,22 @@ func parseManage(command string, args []string) (manageOptions, error) {
 	if (command == "list") != (o.name == "") {
 		return o, bad
 	}
+	if command == "trace" && o.run == "" {
+		return o, fmt.Errorf("%w: trace requires --run ID", errUsage)
+	}
 	return o, nil
+}
+
+func (o manageOptions) controlArgs(command string) []string {
+	args := []string{command}
+	if o.run != "" {
+		args = append(args, "--run", o.run)
+	}
+	// status always returns JSON. The SDK formats trace output itself.
+	if command == "trace" && o.json {
+		args = append(args, "--json")
+	}
+	return args
 }
 
 func workflowManage(args []string) error {
@@ -86,16 +101,12 @@ func workflowManage(args []string) error {
 			fmt.Printf("%s\t%s\t%s\t%s\n", e.Name, e.Status, e.Service, e.Description)
 		}
 		return nil
-	case "status":
-		args := []string{"status"}
-		if opts.run != "" {
-			args = append(args, "--run", opts.run)
-		}
-		out, err := workflow.Control(ctx, home, opts.name, args, nil)
+	case "status", "trace":
+		out, err := workflow.Control(ctx, home, opts.name, opts.controlArgs(command), nil)
 		if err != nil {
 			return err
 		}
-		if opts.json {
+		if command == "trace" || opts.json {
 			_, err = os.Stdout.Write(out)
 			return err
 		}
