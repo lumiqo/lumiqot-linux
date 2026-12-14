@@ -32,7 +32,7 @@ const usage = `Usage:
   lumiqot gateway worker-webhook register --secret-file FILE --installation ID
   lumiqot lifecycle {drain|stop|start|restart|status} [--timeout SECONDS] [--json]
 ` + giteaWebUsage + urlUsage + `
-Services: worker, librarian, remote, gateway (librarian and remote enabled by default)
+Services: worker, librarian, remote, host, gateway (librarian, remote and host enabled by default)
 Service enable and disable save intent. Lifecycle commands preserve intent.
 Use --json with status.
 `

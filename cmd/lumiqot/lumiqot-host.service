@@ -1,0 +1,17 @@
+[Unit]
+Description=Lumiqot Host
+
+[Service]
+Type=exec
+UMask=0077
+WorkingDirectory=%h
+Environment=HOME=%h
+Environment=PATH=/opt/lumiqo/environment/current/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecCondition=/opt/lumiqo/distribution/current/bin/lumiqot service check-enabled host
+ExecStart=/opt/lumiqo/distribution/current/bin/lumiqot-host serve --listen unix://%t/lumiqot-host.sock
+TimeoutStopSec=30s
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

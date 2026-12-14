@@ -18,14 +18,14 @@ var remoteUnitFile []byte
 const remoteUnit = "lumiqot-remote.service"
 
 func remoteReady(ctx context.Context, state unitState) (bool, error) {
-	return mcpSocketReady(ctx, state, "Remote", "../libexec/lumiqot/lumiqo-remote", "lumiqot-remote/mcp.sock")
+	return serviceSocketReady(ctx, state, "Remote", "../libexec/lumiqot/lumiqo-remote", "lumiqot-remote/mcp.sock")
 }
 
 func startRemote(ctx context.Context) error {
-	return startMCPUnit(ctx, remoteUnit, remoteUnitFile, remoteReady)
+	return startSocketUnit(ctx, remoteUnit, remoteUnitFile, remoteReady)
 }
 
-func mcpSocketReady(ctx context.Context, state unitState, name, binary, socket string) (bool, error) {
+func serviceSocketReady(ctx context.Context, state unitState, name, binary, socket string) (bool, error) {
 	if err := verifyServiceExecutable(state.pid, name, binary); err != nil {
 		return false, err
 	}
@@ -42,7 +42,7 @@ func mcpSocketReady(ctx context.Context, state unitState, name, binary, socket s
 	return true, nil
 }
 
-func startMCPUnit(ctx context.Context, unit string, contents []byte, probe func(context.Context, unitState) (bool, error)) error {
+func startSocketUnit(ctx context.Context, unit string, contents []byte, probe func(context.Context, unitState) (bool, error)) error {
 	if err := startUnit(ctx, unit, contents); err != nil {
 		return err
 	}

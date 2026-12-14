@@ -145,3 +145,23 @@ func TestPreferenceRequestWaitsForPackageTransaction(t *testing.T) {
 		t.Fatalf("queued preference failed to persist: %t, %v", enabled, err)
 	}
 }
+
+func TestHostDefaultAndSavedPreference(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, s := range services {
+		if s.name != "host" {
+			continue
+		}
+		if err := serviceCommand([]string{"check-enabled", "host"}); err != nil {
+			t.Fatalf("Host should start on first install: %v", err)
+		}
+		if err := s.setEnabled(false); err != nil {
+			t.Fatal(err)
+		}
+		if err := serviceCommand([]string{"check-enabled", "host"}); err == nil {
+			t.Fatal("Host ignored saved disabled preference")
+		}
+		return
+	}
+	t.Fatal("Host missing from service manifest")
+}

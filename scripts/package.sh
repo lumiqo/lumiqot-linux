@@ -2,8 +2,8 @@
 set -euo pipefail
 export GOWORK=off
 
-if [[ $# != 17 || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT" >&2
+if [[ ( $# != 17 && $# != 19 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT]" >&2
     exit 2
 fi
 version=$1
@@ -23,6 +23,14 @@ linkdex_repo=$(cd -- "${14}" && pwd)
 linkdex_ref=${15}
 sdk_repo=$(cd -- "${16}" && pwd)
 sdk_ref=${17}
+# Older deploy-linux callers supply only the eight original dependency pairs.
+if [[ $# == 19 ]]; then
+    host_repo=$(cd -- "${18}" && pwd)
+    host_ref=${19}
+else
+    host_repo=$(cd -- "$sdk_repo/../lumiqot-host" && pwd)
+    host_ref=79171cff76b20d86da36a3ee8c987b9780e63a6e
+fi
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
@@ -30,7 +38,7 @@ output=$(realpath -- "$output")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
 mkdir -p "$build_dir/worker" "$build_dir/gateway" "$build_dir/librarian" \
-    "$build_dir/remote" "$build_dir/closed" "$build_dir/runner" "$build_dir/linkdex" "$build_dir/sdk"
+    "$build_dir/remote" "$build_dir/closed" "$build_dir/runner" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
 copy_source() {
     local repo=$1 ref=$2 destination=$3 commit
     if [[ $ref == WORKTREE ]]; then
@@ -51,6 +59,7 @@ copy_source "$remote_repo" "$remote_ref" "$build_dir/remote"
 copy_source "$closed_repo" "$closed_ref" "$build_dir/closed"
 copy_source "$runner_repo" "$runner_ref" "$build_dir/runner"
 copy_source "$linkdex_repo" "$linkdex_ref" "$build_dir/linkdex"
+copy_source "$host_repo" "$host_ref" "$build_dir/host"
 copy_source "$sdk_repo" "$sdk_ref" "$build_dir/sdk"
 
 if [[ ! -f "$build_dir/worker/cmd/lumiqo-result-mcp/main.go" ]]; then
@@ -235,6 +244,12 @@ for arch in amd64 arm64; do
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/libexec/lumiqot/agent-tools/workflow-results-check" .
         copy_module_licenses . "$package/licenses/workflow-results-check"
+    )
+    (
+        cd "$build_dir/host"
+        go build -trimpath -buildvcs=false -ldflags="-s -w" \
+            -o "$package/bin/lumiqot-host" .
+        copy_module_licenses . "$package/licenses/host"
     )
     cp cmd/lumiqot/services.json "$package/services.json"
     mkdir -p "$package/share/lumiqot"

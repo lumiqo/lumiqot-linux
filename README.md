@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Librarian, Remote, Gateway, Closed CLI, Runner CLI, Linkdex CLI, and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Librarian, Remote, Host, Gateway, Closed CLI, Runner CLI, Linkdex CLI, and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -11,11 +11,15 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/gateway GATEWAY_COMMIT /path/to/librarian LIBRARIAN_COMMIT \
     /path/to/remote REMOTE_COMMIT /path/to/closed CLOSED_COMMIT \
     /path/to/runner RUNNER_COMMIT /path/to/linkdex LINKDEX_COMMIT \
-    /path/to/lumiqot-workflow-sdk-python WORKFLOW_SDK_COMMIT
+    /path/to/lumiqot-workflow-sdk-python WORKFLOW_SDK_COMMIT \
+    /path/to/lumiqot-host HOST_COMMIT
 ```
 
 Build on Linux with Go 1.26 or newer, Python 3.11 or newer, Git, and tar.
-The script archives the nine input commits, builds for Linux amd64 and arm64,
+Use a Host commit with Unix socket support. For older deploy-linux callers that
+omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63a6e`
+from a `lumiqot-host` checkout beside the Workflow SDK.
+The script archives the dependency commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
 the active symlink. The Worker source also provides `lumiqo-result-mcp`, a static stdio MCP server installed beside Worker under `libexec/lumiqot/`; Worker launches it for Pi result submission. The installed Gateway is available at
@@ -450,12 +454,24 @@ and extended attributes are ignored. Lifecycle protocol 2 is required by the mat
 ## Service management and lifecycle protocol 2
 
 Run these commands as the service user (`lumiqo`) in its systemd user
-session. Librarian and Remote start automatically on first install. The defaults
+session. Librarian, Remote and Host start automatically on first install. The defaults
 apply whenever a service has no saved preference. Explicit preferences survive
 updates.
 Remote's MCP socket is private to the service user. Bash execution requires
 systemd with cgroup v2 and passwordless sudo for that user. PDF extraction uses
 `pdftotext` from `poppler-utils`. Stopping or updating Remote stops active jobs.
+
+Host listens on the service user's private runtime socket. It has no authentication
+and grants file and command access as that user. Keep the runtime directory private.
+Check both direct HTTP and the stdio bridge after installation or an update.
+Both requests should return `{"ok":true}`.
+
+```sh
+sock="${XDG_RUNTIME_DIR:?}/lumiqot-host.sock"
+curl -fsS --unix-socket "$sock" http://localhost/lumiqot/host/health
+printf 'GET /lumiqot/host/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' |
+    /opt/lumiqo/distribution/current/bin/lumiqot-host bridge --target "unix://$sock"
+```
 
 Worker and Gateway are disabled by default. Configure their credentials before
 enabling them. The managed Gateway reads
@@ -473,6 +489,9 @@ bundled Gateway's `init` command.
 | `lumiqot service enable remote` | 60 seconds | Save the enabled preference and wait for the Remote MCP socket. |
 | `lumiqot service disable remote` | 120 seconds | Save the disabled preference and stop Remote and its jobs. |
 | `lumiqot service status remote --json` | 8 seconds | Report Remote intent, actual state, and health. |
+| `lumiqot service enable host` | 60 seconds | Save the enabled preference and wait for the Host socket. |
+| `lumiqot service disable host` | 120 seconds | Save the disabled preference and stop Host. |
+| `lumiqot service status host --json` | 8 seconds | Report Host intent, actual state, and health. |
 | `lumiqot service enable gateway` | 60 seconds | Save the enabled preference and wait for Gateway readiness. |
 | `lumiqot service disable gateway` | 120 seconds | Save the disabled preference and stop the Gateway. |
 | `lumiqot service status gateway --json` | 8 seconds | Report Gateway intent, actual state, and health. |
@@ -667,7 +686,7 @@ when the command is available. `agent-tools/` holds only commands meant for agen
 Worker adds that directory, not the rest of `libexec/lumiqot/`, to the agent `PATH`.
 Docker runtimes need the command in the image or mounted by Worker.
 
-`scripts/package.sh` takes the SDK repository and commit as its last two arguments and
+`scripts/package.sh` takes the SDK repository and commit after the Linkdex pair and
 refuses to produce a release when that source lacks the command or its `--json`,
 `--definition`, `--no-definition` options and `LUMIQO_ARTIFACT_*` defaults.
 `lumiqot-project` deployment scripts that call it must pass them.
