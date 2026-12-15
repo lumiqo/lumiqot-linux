@@ -7,10 +7,11 @@
 ## Issue Worker
 
 - The Worker automatically processes open issues in managed repositories that carry exactly one Profile label. GitHub repositories are managed when they have the `lumiqo-managed` topic. Repositories on the private internal Gitea server are managed automatically when issues are enabled and `main` is the default branch; `<repo>+local` repositories are never managed.
+- When creating an issue in a managed repository, assign exactly one appropriate Profile label at creation time, unless the user explicitly requests otherwise.
 {{- $described := false }}{{ $other := false }}
 {{- range . }}{{ if .description }}{{ $described = true }}{{ else }}{{ $other = true }}{{ end }}{{ end }}
 {{- if $described }}
-- When creating an issue in a managed repository, assign exactly one appropriate Profile label by default, unless the user explicitly requests otherwise. This allows the Worker to process the issue automatically. Select the Profile that best fits the work:
+- Select the most appropriate Profile based on the following descriptions:
 {{- range $name, $p := . }}{{ if $p.description }}
   - `{{ $name }}` ({{ $p.harness }}{{ with $p.provider }}, {{ . }}{{ end }}{{ with $p.model }}, {{ . }}{{ end }}): {{ $p.description }}
 {{- if $p.quotaProvider }}{{ with $.components.workerQuota }}{{ if eq .state "available" }}{{ with index .value $p.quotaProvider }}{{ if .windows }} Remaining usage as of {{ .observedAt }}:
