@@ -192,7 +192,13 @@ func ollamaCommand(args []string) error {
 	}
 	model := ""
 	switch action {
-	case "status", "install", "start", "stop", "cancel":
+	case "start", "stop":
+		verb := "enable"
+		if action == "stop" {
+			verb = "disable"
+		}
+		return fmt.Errorf("%w: use lumiqot service %s ollama", errUsage, verb)
+	case "status", "install", "cancel":
 		if len(args) != 1 {
 			return errUsage
 		}
@@ -259,14 +265,6 @@ func ollamaCommand(args []string) error {
 				if err := writeOllamaJob(dir, job); err != nil {
 					return err
 				}
-			}
-		case "start", "stop":
-			verb := "enable"
-			if action == "stop" {
-				verb = "disable"
-			}
-			if err := applySystemService(ctx, "ollama.service", verb, ollamaReady); err != nil {
-				return err
 			}
 		case "delete", "test":
 			if !report.Running {

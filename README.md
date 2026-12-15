@@ -559,8 +559,11 @@ All eight services support `status`, `start`, `stop`, `restart`, `enable`, and
 These commands operate on existing installations. System unit changes use
 noninteractive sudo and affect every user of the host. Stopping NATS or Gitea
 can interrupt dependent jobs. Ollama operations respect the model job lock.
-The older `ollama start` and `ollama stop` commands still change boot settings,
-equivalent to `service enable ollama` and `service disable ollama`.
+Replace `ollama start` and `ollama stop` with `service enable ollama` and
+`service disable ollama` to retain their boot behavior. Run `ollama status`
+afterward for the model and job report. Use `service start gateway` and
+`service stop gateway` for the managed Gateway. The CLI no longer forwards
+`gateway start` or `gateway stop` to the standalone binary.
 
 For these three services, `desired` reflects the system unit's boot setting or
 Docker restart policy. Gitea enable sets `unless-stopped` and starts the
@@ -582,6 +585,9 @@ or `lifecycle restart` restores the saved preferences. Use `service enable` or
 | `lumiqot service start SERVICE` | 60 seconds | Start and verify one service. |
 | `lumiqot service stop SERVICE` | 120 seconds | Stop one service, draining the Worker before stopping it. |
 | `lumiqot service restart SERVICE` | 960 seconds | Stop and then start one service. |
+| `lumiqot service restart worker --if-enabled` | 960 seconds | Restart only if the saved Worker preference is enabled. |
+| `lumiqot service drain worker` | 900 seconds | Pause admission and wait for active jobs to finish. |
+| `lumiqot service resume worker` | 60 seconds | Resume admission on the running Worker without starting any services. |
 | `lumiqot service enable worker` | 60 seconds | Save the enabled preference, start and verify the Worker, and resume admission. |
 | `lumiqot service disable worker` | 120 seconds | Save the disabled preference, drain in-flight work, and stop the Worker. |
 | `lumiqot service status worker --json` | 8 seconds | Report Worker intent, actual state, and health. |

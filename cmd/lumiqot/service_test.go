@@ -256,3 +256,30 @@ func TestServiceList(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkerOnlyActions(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, args := range [][]string{{"resume", "nats"}, {"drain", "gateway"}, {"drain", "worker", "--json"}, {"restart", "ollama", "--if-enabled"}} {
+		if !errors.Is(serviceCommand(args), errUsage) {
+			t.Fatal(args)
+		}
+	}
+	s := services[0]
+	var calls string
+	s.drain = func(context.Context) error { calls += "drain "; return nil }
+	s.stop = func(context.Context) error { calls += "stop "; return nil }
+	s.start = func(context.Context, bool) error { calls += "start "; return nil }
+	ctx := context.Background()
+	if err := s.apply(ctx, "drain"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.apply(ctx, "restart-if-enabled"); err != nil || calls != "drain " {
+		t.Fatal(calls, err)
+	}
+	if err := s.setEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.apply(ctx, "restart-if-enabled"); err != nil || calls != "drain stop start " {
+		t.Fatal(calls, err)
+	}
+}

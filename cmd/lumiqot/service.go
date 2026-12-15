@@ -256,6 +256,10 @@ func serviceCommand(args []string) error {
 			continue
 		}
 		defaults := map[string]int{"start": 60, "stop": 120, "restart": 960, "enable": 60, "disable": 120, "status": 8}
+		if s.name == "worker" {
+			defaults["drain"] = 900
+			defaults["resume"] = 60
+		}
 		seconds, ok := defaults[action]
 		if !ok {
 			return errUsage
@@ -263,6 +267,10 @@ func serviceCommand(args []string) error {
 		flags := flag.NewFlagSet(action, flag.ContinueOnError)
 		timeout := flags.Int("timeout", seconds, "operation deadline in seconds (after acquiring the update lock)")
 		asJSON := flags.Bool("json", false, "emit JSON status")
+		var ifEnabled bool
+		if s.name == "worker" && action == "restart" {
+			flags.BoolVar(&ifEnabled, "if-enabled", false, "skip restart when Worker is disabled")
+		}
 		if err := flags.Parse(args[2:]); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
 				return err
@@ -285,6 +293,9 @@ func serviceCommand(args []string) error {
 			return nil
 		}
 		return mutate(append([]string{"service"}, args...), *timeout, func(ctx context.Context) error {
+			if ifEnabled {
+				return s.apply(ctx, "restart-if-enabled")
+			}
 			return s.apply(ctx, action)
 		})
 	}
@@ -318,12 +329,19 @@ func (s managedService) apply(ctx context.Context, action string) error {
 		return s.converge(ctx)
 	case "stop":
 		return s.stop(ctx)
-	case "start", "restart":
+	case "drain":
+		return s.drain(ctx)
+	case "resume":
+		return resumeWorker(ctx, false)
+	case "start", "restart", "restart-if-enabled":
 		enabled, err := s.enabled()
 		if err != nil {
 			return err
 		}
-		if action == "restart" {
+		if action == "restart-if-enabled" && !enabled {
+			return nil
+		}
+		if action != "start" {
 			if err := s.stop(ctx); err != nil {
 				return err
 			}

@@ -19,10 +19,12 @@ const usage = `Usage:
   lumiqot github-cli set-account-type LOGIN {personal|work|ai}
   lumiqot version
   lumiqot codex-bridge
-` + shortcutUsage + workflowUsage + `  lumiqot ollama {status|install|start|stop|cancel}
+` + shortcutUsage + workflowUsage + `  lumiqot ollama {status|install|cancel}
   lumiqot ollama {pull|delete|test} MODEL
   lumiqot worker fetch-all [--config FILE]
   lumiqot worker push-all [--config FILE] [--dry-run]
+  lumiqot service {drain|resume} worker [--timeout SECONDS]
+  lumiqot service restart worker --if-enabled [--timeout SECONDS]
   lumiqot service list [--json]
   lumiqot service {start|stop|restart} SERVICE [--timeout SECONDS]
   lumiqot service {enable|disable|status} SERVICE [--timeout SECONDS] [--json]

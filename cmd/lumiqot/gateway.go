@@ -138,9 +138,11 @@ func gatewayCLI(args []string) error {
 	if len(args) >= 2 && args[0] == "worker-webhook" && args[1] == "register" {
 		return registerWorkerWebhook(args[2:])
 	}
-	// Keep the positional route path accepted by older versions of the wrapper.
+	if len(args) > 0 && (args[0] == "start" || args[0] == "stop") {
+		return fmt.Errorf("%w: use lumiqot service %s gateway", errUsage, args[0])
+	}
 	if len(args) == 3 && args[0] == "route" && args[1] == "remove" && strings.HasPrefix(args[2], "/") {
-		args = []string{"route", "remove", "--path", args[2]}
+		return fmt.Errorf("%w: use lumiqot gateway route remove --path PATH", errUsage)
 	}
 	path, env, err := gatewayCLISettings()
 	if err != nil {

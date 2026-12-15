@@ -74,6 +74,9 @@ esac
 	if err := stopWorker(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if err := services[0].apply(ctx, "resume"); err == nil || !strings.Contains(err.Error(), "Worker is not running") {
+		t.Fatalf("resume of a stopped Worker: %v", err)
+	}
 	data, err := os.ReadFile(commands)
 	if err != nil || !reflect.DeepEqual(strings.Fields(string(data)), []string{"stop"}) {
 		t.Fatalf("unexpected stop sequence: %q %v", data, err)

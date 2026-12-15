@@ -608,11 +608,18 @@ func startWorker(ctx context.Context, armBoot bool) error {
 	}); err != nil {
 		return err
 	}
+	return resumeWorker(ctx, armBoot)
+}
+
+func resumeWorker(ctx context.Context, armBoot bool) error {
 	// Confirm the service is running the binary paired with this CLI before
 	// enabling admission. In particular, a stale PID cannot satisfy readiness.
 	unit, err := workerState(ctx)
 	if err != nil {
 		return err
+	}
+	if unit.active != "active" {
+		return errors.New("Worker is not running; use lumiqot service start worker")
 	}
 	if err := verifyWorkerExecutable(unit.pid); err != nil {
 		return err
