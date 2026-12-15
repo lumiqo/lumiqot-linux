@@ -31,9 +31,9 @@ func TestServicePreferenceAndConvergence(t *testing.T) {
 			t.Fatalf("unexpected service report: %+v", report)
 		}
 	}
-	check("disabled", "stopped", "not_applicable", true)
-	if err := serviceCommand([]string{"check-enabled", "worker"}); err == nil {
-		t.Fatal("systemd boot guard allowed a fresh Worker")
+	check("enabled", "stopped", "not_applicable", false)
+	if err := serviceCommand([]string{"check-enabled", "worker"}); err != nil {
+		t.Fatal("systemd boot guard rejected a fresh Worker")
 	}
 	for _, enabled := range []bool{true, true, false, false} {
 		if err := s.setEnabled(enabled); err != nil {
@@ -81,6 +81,9 @@ func TestServicePreferenceAndConvergence(t *testing.T) {
 func TestMixedServicePreferencesAndHealth(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	worker := services[0]
+	if err := worker.setEnabled(false); err != nil {
+		t.Fatal(err)
+	}
 	worker.status = func(context.Context) serviceStatus {
 		return serviceStatus{Actual: "stopped", Health: "not_applicable"}
 	}
@@ -109,6 +112,9 @@ func TestPreferenceRequestWaitsForPackageTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := services[0]
+	if err := s.setEnabled(false); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	transaction, err := lockLifecycle(ctx, path)
@@ -207,6 +213,9 @@ func TestManualServiceFailure(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	ctx := context.Background()
 	s := services[0]
+	if err := s.setEnabled(false); err != nil {
+		t.Fatal(err)
+	}
 	failure := errors.New("failed")
 	s.stop = func(context.Context) error { return failure }
 	s.start = func(context.Context, bool) error { t.Fatal("started after failed stop"); return nil }
@@ -266,6 +275,9 @@ func TestWorkerOnlyActions(t *testing.T) {
 	}
 	s := services[0]
 	var calls string
+	if err := s.setEnabled(false); err != nil {
+		t.Fatal(err)
+	}
 	s.drain = func(context.Context) error { calls += "drain "; return nil }
 	s.stop = func(context.Context) error { calls += "stop "; return nil }
 	s.start = func(context.Context, bool) error { calls += "start "; return nil }

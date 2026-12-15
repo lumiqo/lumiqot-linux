@@ -187,6 +187,12 @@ func printQuotaStatus(out io.Writer) error {
 // Worker's own readings without repeating the full status probes. Without a
 // cached status it falls back to a full collection.
 func refreshQuotaStatus() error {
+	return refreshWorkerCache(false)
+}
+
+// Profile changes reuse the cached status so the CLI does not wait for
+// unrelated network probes after the Worker has committed its settings.
+func refreshWorkerCache(profiles bool) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -194,9 +200,16 @@ func refreshQuotaStatus() error {
 	dir := filepath.Join(home, ".cache", "lumiqot")
 	name := filepath.Join(dir, "status.json")
 	if _, err := os.Stat(name); errors.Is(err, os.ErrNotExist) {
+		if profiles {
+			return nil
+		}
 		return collectStatus(io.Discard, nil)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
+	timeout := 55 * time.Second
+	if profiles {
+		timeout = 2 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	lock, err := lockStatus(ctx, dir)
 	if err != nil {
@@ -211,6 +224,9 @@ func refreshQuotaStatus() error {
 	var history statusHistory
 	if err := json.Unmarshal(data, &history); err != nil || history.SchemaVersion != 1 || history.Components == nil {
 		lock.Close()
+		if profiles {
+			return nil
+		}
 		return collectStatus(io.Discard, nil)
 	}
 	settings, settingsErr := readStatusWorkerSettings(filepath.Join(home, ".config", "lumiqot", "worker.json"))
@@ -223,7 +239,16 @@ func refreshQuotaStatus() error {
 		return err
 	}
 	var cached bytes.Buffer
-	if json.Compact(&cached, history.Components["workerQuota"]) == nil && bytes.Equal(cached.Bytes(), quota) {
+	if profiles {
+		if settingsErr != nil {
+			return settingsErr
+		}
+		updated, err := json.Marshal(statusComponent{State: "available", Value: settings})
+		if err != nil {
+			return err
+		}
+		history.Components["workerSettings"] = updated
+	} else if json.Compact(&cached, history.Components["workerQuota"]) == nil && bytes.Equal(cached.Bytes(), quota) {
 		return nil
 	}
 	history.Components["workerQuota"] = quota

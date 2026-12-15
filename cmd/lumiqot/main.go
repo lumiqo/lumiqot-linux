@@ -21,6 +21,9 @@ const usage = `Usage:
   lumiqot codex-bridge
 ` + shortcutUsage + workflowUsage + `  lumiqot ollama {status|install|cancel}
   lumiqot ollama {pull|delete|test} MODEL
+  lumiqot profile list
+  lumiqot profile {add|update} NAME < profile.json
+  lumiqot profile {enable|disable|remove} NAME
   lumiqot worker fetch-all [--config FILE]
   lumiqot worker push-all [--config FILE] [--dry-run]
   lumiqot service {drain|resume} worker [--timeout SECONDS]
@@ -40,7 +43,7 @@ const usage = `Usage:
   lumiqot gateway worker-webhook register --secret-file FILE --installation ID
   lumiqot lifecycle {drain|stop|start|restart|status} [--timeout SECONDS] [--json]
 ` + giteaWebUsage + urlUsage + `
-Services: worker, remote, host, sessiondex, gateway (remote, host and sessiondex enabled by default)
+Services: worker, remote, host, sessiondex, gateway (worker, remote, host and sessiondex enabled by default)
 Service enable and disable save intent. Service start, stop, restart and lifecycle commands preserve intent.
 Additional services: ollama, gitea, nats (excluded from lifecycle commands).
 Use --json with status or service list.
@@ -120,6 +123,8 @@ func run(args []string) error {
 		return lifecycle(args[1:])
 	case len(args) > 0 && args[0] == "run-worker":
 		return workerExec(args[1:])
+	case len(args) > 0 && args[0] == "profile":
+		return profileCommand(args[1:], os.Stdin, os.Stdout)
 	case len(args) > 0 && args[0] == "worker":
 		return workerCommand(args[1:])
 	}

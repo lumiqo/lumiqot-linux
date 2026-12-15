@@ -22,6 +22,7 @@ func TestStatusWorkerSettingsProfiles(t *testing.T) {
 	settings, err := read(`{"poll_seconds":60,"auth_file":"/secret","profiles":{
 		"codex":{"harness":"codex","concurrency":2,"description":"General work."},
 		"claude":{"harness":"pi","provider":"anthropic"},
+ "paused":{"harness":"codex","disabled":true},
         "qwen":{"harness":"pi","provider":"ollama","model":"qwen","timeout":"60m","runtime":"docker",
 			"gpu":{"ollama":"http://127.0.0.1:11434","model":"qwen","min_free_vram":"12GiB"}}}}`)
 	if err != nil {
@@ -130,6 +131,15 @@ func TestRefreshQuotaStatus(t *testing.T) {
 		!reflect.DeepEqual(history.ChangedComponents, []string{"githubCli"}) {
 		t.Fatalf("status = %s", data)
 	}
+	write(filepath.Join(home, ".config", "lumiqot", "worker.json"), `{"state_dir":"`+state+`","profiles":{"new":{"harness":"pi","provider":"ollama","description":"New profile."}}}`)
+	if err := refreshWorkerCache(true); err != nil {
+		t.Fatal(err)
+	}
+	instructions, err := os.ReadFile(filepath.Join(home, "repos", "AGENTS.md"))
+	if err != nil || !strings.Contains(string(instructions), "New profile.") || strings.Contains(string(instructions), "General work.") {
+		t.Fatal(string(instructions), err)
+	}
+
 }
 
 func TestPrintQuotaStatusMissing(t *testing.T) {

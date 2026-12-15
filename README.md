@@ -512,10 +512,39 @@ special entries such as symlinks, hard links and devices. Manager creates
 parent directories and assigns permissions itself. Package owners, timestamps,
 and extended attributes are ignored. Lifecycle protocol 2 is required by the matching Manager. The format has no install hooks.
 
+## Live Worker profiles
+
+Run these commands as the service user while Worker is running. Configure
+provider credentials first. Adding or enabling a profile can immediately pick
+up existing open issues with exactly one matching enabled label.
+
+```sh
+lumiqot profile list
+echo '{"harness":"codex"}' | lumiqot profile add coding
+echo '{"harness":"codex","concurrency":2,"timeout":"45m"}' | lumiqot profile update coding
+lumiqot profile disable coding
+lumiqot profile enable coding
+lumiqot profile remove coding
+```
+
+Each command prints the current profile map as JSON. For Pi, supply a provider,
+for example `{"harness":"pi","provider":"anthropic"}`. Install and configure
+Ollama and pull a model separately before selecting a local model.
+
+`update` replaces the profile definition and retains its enabled state.
+Defaults are one parallel job and a 30-minute timeout. The live API accepts
+1–64 parallel jobs per profile. Changes are saved in `worker.json`. Jobs
+already running keep their settings. Disabling stops new claims and removal
+requires no running jobs on that profile. Already accepted issues keep their
+saved execution options. Labels on repositories are retained.
+
+Use these commands or Desktop for live changes. If you edit the file directly,
+restart Worker before using the live controls again.
+
 ## Service management and lifecycle protocol 2
 
 Run these commands as the service user (`lumiqo`) in its systemd user
-session. Remote, Host, and Sessiondex start automatically on first install and on updates without saved preferences. Explicit preferences survive updates.
+session. Worker, Remote, Host, and Sessiondex start automatically on first install and on updates without saved preferences. Explicit preferences survive updates.
 Remote's MCP socket is private to the service user. Bash execution requires
 systemd with cgroup v2 and passwordless sudo for that user. PDF extraction uses
 `pdftotext` from `poppler-utils`. Stopping or updating Remote stops active jobs.
@@ -536,8 +565,14 @@ printf 'GET /lumiqot/host/health HTTP/1.1\r\nHost: localhost\r\nConnection: clos
     /opt/lumiqo/distribution/current/bin/lumiqot-host bridge --target "unix://$sock"
 ```
 
-Worker and Gateway are disabled by default. Configure their credentials before
-enabling them. The managed Gateway reads
+Worker creates `~/.config/lumiqot/worker.json` only when it is missing, with
+`state_dir` set to `~/.local/share/lumiqot/worker` (expanded to an absolute path)
+and an explicit empty `profiles` object. This starts the control socket without
+AI credentials. Managed Gitea setup runs in the background on this first start.
+Use `lumiqot service status gitea` to check readiness separately. Docker must be
+available to the service account. No GitHub account is required.
+
+Gateway stays disabled by default. The managed Gateway reads
 `$HOME/.config/lumiqo-gateway/gateway.yaml`, which you can create using the
 bundled Gateway's `init` command.
 

@@ -28,7 +28,7 @@ var serviceManifest []byte
 
 var services = manifestServices(map[string]managedService{
 	"worker": {
-		name: "worker", unit: workerUnit,
+		name: "worker", unit: workerUnit, defaultEnabled: true,
 		status: workerReport, drain: drainWorker, stop: stopWorker, start: startWorker,
 		disarmBoot: disableWorkerBoot,
 	},

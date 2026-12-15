@@ -239,6 +239,7 @@ func readStatusWorkerSettings(config string) (*statusWorkerSettings, error) {
 		FinalizationMaxAttempts int    `json:"finalization_max_attempts"`
 		StateDir                string `json:"state_dir"`
 		Profiles                *map[string]*struct {
+			Disabled    bool            `json:"disabled"`
 			Harness     string          `json:"harness"`
 			Provider    string          `json:"provider"`
 			Model       string          `json:"model"`
@@ -266,6 +267,9 @@ func readStatusWorkerSettings(config string) (*statusWorkerSettings, error) {
 	}
 	settings.Profiles = make(map[string]statusWorkerProfile, len(*input.Profiles))
 	for name, p := range *input.Profiles {
+		if p != nil && p.Disabled {
+			continue
+		}
 		if p == nil || (p.Concurrency != nil && (*p.Concurrency < 1 || *p.Concurrency > 64)) {
 			return nil, errors.New("invalid Worker profile")
 		}
@@ -373,7 +377,7 @@ func statusWorkerJobs(ctx context.Context, settings *statusWorkerSettings, setti
 		capacity += p.Concurrency
 	}
 	return map[string]any{
-		"count": worker.Active, "capacity": max(capacity, 1), "jobs": []any{}, "lastResult": nil,
+		"count": worker.Active, "capacity": capacity, "jobs": []any{}, "lastResult": nil,
 	}, nil
 }
 

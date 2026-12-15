@@ -317,32 +317,37 @@ func verifyServiceExecutable(pid int, name, relativePath string) error {
 }
 
 func controlWorker(ctx context.Context, method, action string) (workerControl, error) {
-	runtime := os.Getenv("XDG_RUNTIME_DIR")
-	if !filepath.IsAbs(runtime) {
-		return workerControl{}, errors.New("XDG_RUNTIME_DIR is required")
-	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+	var state workerControl
+	err := workerRequest(ctx, method, action, nil, &state)
+	return state, err
+}
+
+func workerRequest(ctx context.Context, method, action string, body io.Reader, result any) error {
+	runtime := os.Getenv("XDG_RUNTIME_DIR")
+	if !filepath.IsAbs(runtime) {
+		return errors.New("XDG_RUNTIME_DIR is required")
+	}
+
 	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(runtime, "lumiqot/control.sock"))
 	}}
 	defer transport.CloseIdleConnections()
-	request, err := http.NewRequestWithContext(ctx, method, "http://worker/"+action, nil)
+	request, err := http.NewRequestWithContext(ctx, method, "http://worker/"+action, body)
 	if err != nil {
-		return workerControl{}, err
+		return err
 	}
 	response, err := (&http.Client{Transport: transport}).Do(request)
 	if err != nil {
-		return workerControl{}, err
+		return err
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		return workerControl{}, fmt.Errorf("Worker %s: %s: %s", action, response.Status, strings.TrimSpace(string(body)))
+		return fmt.Errorf("Worker %s: %s: %s", action, response.Status, strings.TrimSpace(string(body)))
 	}
-	var state workerControl
-	err = json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&state)
-	return state, err
+	return json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(result)
 }
 
 func applicationStatus(ctx context.Context) lifecycleStatus {
@@ -601,6 +606,9 @@ func waitForUnitReady(ctx context.Context, unit string, ready func(context.Conte
 }
 
 func startWorker(ctx context.Context, armBoot bool) error {
+	if err := ensureWorkerConfig(); err != nil {
+		return err
+	}
 	if err := startUnit(ctx, workerUnit, workerUnitFile); err != nil {
 		return err
 	}
