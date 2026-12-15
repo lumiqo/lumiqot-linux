@@ -10,7 +10,7 @@
 {{- $described := false }}{{ $other := false }}
 {{- range . }}{{ if .description }}{{ $described = true }}{{ else }}{{ $other = true }}{{ end }}{{ end }}
 {{- if $described }}
-- To delegate an issue, add the label of the Profile whose description fits the work:
+- When creating an issue in a managed repository, assign exactly one appropriate Profile label by default, unless the user explicitly requests otherwise. This allows the Worker to process the issue automatically. Select the Profile that best fits the work:
 {{- range $name, $p := . }}{{ if $p.description }}
   - `{{ $name }}` ({{ $p.harness }}{{ with $p.provider }}, {{ . }}{{ end }}{{ with $p.model }}, {{ . }}{{ end }}): {{ $p.description }}
 {{- if $p.quotaProvider }}{{ with $.components.workerQuota }}{{ if eq .state "available" }}{{ with index .value $p.quotaProvider }}{{ if .windows }} Remaining usage as of {{ .observedAt }}:
