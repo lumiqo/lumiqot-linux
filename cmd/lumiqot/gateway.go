@@ -15,7 +15,7 @@ import (
 var gatewayUnitFile []byte
 
 const gatewayUnit = "lumiqot-gateway.service"
-const gatewayBinary = "lumiqo-gateway"
+const gatewayBinary = "../libexec/lumiqot/lumiqo-gateway"
 
 func gatewayCommand(ctx context.Context, action string) (bool, error) {
 	cmd, err := newGatewayCommand(ctx, action)

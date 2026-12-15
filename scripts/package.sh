@@ -143,7 +143,7 @@ done
 
 # Check that the pinned Gateway can validate explicit upstream routes.
 check_dir="$build_dir/check"
-mkdir -p "$check_dir/bin"
+mkdir -p "$check_dir/libexec/lumiqot"
 cat > "$check_dir/gateway.yaml" <<EOF
 version: 1
 routes:
@@ -154,11 +154,11 @@ routes:
 EOF
 if ! (
     cd "$build_dir/gateway"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$check_dir/bin/lumiqo-gateway" . &&
-        "$check_dir/bin/lumiqo-gateway" drain -config "$check_dir/gateway.yaml" &&
-        XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/bin/lumiqo-gateway" validate -config "$check_dir/gateway.yaml" &&
-        XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/bin/lumiqo-gateway" init --bundled-routes -config "$check_dir/bundled-routes.yaml" &&
-        XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/bin/lumiqo-gateway" validate -config "$check_dir/bundled-routes.yaml"
+    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$check_dir/libexec/lumiqot/lumiqo-gateway" . &&
+        "$check_dir/libexec/lumiqot/lumiqo-gateway" drain -config "$check_dir/gateway.yaml" &&
+        XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/libexec/lumiqot/lumiqo-gateway" validate -config "$check_dir/gateway.yaml" &&
+        XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/libexec/lumiqot/lumiqo-gateway" init --bundled-routes -config "$check_dir/bundled-routes.yaml" &&
+        XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/libexec/lumiqot/lumiqo-gateway" validate -config "$check_dir/bundled-routes.yaml"
 ); then
     echo "Gateway source $gateway_ref does not support the managed drain command or bundled Bearer route setup" >&2
     exit 1
@@ -202,7 +202,7 @@ for arch in amd64 arm64; do
     (
         cd "$build_dir/gateway"
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
-            -o "$package/bin/lumiqo-gateway" .
+            -o "$package/libexec/lumiqot/lumiqo-gateway" .
         copy_module_licenses . "$package/licenses/gateway"
     )
     (

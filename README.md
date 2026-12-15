@@ -22,8 +22,8 @@ from a `lumiqot-host` checkout beside the Workflow SDK.
 The script archives the dependency commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
-the active symlink. The Worker source also provides `lumiqo-result-mcp`, a static stdio MCP server installed beside Worker under `libexec/lumiqot/`; Worker launches it for Pi result submission. The installed Gateway is available at
-`/opt/lumiqo/distribution/current/bin/lumiqo-gateway`. Gateway configuration is prepared separately from package installation.
+the active symlink. The Worker source also provides `lumiqo-result-mcp`, a static stdio MCP server installed beside Worker under `libexec/lumiqot/`; Worker launches it for Pi result submission. Run the bundled Gateway with
+`lumiqot gateway`. Gateway configuration is prepared separately from package installation.
 
 ## Docker closed network
 

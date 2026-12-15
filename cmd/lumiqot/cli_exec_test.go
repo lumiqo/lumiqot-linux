@@ -59,7 +59,7 @@ exit 37
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "other-config"))
 	t.Setenv("LUMIQOT_TEST_FORWARD_VALUE", "inherited value")
 	const stdin = "stdin with spaces\nsecond line\n"
-	gatewayOutput := gatewayBinary + "\ninherited value\n"
+	gatewayOutput := filepath.Base(gatewayBinary) + "\ninherited value\n"
 	gatewayConfig := filepath.Join(home, ".config") + "\n"
 	workerOutput := "lumiqo-worker\ninherited value\n"
 	workerPath := os.Getenv("PATH") + "\n"
