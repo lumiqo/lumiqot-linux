@@ -22,6 +22,10 @@
       "endpoints": []
     },
     {
+      "id": "sessiondex",
+      "endpoints": []
+    },
+    {
       "id": "gateway",
       "endpoints": []
     }

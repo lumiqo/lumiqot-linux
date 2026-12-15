@@ -1,0 +1,20 @@
+[Unit]
+Description=Lumiqot Sessiondex
+
+[Service]
+Type=exec
+UMask=0077
+WorkingDirectory=%h
+Environment=HOME=%h
+Environment=PATH=/opt/lumiqo/environment/current/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=SESSIONDEX_PI_ROOTS=%h/.local/share/lumiqot/worker/pi-sessions
+EnvironmentFile=-/etc/lumiqo/nats/clients/%U.env
+EnvironmentFile=-%h/.config/lumiqot/sessiondex.env
+ExecCondition=/opt/lumiqo/distribution/current/bin/lumiqot service check-enabled sessiondex
+ExecStart=/opt/lumiqo/distribution/current/libexec/lumiqot/sessiondex serve --listen unix://%t/lumiqot-sessiondex.sock
+TimeoutStopSec=30s
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

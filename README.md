@@ -23,6 +23,7 @@ omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63
 from a `lumiqot-host` checkout beside the Workflow SDK.
 Older callers can omit Issuedex or all three trailing pairs. The script uses
 pinned commits from sibling checkouts beside `linkdex` for omitted tools.
+Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`.
 The script archives the dependency commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
@@ -514,9 +515,7 @@ and extended attributes are ignored. Lifecycle protocol 2 is required by the mat
 ## Service management and lifecycle protocol 2
 
 Run these commands as the service user (`lumiqo`) in its systemd user
-session. Remote and Host start automatically on first install. The defaults
-apply whenever a service has no saved preference. Explicit preferences survive
-updates.
+session. Remote, Host, and Sessiondex start automatically on first install and on updates without saved preferences. Explicit preferences survive updates.
 Remote's MCP socket is private to the service user. Bash execution requires
 systemd with cgroup v2 and passwordless sudo for that user. PDF extraction uses
 `pdftotext` from `poppler-utils`. Stopping or updating Remote stops active jobs.
@@ -547,7 +546,7 @@ With `--json`, the result is an object keyed by service name.
 
 All eight services support `status`, `start`, `stop`, `restart`, `enable`, and
 `disable`. The package manifest and bulk `lifecycle` commands cover only
-`worker`, `remote`, `host`, and `gateway`.
+`worker`, `remote`, `host`, `sessiondex`, and `gateway`.
 
 | Additional service | Managed resource | Readiness check |
 | --- | --- | --- |
@@ -596,6 +595,9 @@ or `lifecycle restart` restores the saved preferences. Use `service enable` or
 | `lumiqot service enable host` | 60 seconds | Save the enabled preference and wait for the Host socket. |
 | `lumiqot service disable host` | 120 seconds | Save the disabled preference and stop Host. |
 | `lumiqot service status host --json` | 8 seconds | Report Host intent, actual state, and health. |
+| `lumiqot service enable sessiondex` | 60 seconds | Save enabled and wait for indexing and monitoring. |
+| `lumiqot service disable sessiondex` | 120 seconds | Save disabled and stop Sessiondex. |
+| `lumiqot service status sessiondex --json` | 8 seconds | Report Sessiondex intent, actual state, and health. |
 | `lumiqot service enable gateway` | 60 seconds | Save the enabled preference and wait for Gateway readiness. |
 | `lumiqot service disable gateway` | 120 seconds | Save the disabled preference and stop the Gateway. |
 | `lumiqot service status gateway --json` | 8 seconds | Report Gateway intent, actual state, and health. |
@@ -762,7 +764,9 @@ change in a separate repository.
 
 Run the bundled tools from any directory with the same arguments and environment
 as their standalone commands. Taskdex and Issuedex require Python 3.11 or newer on PATH as
-`python3`. Sessiondex runs on demand and stores its index for the invoking user.
+`python3`. Sessiondex stores its index for the invoking user. While the service
+runs, `sync` requests a local scan from it. With the service stopped, `sync`
+runs once and queries still work.
 
 ```sh
 lumiqot taskdex --root ~/repos
@@ -770,6 +774,35 @@ lumiqot sessiondex sync
 lumiqot sessiondex list --json
 lumiqot issuedex --peek --json
 ```
+
+### Sessiondex service
+
+`lumiqot-sessiondex.service` monitors local logs without accessing Worker's
+`jobs.db`. It reads normal Pi logs from `~/.pi/agent/sessions` and adds
+`~/.local/share/lumiqot/worker/pi-sessions` via `SESSIONDEX_PI_ROOTS`.
+The unit optionally reads Manager's `/etc/lumiqo/nats/clients/%U.env` (numeric
+UID), then `~/.config/lumiqot/sessiondex.env` (use mode 0600). Use absolute
+paths in this file. If overriding `SESSIONDEX_PI_ROOTS`, include the Worker
+directory in the colon-separated list. Set the same `SESSIONDEX_INDEX` in
+the shell and the unit if overriding the default index.
+
+Manager's `NATS_URL` and `NATS_TOKEN` are optional. To override them set
+`SESSIONDEX_NATS_URL` and `SESSIONDEX_NATS_TOKEN` together in the user file.
+Local readiness is independent of NATS and the unit leaves broker settings
+unchanged. Restart after configuration changes.
+
+```sh
+lumiqot service restart sessiondex
+lumiqot service status sessiondex --json
+curl -fsS --unix-socket "$XDG_RUNTIME_DIR/lumiqot-sessiondex.sock" http://localhost/health
+```
+
+The socket is private and has no Gateway route. Startup waits for both
+`ok` and `ready` from `GET /health`. During initial indexing, `desired=enabled`
+and `actual=running` give `converged=true`, while `health` remains `unhealthy`
+until the first index commit and watch startup.
+
+### Issuedex
 
 Issuedex previews open issue changes with `--peek`. Without it, successful scans
 update the saved snapshots. It uses `ghm` when available or authenticated `gh`

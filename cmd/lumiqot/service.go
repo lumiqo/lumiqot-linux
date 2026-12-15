@@ -48,6 +48,14 @@ var services = manifestServices(map[string]managedService{
 		start:      startHost,
 		disarmBoot: func(ctx context.Context) error { return disableUnitBoot(ctx, hostUnit) },
 	},
+	"sessiondex": {
+		name: "sessiondex", unit: sessiondexUnit, defaultEnabled: true,
+		status:     func(ctx context.Context) serviceStatus { return unitReport(ctx, sessiondexUnit, sessiondexReady) },
+		drain:      func(context.Context) error { return nil },
+		stop:       func(ctx context.Context) error { return stopUnit(ctx, sessiondexUnit) },
+		start:      startSessiondex,
+		disarmBoot: func(ctx context.Context) error { return disableUnitBoot(ctx, sessiondexUnit) },
+	},
 	"gateway": {
 		name: "gateway", unit: gatewayUnit,
 		status: gatewayReport, drain: drainGateway, stop: func(ctx context.Context) error { return stopUnit(ctx, gatewayUnit) },

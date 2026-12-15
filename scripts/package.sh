@@ -38,7 +38,7 @@ else
     taskdex_repo="$linkdex_repo/../taskdex"
     taskdex_ref=923c5f76e87f20ac4cbe4288e2fea6d8e52a172a
     sessiondex_repo="$linkdex_repo/../sessiondex"
-    sessiondex_ref=7c0f533e2719d1659aad87f7ddcdde9f51b8f6b2
+    sessiondex_ref=891a0fadb350f31536333dee9239d845640a4144
 fi
 if [[ $# == 23 ]]; then
     issuedex_repo=$(cd -- "${22}" && pwd)
