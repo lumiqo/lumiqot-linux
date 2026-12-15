@@ -22,10 +22,9 @@ func TestUserSystemdBootCondition(t *testing.T) {
 		unitFile []byte
 	}{
 		{services[0], workerUnitFile},
-		{services[1], librarianUnitFile},
-		{services[2], remoteUnitFile},
-		{services[3], hostUnitFile},
-		{services[4], gatewayUnitFile},
+		{services[1], remoteUnitFile},
+		{services[2], hostUnitFile},
+		{services[3], gatewayUnitFile},
 	} {
 		t.Run(test.service.name, func(t *testing.T) {
 			checkUserSystemdBootCondition(t, runtime, test.service, test.unitFile)

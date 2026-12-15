@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Librarian, Remote, Host, Gateway, Closed CLI, Runner CLI, Linkdex, Taskdex, Sessiondex, Issuedex, and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Runner CLI, Linkdex, Taskdex, Sessiondex, Issuedex, and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -8,7 +8,7 @@ The release contains binaries and dependency licenses.
 ```sh
 go test ./...
 scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
-    /path/to/gateway GATEWAY_COMMIT /path/to/librarian LIBRARIAN_COMMIT \
+    /path/to/gateway GATEWAY_COMMIT \
     /path/to/remote REMOTE_COMMIT /path/to/closed CLOSED_COMMIT \
     /path/to/runner RUNNER_COMMIT /path/to/linkdex LINKDEX_COMMIT \
     /path/to/lumiqot-workflow-sdk-python WORKFLOW_SDK_COMMIT \
@@ -66,9 +66,8 @@ On initial install and updates, package activation adds any missing
 global entry is preserved, including an explicit blank. Repository-local
 settings and conditional user includes keep their precedence.
 
-Worker and Librarian run Git without the user's configuration. For new
-commits, they read `user.name` and `user.email` from the user's Git config on
-each commit. Remote workbench commits use Git's normal lookup. In all three,
+Worker runs Git without the user’s configuration. For each new commit,
+it reads `user.name` and `user.email` from the user’s Git config, and
 an unset value falls back to the default above. Workflow publication retries
 reuse the identity saved with the original creation intent. Unfinished
 registrations from older versions can recreate their original commit with the
@@ -174,7 +173,7 @@ there without the generated comment, is left unchanged and reported in
 `agentsError`.
 
 The Remote welcome template receives the same status JSON plus
-`.environment`, `.skills` and `.workbench`, and the `skillText` and
+`.environment` and `.skills`, and the `skillText` and
 `skillPath` functions. Remote returns an empty welcome when the template is
 missing or fails to render.
 
@@ -515,7 +514,7 @@ and extended attributes are ignored. Lifecycle protocol 2 is required by the mat
 ## Service management and lifecycle protocol 2
 
 Run these commands as the service user (`lumiqo`) in its systemd user
-session. Librarian, Remote and Host start automatically on first install. The defaults
+session. Remote and Host start automatically on first install. The defaults
 apply whenever a service has no saved preference. Explicit preferences survive
 updates.
 Remote's MCP socket is private to the service user. Bash execution requires
@@ -548,7 +547,7 @@ With `--json`, the result is an object keyed by service name.
 
 All eight services support `status`, `start`, `stop`, `restart`, `enable`, and
 `disable`. The package manifest and bulk `lifecycle` commands cover only
-`worker`, `librarian`, `remote`, `host`, and `gateway`.
+`worker`, `remote`, `host`, and `gateway`.
 
 | Additional service | Managed resource | Readiness check |
 | --- | --- | --- |
@@ -591,9 +590,6 @@ or `lifecycle restart` restores the saved preferences. Use `service enable` or
 | `lumiqot service enable worker` | 60 seconds | Save the enabled preference, start and verify the Worker, and resume admission. |
 | `lumiqot service disable worker` | 120 seconds | Save the disabled preference, drain in-flight work, and stop the Worker. |
 | `lumiqot service status worker --json` | 8 seconds | Report Worker intent, actual state, and health. |
-| `lumiqot service enable librarian` | 60 seconds | Save the enabled preference and wait for the Librarian process. |
-| `lumiqot service disable librarian` | 120 seconds | Save the disabled preference and stop the Librarian. |
-| `lumiqot service status librarian --json` | 8 seconds | Report Librarian intent, actual state, and health. |
 | `lumiqot service enable remote` | 60 seconds | Save the enabled preference and wait for the Remote MCP socket. |
 | `lumiqot service disable remote` | 120 seconds | Save the disabled preference and stop Remote and its jobs. |
 | `lumiqot service status remote --json` | 8 seconds | Report Remote intent, actual state, and health. |

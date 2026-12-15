@@ -6,10 +6,6 @@
       "endpoints": []
     },
     {
-      "id": "librarian",
-      "endpoints": []
-    },
-    {
       "id": "remote",
       "endpoints": [
         {

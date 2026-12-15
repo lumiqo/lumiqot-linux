@@ -2,8 +2,8 @@
 set -euo pipefail
 export GOWORK=off
 
-if [[ ( $# != 17 && $# != 19 && $# != 23 && $# != 25 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT [ISSUEDEX_REPO ISSUEDEX_COMMIT]]]" >&2
+if [[ ( $# != 15 && $# != 17 && $# != 21 && $# != 23 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT [ISSUEDEX_REPO ISSUEDEX_COMMIT]]]" >&2
     exit 2
 fi
 version=$1
@@ -11,40 +11,38 @@ worker_repo=$(cd -- "$2" && pwd)
 worker_ref=$3
 gateway_repo=$(cd -- "$4" && pwd)
 gateway_ref=$5
-librarian_repo=$(cd -- "$6" && pwd)
-librarian_ref=$7
-remote_repo=$(cd -- "$8" && pwd)
-remote_ref=$9
-closed_repo=$(cd -- "${10}" && pwd)
-closed_ref=${11}
-runner_repo=$(cd -- "${12}" && pwd)
-runner_ref=${13}
-linkdex_repo=$(cd -- "${14}" && pwd)
-linkdex_ref=${15}
-sdk_repo=$(cd -- "${16}" && pwd)
-sdk_ref=${17}
-# Older deploy-linux callers supply only the eight original dependency pairs.
-if [[ $# -ge 19 ]]; then
-    host_repo=$(cd -- "${18}" && pwd)
-    host_ref=${19}
+remote_repo=$(cd -- "$6" && pwd)
+remote_ref=$7
+closed_repo=$(cd -- "${8}" && pwd)
+closed_ref=${9}
+runner_repo=$(cd -- "${10}" && pwd)
+runner_ref=${11}
+linkdex_repo=$(cd -- "${12}" && pwd)
+linkdex_ref=${13}
+sdk_repo=$(cd -- "${14}" && pwd)
+sdk_ref=${15}
+# Older deploy-linux callers supply only the seven required dependency pairs.
+if [[ $# -ge 17 ]]; then
+    host_repo=$(cd -- "${16}" && pwd)
+    host_ref=${17}
 else
     host_repo=$(cd -- "$sdk_repo/../lumiqot-host" && pwd)
     host_ref=79171cff76b20d86da36a3ee8c987b9780e63a6e
 fi
-if [[ $# -ge 23 ]]; then
-    taskdex_repo=$(cd -- "${20}" && pwd)
-    taskdex_ref=${21}
-    sessiondex_repo=$(cd -- "${22}" && pwd)
-    sessiondex_ref=${23}
+if [[ $# -ge 21 ]]; then
+    taskdex_repo=$(cd -- "${18}" && pwd)
+    taskdex_ref=${19}
+    sessiondex_repo=$(cd -- "${20}" && pwd)
+    sessiondex_ref=${21}
 else
     taskdex_repo="$linkdex_repo/../taskdex"
     taskdex_ref=923c5f76e87f20ac4cbe4288e2fea6d8e52a172a
     sessiondex_repo="$linkdex_repo/../sessiondex"
     sessiondex_ref=7c0f533e2719d1659aad87f7ddcdde9f51b8f6b2
 fi
-if [[ $# == 25 ]]; then
-    issuedex_repo=$(cd -- "${24}" && pwd)
-    issuedex_ref=${25}
+if [[ $# == 23 ]]; then
+    issuedex_repo=$(cd -- "${22}" && pwd)
+    issuedex_ref=${23}
 else
     issuedex_repo="$linkdex_repo/../issuedex"
     issuedex_ref=8c527249d3407ccd29fa201612d268535db42eec
@@ -56,7 +54,7 @@ output=$(realpath -- "$output")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
 mkdir -p "$build_dir/taskdex" "$build_dir/sessiondex" "$build_dir/issuedex"
-mkdir -p "$build_dir/worker" "$build_dir/gateway" "$build_dir/librarian" \
+mkdir -p "$build_dir/worker" "$build_dir/gateway" \
     "$build_dir/remote" "$build_dir/closed" "$build_dir/runner" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
 copy_source() {
     local repo=$1 ref=$2 destination=$3 commit
@@ -73,7 +71,6 @@ copy_source() {
 }
 copy_source "$worker_repo" "$worker_ref" "$build_dir/worker"
 copy_source "$gateway_repo" "$gateway_ref" "$build_dir/gateway"
-copy_source "$librarian_repo" "$librarian_ref" "$build_dir/librarian"
 copy_source "$remote_repo" "$remote_ref" "$build_dir/remote"
 copy_source "$closed_repo" "$closed_ref" "$build_dir/closed"
 copy_source "$runner_repo" "$runner_ref" "$build_dir/runner"
@@ -226,12 +223,6 @@ for arch in amd64 arm64; do
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/libexec/lumiqot/lumiqo-gateway" .
         copy_module_licenses . "$package/licenses/gateway"
-    )
-    (
-        cd "$build_dir/librarian"
-        go build -trimpath -buildvcs=false -ldflags="-s -w" \
-            -o "$package/libexec/lumiqot/lumiqo-librarian" .
-        copy_module_licenses . "$package/licenses/librarian"
     )
     (
         cd "$build_dir/remote"

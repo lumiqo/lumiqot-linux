@@ -32,14 +32,6 @@ var services = manifestServices(map[string]managedService{
 		status: workerReport, drain: drainWorker, stop: stopWorker, start: startWorker,
 		disarmBoot: disableWorkerBoot,
 	},
-	"librarian": {
-		name: "librarian", unit: librarianUnit, defaultEnabled: true,
-		status:     func(ctx context.Context) serviceStatus { return unitReport(ctx, librarianUnit, librarianReady) },
-		drain:      func(context.Context) error { return nil },
-		stop:       func(ctx context.Context) error { return stopUnit(ctx, librarianUnit) },
-		start:      startLibrarian,
-		disarmBoot: func(ctx context.Context) error { return disableUnitBoot(ctx, librarianUnit) },
-	},
 	"remote": {
 		name: "remote", unit: remoteUnit, defaultEnabled: true,
 		status:     func(ctx context.Context) serviceStatus { return unitReport(ctx, remoteUnit, remoteReady) },
