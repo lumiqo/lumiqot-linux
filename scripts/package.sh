@@ -243,6 +243,8 @@ for arch in amd64 arm64; do
         cd "$build_dir/sdk/workflow-results-check"
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/libexec/lumiqot/agent-tools/workflow-results-check" .
+        # The agent image imports this directory for Docker dependency setup.
+        cp "$package/libexec/lumiqot/linkdex" "$package/libexec/lumiqot/agent-tools/linkdex"
         copy_module_licenses . "$package/licenses/workflow-results-check"
     )
     (

@@ -714,9 +714,12 @@ amd64 and arm64) under `libexec/lumiqot/`, next to Worker. Run it through
 `lumiqot linkdex COMMAND [OPTIONS...]`; arguments, stdin, and the environment are
 forwarded unchanged. Before each trusted job Worker runs
 `linkdex sync` (lockfile-based dependency install of the writable workspace members,
-then linking the members to each other). Worker resolves the executable installed next to
+then linking the members to each other). For host jobs, Worker resolves the executable installed next to
 its own binary (or `linkdex_binary` in its configuration), so the service `PATH` does not
 need to contain it, and the `current` symlink keeps it resolvable after an update.
+
+The package also copies `linkdex` into `libexec/lumiqot/agent-tools/` for the agent image.
+Rebuild the image after upgrading so Docker jobs can run `linkdex sync` inside it.
 
 Worker and Linkdex are installed and replaced together in one archive, so an update can
 never leave a Worker that expects `sync` with an older Linkdex. `scripts/package.sh` also
