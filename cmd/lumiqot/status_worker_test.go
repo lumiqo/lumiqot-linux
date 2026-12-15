@@ -106,7 +106,14 @@ func TestRefreshQuotaStatus(t *testing.T) {
 	write(filepath.Join(state, "quota.json"), `{"schema_version":1,"providers":{"openai":{"observed_at":"2026-12-10T07:15:42Z",
 		"windows":[{"window_minutes":300,"remaining_percent":72.4}]}}}`)
 
-	if err := refreshQuotaStatus(); err != nil {
+	var out strings.Builder
+	if err := printQuotaStatus(&out); err != nil || strings.TrimSpace(out.String()) != `{"openai":{"observedAt":"2026-12-10 07:15 UTC","windows":[{"label":"5-hour","remainingPercent":70}]}}` {
+		t.Fatalf("quota = %q, err = %v", out.String(), err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "repos", "AGENTS.md")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected instructions after quota display: %v", err)
+	}
+	if err := run([]string{"status", "--refresh-quota"}); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := os.ReadFile(filepath.Join(home, "repos", "AGENTS.md")); err != nil {
@@ -122,5 +129,13 @@ func TestRefreshQuotaStatus(t *testing.T) {
 	if !strings.Contains(string(history.Components["workerQuota"]), `"available"`) || history.CollectedAt.Format(time.RFC3339) != "2026-12-10T07:00:00Z" ||
 		!reflect.DeepEqual(history.ChangedComponents, []string{"githubCli"}) {
 		t.Fatalf("status = %s", data)
+	}
+}
+
+func TestPrintQuotaStatusMissing(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var out strings.Builder
+	if err := printQuotaStatus(&out); err != nil || out.String() != "{}\n" {
+		t.Fatalf("quota = %q, err = %v", out.String(), err)
 	}
 }

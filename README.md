@@ -124,9 +124,17 @@ Worker measures. `.components.workerQuota.value` maps each such provider to
 the Worker's last successful reading from `state_dir/quota.json`:
 `observedAt` and `windows` with `label` (such as `5-hour`),
 `remainingPercent` rounded to 5% and `resetsAt`. `workerQuota` is not
-reported in `changedComponents`. `lumiqot status --quota` re-reads only this
+reported in `changedComponents`.
+
+`lumiqot status --quota` prints the latest Worker reading as JSON in the same
+format as `.components.workerQuota.value` without updating the cache or agent
+instructions. Missing settings or readings produce `{}`. Invalid records
+return an error.
+
+Scripts that previously used `--quota` to refresh the cache should switch to
+`lumiqot status --refresh-quota`. It runs silently on success, re-reads this
 record into the cached `~/.cache/lumiqot/status.json` and re-renders the agent
-instructions when it changed; starting the Worker enables the user timer
+instructions when it changes. Starting the Worker enables the user timer
 `lumiqot-quota-refresh.timer`, which runs it every 15 minutes. The bundled
 Repositories and Remote welcome templates list Profiles with a description as
 delegation targets, with their remaining usage when known, and name the others

@@ -14,7 +14,8 @@ var version = "dev"
 
 const usage = `Usage:
   lumiqot status [--json]
-  lumiqot status --quota
+  lumiqot status --quota          Print the latest Worker quota as JSON ({} if missing)
+  lumiqot status --refresh-quota  Update cached quota and agent instructions silently
   lumiqot github-cli set-account-type LOGIN {personal|work|ai}
   lumiqot version
   lumiqot codex-bridge
@@ -60,14 +61,16 @@ func run(args []string) error {
 		fmt.Println(version)
 		return nil
 	case slices.Equal(args, []string{"status"}), slices.Equal(args, []string{"status", "--json"}):
-		return collectStatus(nil)
+		return collectStatus(os.Stdout, nil)
 	case slices.Equal(args, []string{"status", "--quota"}):
+		return printQuotaStatus(os.Stdout)
+	case slices.Equal(args, []string{"status", "--refresh-quota"}):
 		return refreshQuotaStatus()
 	case len(args) == 4 && args[0] == "github-cli" && args[1] == "set-account-type":
 		if !githubLoginPattern.MatchString(args[2]) || !validGitHubAccountType(args[3]) {
 			return errUsage
 		}
-		return collectStatus(&githubCLIAccount{Login: args[2], AccountType: args[3]})
+		return collectStatus(os.Stdout, &githubCLIAccount{Login: args[2], AccountType: args[3]})
 	case slices.Equal(args, []string{"codex-bridge"}):
 		return codexBridge()
 	case slices.Equal(args, []string{"service", "--help"}), slices.Equal(args, []string{"lifecycle", "--help"}):

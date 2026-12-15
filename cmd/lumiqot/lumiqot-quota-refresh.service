@@ -5,4 +5,4 @@ Description=Refresh Lumiqot agent instructions with Worker quota
 Type=oneshot
 WorkingDirectory=%h
 Environment=HOME=%h
-ExecStart=/opt/lumiqo/distribution/current/bin/lumiqot status --quota
+ExecStart=/opt/lumiqo/distribution/current/bin/lumiqot status --refresh-quota
