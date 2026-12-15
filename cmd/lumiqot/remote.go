@@ -21,8 +21,8 @@ func remoteReady(ctx context.Context, state unitState) (bool, error) {
 	return serviceSocketReady(ctx, state, "Remote", "../libexec/lumiqot/lumiqo-remote", "lumiqot-remote/mcp.sock")
 }
 
-func startRemote(ctx context.Context) error {
-	return startSocketUnit(ctx, remoteUnit, remoteUnitFile, remoteReady)
+func startRemote(ctx context.Context, armBoot bool) error {
+	return startSocketUnit(ctx, remoteUnit, remoteUnitFile, remoteReady, armBoot)
 }
 
 func serviceSocketReady(ctx context.Context, state unitState, name, binary, socket string) (bool, error) {
@@ -42,7 +42,7 @@ func serviceSocketReady(ctx context.Context, state unitState, name, binary, sock
 	return true, nil
 }
 
-func startSocketUnit(ctx context.Context, unit string, contents []byte, probe func(context.Context, unitState) (bool, error)) error {
+func startSocketUnit(ctx context.Context, unit string, contents []byte, probe func(context.Context, unitState) (bool, error), armBoot bool) error {
 	if err := startUnit(ctx, unit, contents); err != nil {
 		return err
 	}
@@ -55,6 +55,9 @@ func startSocketUnit(ctx context.Context, unit string, contents []byte, probe fu
 		return ready, err
 	}); err != nil {
 		return err
+	}
+	if !armBoot {
+		return nil
 	}
 	_, err := systemctl(ctx, "enable", "--", unit)
 	return err

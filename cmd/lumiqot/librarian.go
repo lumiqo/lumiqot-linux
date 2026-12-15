@@ -15,12 +15,15 @@ func librarianReady(_ context.Context, state unitState) (bool, error) {
 	return err == nil, err
 }
 
-func startLibrarian(ctx context.Context) error {
+func startLibrarian(ctx context.Context, armBoot bool) error {
 	if err := startUnit(ctx, librarianUnit, librarianUnitFile); err != nil {
 		return err
 	}
 	if err := waitForUnitReady(ctx, librarianUnit, librarianReady); err != nil {
 		return err
+	}
+	if !armBoot {
+		return nil
 	}
 	_, err := systemctl(ctx, "enable", "--", librarianUnit)
 	return err

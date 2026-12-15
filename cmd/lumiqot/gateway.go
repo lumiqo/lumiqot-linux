@@ -93,12 +93,15 @@ func gatewayReady(ctx context.Context, state unitState) (bool, error) {
 	return gatewayCommand(ctx, "status")
 }
 
-func startGateway(ctx context.Context) error {
+func startGateway(ctx context.Context, armBoot bool) error {
 	if err := startUnit(ctx, gatewayUnit, gatewayUnitFile); err != nil {
 		return err
 	}
 	if err := waitForUnitReady(ctx, gatewayUnit, gatewayReady); err != nil {
 		return err
+	}
+	if !armBoot {
+		return nil
 	}
 	_, err := systemctl(ctx, "enable", "--", gatewayUnit)
 	return err

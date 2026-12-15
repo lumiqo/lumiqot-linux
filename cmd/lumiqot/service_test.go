@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,7 +15,7 @@ func TestServicePreferenceAndConvergence(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	actual := "stopped"
 	s := services[0]
-	s.start = func(context.Context) error { actual = "running"; return nil }
+	s.start = func(context.Context, bool) error { actual = "running"; return nil }
 	s.stop = func(context.Context) error { actual = "stopped"; return nil }
 	s.status = func(context.Context) serviceStatus {
 		if actual == "running" {
@@ -164,4 +166,93 @@ func TestHostDefaultAndSavedPreference(t *testing.T) {
 		return
 	}
 	t.Fatal("Host missing from service manifest")
+}
+
+func TestManualServiceActions(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ctx := context.Background()
+	s := services[0]
+	var calls string
+	s.stop = func(context.Context) error { calls += "stop "; return nil }
+	s.start = func(_ context.Context, armBoot bool) error {
+		if armBoot {
+			t.Fatal("manual start armed boot")
+		}
+		calls += "start "
+		return serviceCommand([]string{"check-enabled", s.name})
+	}
+	for _, enabled := range []bool{false, true} {
+		if err := s.setEnabled(enabled); err != nil {
+			t.Fatal(err)
+		}
+		for action, want := range map[string]string{"start": "start ", "stop": "stop ", "restart": "stop start "} {
+			calls = ""
+			if err := s.apply(ctx, action); err != nil {
+				t.Fatal(err)
+			}
+			if calls != want {
+				t.Fatalf("%s called %q", action, calls)
+			}
+			if got, err := s.enabled(); err != nil || got != enabled {
+				t.Fatalf("%s changed preference: %v %v", action, got, err)
+			}
+			if err := serviceCommand([]string{"check-enabled", s.name}); (err == nil) != enabled {
+				t.Fatalf("boot guard after %s: %v", action, err)
+			}
+		}
+	}
+}
+
+func TestManualServiceFailure(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ctx := context.Background()
+	s := services[0]
+	failure := errors.New("failed")
+	s.stop = func(context.Context) error { return failure }
+	s.start = func(context.Context, bool) error { t.Fatal("started after failed stop"); return nil }
+	if err := s.apply(ctx, "restart"); !errors.Is(err, failure) {
+		t.Fatal(err)
+	}
+	s.start = func(context.Context, bool) error { return failure }
+	if err := s.apply(ctx, "start"); !errors.Is(err, failure) {
+		t.Fatal(err)
+	}
+	if err := serviceCommand([]string{"check-enabled", s.name}); err == nil {
+		t.Fatal("failed manual start left boot enabled")
+	}
+}
+
+func TestServiceList(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	managed := append([]managedService(nil), services...)
+	for i := range managed {
+		managed[i].status = func(context.Context) serviceStatus { return serviceStatus{Actual: "stopped", Health: "not_applicable"} }
+	}
+	var out bytes.Buffer
+	if err := listServices(context.Background(), &out, managed, true); err != nil {
+		t.Fatal(err)
+	}
+	var reports map[string]serviceStatus
+	if err := json.Unmarshal(out.Bytes(), &reports); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range managed {
+		if r := reports[s.name]; r.Actual != "stopped" || r.Converged == s.defaultEnabled {
+			t.Fatalf("%s: %+v", s.name, r)
+		}
+	}
+	out.Reset()
+	if err := listServices(context.Background(), &out, managed, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range managed {
+		if !bytes.Contains(out.Bytes(), []byte(s.name+": desired=")) {
+			t.Fatal(out.String())
+		}
+	}
+	for _, args := range [][]string{{"list", "worker"}, {"start", "worker", "--json"}, {"restart", "bad"}, {"stop"}} {
+		if err := serviceCommand(args); !errors.Is(err, errUsage) {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
 }

@@ -7,17 +7,20 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 )
 
 type managedService struct {
-	name, unit         string
-	defaultEnabled     bool
-	status             func(context.Context) serviceStatus
-	drain, stop, start func(context.Context) error
-	disarmBoot         func(context.Context) error
+	name, unit     string
+	defaultEnabled bool
+	status         func(context.Context) serviceStatus
+	drain, stop    func(context.Context) error
+	start          func(context.Context, bool) error
+	disarmBoot     func(context.Context) error
 }
 
 //go:embed services.json
@@ -189,12 +192,20 @@ func (s managedService) converge(ctx context.Context) error {
 		return err
 	}
 	if enabled {
-		return s.start(ctx)
+		return s.start(ctx, true)
 	}
 	return s.stop(ctx)
 }
 
 func serviceCommand(args []string) error {
+	if len(args) > 0 && args[0] == "list" {
+		if len(args) > 2 || len(args) == 2 && args[1] != "--json" {
+			return errUsage
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		return listServices(ctx, os.Stdout, services, len(args) == 2)
+	}
 	if len(args) == 1 && args[0] == "manifest" {
 		_, err := os.Stdout.Write(serviceManifest)
 		return err
@@ -215,11 +226,11 @@ func serviceCommand(args []string) error {
 				return err
 			}
 			if !enabled {
-				return errors.New("service is disabled")
+				return s.checkManualStart()
 			}
 			return nil
 		}
-		defaults := map[string]int{"enable": 60, "disable": 120, "status": 8}
+		defaults := map[string]int{"start": 60, "stop": 120, "restart": 960, "enable": 60, "disable": 120, "status": 8}
 		seconds, ok := defaults[action]
 		if !ok {
 			return errUsage
@@ -249,11 +260,98 @@ func serviceCommand(args []string) error {
 			return nil
 		}
 		return mutate(append([]string{"service"}, args...), *timeout, func(ctx context.Context) error {
-			if err := s.setEnabled(action == "enable"); err != nil {
-				return err
-			}
-			return s.converge(ctx)
+			return s.apply(ctx, action)
 		})
 	}
 	return fmt.Errorf("%w: unknown service %q", errUsage, args[1])
+}
+
+func listServices(ctx context.Context, out io.Writer, managed []managedService, asJSON bool) error {
+	reports := make(map[string]serviceStatus, len(managed))
+	for _, s := range managed {
+		r := s.report(ctx)
+		if asJSON {
+			reports[s.name] = r
+			continue
+		}
+		if _, err := fmt.Fprintf(out, "%s: desired=%s actual=%s health=%s converged=%t\n", s.name, r.Desired, r.Actual, r.Health, r.Converged); err != nil {
+			return err
+		}
+	}
+	if asJSON {
+		return json.NewEncoder(out).Encode(reports)
+	}
+	return nil
+}
+
+func (s managedService) apply(ctx context.Context, action string) error {
+	switch action {
+	case "enable", "disable":
+		if err := s.setEnabled(action == "enable"); err != nil {
+			return err
+		}
+		return s.converge(ctx)
+	case "stop":
+		return s.stop(ctx)
+	case "start", "restart":
+		enabled, err := s.enabled()
+		if err != nil {
+			return err
+		}
+		if action == "restart" {
+			if err := s.stop(ctx); err != nil {
+				return err
+			}
+		}
+		if !enabled {
+			lock, err := s.allowManualStart()
+			if err != nil {
+				return err
+			}
+			defer lock.Close()
+		}
+		return s.start(ctx, false)
+	default:
+		return errUsage
+	}
+}
+
+// ExecCondition runs in a separate process. Only a live lock holder permits
+// a disabled unit to start, even if the CLI is killed during startup.
+func (s managedService) allowManualStart() (*os.File, error) {
+	path, err := preferencePath(s)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(path+".start.lock", os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+func (s managedService) checkManualStart() error {
+	path, err := preferencePath(s)
+	if err != nil {
+		return err
+	}
+	f, err := os.Open(path + ".start.lock")
+	if err == nil {
+		defer f.Close()
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil
+		}
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return errors.New("service is disabled")
 }

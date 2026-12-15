@@ -14,6 +14,6 @@ func hostReady(ctx context.Context, state unitState) (bool, error) {
 	return serviceSocketReady(ctx, state, "Host", "lumiqot-host", "lumiqot-host.sock")
 }
 
-func startHost(ctx context.Context) error {
-	return startSocketUnit(ctx, hostUnit, hostUnitFile, hostReady)
+func startHost(ctx context.Context, armBoot bool) error {
+	return startSocketUnit(ctx, hostUnit, hostUnitFile, hostReady, armBoot)
 }

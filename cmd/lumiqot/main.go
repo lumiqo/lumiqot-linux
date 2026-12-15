@@ -23,6 +23,8 @@ const usage = `Usage:
   lumiqot ollama {pull|delete|test} MODEL
   lumiqot worker fetch-all [--config FILE]
   lumiqot worker push-all [--config FILE] [--dry-run]
+  lumiqot service list [--json]
+  lumiqot service {start|stop|restart} SERVICE [--timeout SECONDS]
   lumiqot service {enable|disable|status} SERVICE [--timeout SECONDS] [--json]
   lumiqot service manifest
   lumiqot closed COMMAND [ARGS...]
@@ -37,7 +39,7 @@ const usage = `Usage:
   lumiqot lifecycle {drain|stop|start|restart|status} [--timeout SECONDS] [--json]
 ` + giteaWebUsage + urlUsage + `
 Services: worker, librarian, remote, host, gateway (librarian, remote and host enabled by default)
-Service enable and disable save intent. Lifecycle commands preserve intent.
+Service enable and disable save intent. Service start, stop, restart and lifecycle commands preserve intent.
 Use --json with status.
 `
 

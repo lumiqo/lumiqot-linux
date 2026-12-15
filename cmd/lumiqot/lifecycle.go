@@ -593,7 +593,7 @@ func waitForUnitReady(ctx context.Context, unit string, ready func(context.Conte
 	})
 }
 
-func startWorker(ctx context.Context) error {
+func startWorker(ctx context.Context, armBoot bool) error {
 	if err := startUnit(ctx, workerUnit, workerUnitFile); err != nil {
 		return err
 	}
@@ -613,8 +613,10 @@ func startWorker(ctx context.Context) error {
 	if err := verifyWorkerExecutable(unit.pid); err != nil {
 		return err
 	}
-	if _, err := systemctl(ctx, "enable", "--", workerUnit); err != nil {
-		return err
+	if armBoot {
+		if _, err := systemctl(ctx, "enable", "--", workerUnit); err != nil {
+			return err
+		}
 	}
 	state, err := controlWorker(ctx, http.MethodPost, "resume")
 	if err != nil {
@@ -622,6 +624,9 @@ func startWorker(ctx context.Context) error {
 	}
 	if !state.Ready || state.Draining {
 		return errors.New("Worker did not resume")
+	}
+	if !armBoot {
+		return nil
 	}
 	return enableQuotaRefresh(ctx)
 }

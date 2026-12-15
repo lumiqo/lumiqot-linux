@@ -175,7 +175,7 @@ func newGiteaWeb() *giteaWeb {
 			}
 			return nil
 		},
-		startGateway: startGateway,
+		startGateway: func(ctx context.Context) error { return startGateway(ctx, true) },
 		startWorker: func(ctx context.Context) error {
 			for _, s := range services {
 				if s.name == "worker" {

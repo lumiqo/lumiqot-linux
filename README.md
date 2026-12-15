@@ -543,8 +543,21 @@ enabling them. The managed Gateway reads
 `$HOME/.config/lumiqo-gateway/gateway.yaml`, which you can create using the
 bundled Gateway's `init` command.
 
+Use `service list` to compare saved preferences with current state and health.
+With `--json`, the result is an object keyed by service name.
+
+`service start`, `stop`, and `restart` leave saved preferences and boot settings
+unchanged. A disabled service can run until stopped, but its boot guard blocks
+automatic restarts after the manual start completes. A later `lifecycle start`
+or `lifecycle restart` restores the saved preferences. Use `service enable` or
+`service disable` to save a change and apply it immediately.
+
 | Command | Default deadline | Effect |
 | --- | --- | --- |
+| `lumiqot service list [--json]` | 8 seconds | Show all managed services. |
+| `lumiqot service start SERVICE` | 60 seconds | Start and verify one service. |
+| `lumiqot service stop SERVICE` | 120 seconds | Stop one service, draining the Worker before stopping it. |
+| `lumiqot service restart SERVICE` | 960 seconds | Stop and then start one service. |
 | `lumiqot service enable worker` | 60 seconds | Save the enabled preference, start and verify the Worker, and resume admission. |
 | `lumiqot service disable worker` | 120 seconds | Save the disabled preference, drain in-flight work, and stop the Worker. |
 | `lumiqot service status worker --json` | 8 seconds | Report Worker intent, actual state, and health. |
