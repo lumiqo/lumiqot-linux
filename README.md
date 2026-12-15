@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Librarian, Remote, Host, Gateway, Closed CLI, Runner CLI, Linkdex, Taskdex, Sessiondex, and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Librarian, Remote, Host, Gateway, Closed CLI, Runner CLI, Linkdex, Taskdex, Sessiondex, Issuedex, and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -13,15 +13,16 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/runner RUNNER_COMMIT /path/to/linkdex LINKDEX_COMMIT \
     /path/to/lumiqot-workflow-sdk-python WORKFLOW_SDK_COMMIT \
     /path/to/lumiqot-host HOST_COMMIT \
-    /path/to/taskdex TASKDEX_COMMIT /path/to/sessiondex SESSIONDEX_COMMIT
+    /path/to/taskdex TASKDEX_COMMIT /path/to/sessiondex SESSIONDEX_COMMIT \
+    /path/to/issuedex ISSUEDEX_COMMIT
 ```
 
 Build on Linux with Go 1.26 or newer, Python 3.11 or newer, Git, and tar.
 Use a Host commit with Unix socket support. For older deploy-linux callers that
 omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63a6e`
 from a `lumiqot-host` checkout beside the Workflow SDK.
-If the last two pairs are omitted, the script uses pinned commits from
-`taskdex` and `sessiondex` checkouts beside `linkdex`.
+Older callers can omit Issuedex or all three trailing pairs. The script uses
+pinned commits from sibling checkouts beside `linkdex` for omitted tools.
 The script archives the dependency commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
@@ -718,19 +719,24 @@ responsibility. `lumiqot-project` deployment scripts that call `package.sh`
 must pass the two new arguments (runner repository and commit); that is a
 change in a separate repository.
 
-## Taskdex and Sessiondex
+## Taskdex, Sessiondex, and Issuedex
 
 Run the bundled tools from any directory with the same arguments and environment
-as their standalone commands. Taskdex requires Python 3.11 or newer on PATH as
+as their standalone commands. Taskdex and Issuedex require Python 3.11 or newer on PATH as
 `python3`. Sessiondex runs on demand and stores its index for the invoking user.
 
 ```sh
 lumiqot taskdex --root ~/repos
 lumiqot sessiondex sync
 lumiqot sessiondex list --json
+lumiqot issuedex --peek --json
 ```
 
-Both executables ship in `libexec/lumiqot/` and its `agent-tools/` directory.
+Issuedex previews open issue changes with `--peek`. Without it, successful scans
+update the saved snapshots. It uses `ghm` when available or authenticated `gh`
+for GitHub, and authenticated `gt` for Gitea. See the [Issuedex setup guide](https://github.com/lumiqo/issuedex#install).
+
+All three executables ship in `libexec/lumiqot/` and its `agent-tools/` directory.
 Rebuild the agent image after upgrading to include them in Docker jobs.
 
 ## Linkdex CLI
