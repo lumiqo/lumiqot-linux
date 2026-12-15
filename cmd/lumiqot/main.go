@@ -40,7 +40,8 @@ const usage = `Usage:
 ` + giteaWebUsage + urlUsage + `
 Services: worker, librarian, remote, host, gateway (librarian, remote and host enabled by default)
 Service enable and disable save intent. Service start, stop, restart and lifecycle commands preserve intent.
-Use --json with status.
+Additional services: ollama, gitea, nats (excluded from lifecycle commands).
+Use --json with status or service list.
 `
 
 func main() {

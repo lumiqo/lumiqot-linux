@@ -546,6 +546,30 @@ bundled Gateway's `init` command.
 Use `service list` to compare saved preferences with current state and health.
 With `--json`, the result is an object keyed by service name.
 
+All eight services support `status`, `start`, `stop`, `restart`, `enable`, and
+`disable`. The package manifest and bulk `lifecycle` commands cover only
+`worker`, `librarian`, `remote`, `host`, and `gateway`.
+
+| Additional service | Managed resource | Readiness check |
+| --- | --- | --- |
+| `ollama` | System unit `ollama.service` | Local version API |
+| `nats` | System unit `lumiqo-nats.service` | NATS greeting on 127.0.0.1 port 4222 |
+| `gitea` | Worker's Docker container | Local health endpoint |
+
+These commands operate on existing installations. System unit changes use
+noninteractive sudo and affect every user of the host. Stopping NATS or Gitea
+can interrupt dependent jobs. Ollama operations respect the model job lock.
+The older `ollama start` and `ollama stop` commands still change boot settings,
+equivalent to `service enable ollama` and `service disable ollama`.
+
+For these three services, `desired` reflects the system unit's boot setting or
+Docker restart policy. Gitea enable sets `unless-stopped` and starts the
+container. Disable sets `no` and stops it. Docker remembers a manual stop under
+`unless-stopped`. Worker setup can start the container again independently.
+Browser access remains separately configurable through `gitea web`.
+
+For the five package services, the following rules apply.
+
 `service start`, `stop`, and `restart` leave saved preferences and boot settings
 unchanged. A disabled service can run until stopped, but its boot guard blocks
 automatic restarts after the manual start completes. A later `lifecycle start`

@@ -265,6 +265,10 @@ func workerState(ctx context.Context) (unitState, error) {
 
 func readUnitState(ctx context.Context, unit string) (unitState, error) {
 	out, err := systemctl(ctx, "show", "-p", "LoadState,ActiveState,UnitFileState,MainPID,ControlGroup", "--", unit)
+	return parseUnitState(out, err)
+}
+
+func parseUnitState(out string, err error) (unitState, error) {
 	fields := map[string]string{}
 	for _, line := range strings.Split(out, "\n") {
 		key, value, ok := strings.Cut(line, "=")

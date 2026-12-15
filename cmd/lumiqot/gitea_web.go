@@ -48,10 +48,11 @@ var giteaWebOAuthSettings = []iniSetting{
 }
 
 type managedGiteaStatus struct {
-	URL       string `json:"url"`
-	Phase     string `json:"phase"`
-	Container string `json:"container"`
-	DataDir   string `json:"data_dir"`
+	InstanceID string `json:"instance_id"`
+	URL        string `json:"url"`
+	Phase      string `json:"phase"`
+	Container  string `json:"container"`
+	DataDir    string `json:"data_dir"`
 }
 
 type gatewayOIDCClient struct {

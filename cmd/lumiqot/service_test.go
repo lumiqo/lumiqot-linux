@@ -229,7 +229,7 @@ func TestServiceList(t *testing.T) {
 		managed[i].status = func(context.Context) serviceStatus { return serviceStatus{Actual: "stopped", Health: "not_applicable"} }
 	}
 	var out bytes.Buffer
-	if err := listServices(context.Background(), &out, managed, true); err != nil {
+	if err := listServices(context.Background(), &out, serviceEntries(managed), true); err != nil {
 		t.Fatal(err)
 	}
 	var reports map[string]serviceStatus
@@ -242,7 +242,7 @@ func TestServiceList(t *testing.T) {
 		}
 	}
 	out.Reset()
-	if err := listServices(context.Background(), &out, managed, false); err != nil {
+	if err := listServices(context.Background(), &out, serviceEntries(managed), false); err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range managed {

@@ -62,6 +62,10 @@ func gatewayReport(ctx context.Context) serviceStatus {
 
 func unitReport(ctx context.Context, unit string, ready func(context.Context, unitState) (bool, error)) serviceStatus {
 	state, err := readUnitState(ctx, unit)
+	return reportUnitState(ctx, state, err, ready)
+}
+
+func reportUnitState(ctx context.Context, state unitState, err error, ready func(context.Context, unitState) (bool, error)) serviceStatus {
 	report := serviceStatus{Actual: "failed", Health: "unknown", Load: state.load, Systemd: state.active,
 		BootEnabled: state.enabled == "enabled"}
 	if err == nil {

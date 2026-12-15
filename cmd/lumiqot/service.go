@@ -197,6 +197,25 @@ func (s managedService) converge(ctx context.Context) error {
 	return s.stop(ctx)
 }
 
+type serviceEntry struct {
+	name   string
+	report func(context.Context) serviceStatus
+	apply  func(context.Context, string) error
+}
+
+func serviceEntries(managed []managedService) []serviceEntry {
+	entries := make([]serviceEntry, 0, len(managed)+3)
+	for _, s := range managed {
+		entries = append(entries, serviceEntry{s.name, s.report, s.apply})
+	}
+	return entries
+}
+
+func allServices() []serviceEntry {
+	return append(serviceEntries(services), systemService("ollama", "ollama.service", ollamaReady),
+		giteaService(newGiteaWeb()), systemService("nats", "lumiqo-nats.service", natsReady))
+}
+
 func serviceCommand(args []string) error {
 	if len(args) > 0 && args[0] == "list" {
 		if len(args) > 2 || len(args) == 2 && args[1] != "--json" {
@@ -204,7 +223,7 @@ func serviceCommand(args []string) error {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		return listServices(ctx, os.Stdout, services, len(args) == 2)
+		return listServices(ctx, os.Stdout, allServices(), len(args) == 2)
 	}
 	if len(args) == 1 && args[0] == "manifest" {
 		_, err := os.Stdout.Write(serviceManifest)
@@ -214,13 +233,13 @@ func serviceCommand(args []string) error {
 		return errUsage
 	}
 	action := args[0]
-	for _, s := range services {
-		if s.name != args[1] {
-			continue
-		}
-		// systemd uses exit 1 to skip ExecStart whenever intent is disabled
-		// or unreadable. This path must not take the package lock.
-		if action == "check-enabled" && len(args) == 2 {
+	if action == "check-enabled" && len(args) == 2 {
+		for _, s := range services {
+			if s.name != args[1] {
+				continue
+			}
+			// systemd uses exit 1 to skip ExecStart whenever intent is disabled
+			// or unreadable. This path must not take the package lock.
 			enabled, err := s.enabled()
 			if err != nil {
 				return err
@@ -229,6 +248,12 @@ func serviceCommand(args []string) error {
 				return s.checkManualStart()
 			}
 			return nil
+		}
+		return errUsage
+	}
+	for _, s := range allServices() {
+		if s.name != args[1] {
+			continue
 		}
 		defaults := map[string]int{"start": 60, "stop": 120, "restart": 960, "enable": 60, "disable": 120, "status": 8}
 		seconds, ok := defaults[action]
@@ -266,7 +291,7 @@ func serviceCommand(args []string) error {
 	return fmt.Errorf("%w: unknown service %q", errUsage, args[1])
 }
 
-func listServices(ctx context.Context, out io.Writer, managed []managedService, asJSON bool) error {
+func listServices(ctx context.Context, out io.Writer, managed []serviceEntry, asJSON bool) error {
 	reports := make(map[string]serviceStatus, len(managed))
 	for _, s := range managed {
 		r := s.report(ctx)

@@ -156,18 +156,23 @@ func ollamaStatus(ctx context.Context) (ollamaReport, error) {
 	if err != nil {
 		return report, err
 	}
-	report.Job = readOllamaJob(dir)
-	if report.Job != nil && report.Job.State == "running" {
+	report.Job, err = currentOllamaJob(ctx, dir)
+	return report, err
+}
+
+func currentOllamaJob(ctx context.Context, dir string) (*ollamaJob, error) {
+	job := readOllamaJob(dir)
+	if job != nil && job.State == "running" {
 		state, err := readUnitState(ctx, ollamaJobUnit)
 		if err != nil {
-			return report, err
+			return job, err
 		}
 		if state.active != "active" && state.active != "activating" {
-			report.Job.State = "failed"
-			report.Job.Status = "Operation interrupted. Check Ollama logs and retry."
+			job.State = "failed"
+			job.Status = "Operation interrupted. Check Ollama logs and retry."
 		}
 	}
-	return report, nil
+	return job, nil
 }
 
 func ollamaCommand(args []string) error {
@@ -206,14 +211,11 @@ func ollamaCommand(args []string) error {
 		return err
 	}
 	if action != "status" {
-		lock, err := os.OpenFile(filepath.Join(dir, "control.lock"), os.O_CREATE|os.O_RDWR, 0600)
+		lock, err := lockOllama(dir)
 		if err != nil {
 			return err
 		}
 		defer lock.Close()
-		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-			return errors.New("Another Ollama operation is being started. Try again.")
-		}
 		report, err := ollamaStatus(ctx)
 		if err != nil {
 			return err
@@ -263,20 +265,8 @@ func ollamaCommand(args []string) error {
 			if action == "stop" {
 				verb = "disable"
 			}
-			if out, err := exec.CommandContext(ctx, "sudo", "-n", "systemctl", verb, "--now", "ollama.service").CombinedOutput(); err != nil {
-				return fmt.Errorf("Ollama service %s: %w: %s", action, err, out)
-			}
-			if action == "start" {
-				if err := waitFor(ctx, func() (bool, error) {
-					client := localOllamaClient()
-					defer client.CloseIdleConnections()
-					probe, cancel := context.WithTimeout(ctx, time.Second)
-					defer cancel()
-					var version any
-					return ollamaRequest(probe, client, ollamaURL, "GET", "/api/version", nil, &version) == nil, nil
-				}); err != nil {
-					return err
-				}
+			if err := applySystemService(ctx, "ollama.service", verb, ollamaReady); err != nil {
+				return err
 			}
 		case "delete", "test":
 			if !report.Running {
@@ -429,4 +419,16 @@ func installOllama(ctx context.Context, dir string) error {
 		}
 	}
 	return nil
+}
+
+func lockOllama(dir string) (*os.File, error) {
+	lock, err := os.OpenFile(filepath.Join(dir, "control.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		lock.Close()
+		return nil, errors.New("Another Ollama operation is being started. Try again.")
+	}
+	return lock, nil
 }
