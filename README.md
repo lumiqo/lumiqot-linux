@@ -775,8 +775,9 @@ Issuedex previews open issue changes with `--peek`. Without it, successful scans
 update the saved snapshots. It uses `ghm` when available or authenticated `gh`
 for GitHub, and authenticated `gt` for Gitea. See the [Issuedex setup guide](https://github.com/lumiqo/issuedex#install).
 
-All three executables ship in `libexec/lumiqot/` and its `agent-tools/` directory.
-Rebuild the agent image after upgrading to include them in Docker jobs.
+All three executables ship in `libexec/lumiqot/`. During managed activation,
+Lumiqot links them into `~/.local/bin` through the current distribution, preserving
+existing entries. They are not bundled in the Docker agent image.
 
 ## Linkdex CLI
 
@@ -789,7 +790,7 @@ then linking the members to each other). For host jobs, Worker resolves the exec
 its own binary (or `linkdex_binary` in its configuration), so the service `PATH` does not
 need to contain it, and the `current` symlink keeps it resolvable after an update.
 
-The package also copies `linkdex` into `libexec/lumiqot/agent-tools/` for the agent image.
+The package also copies `linkdex` and `lumiqo-result-mcp` into `libexec/lumiqot/agent-tools/` for the agent image.
 Rebuild the image after upgrading so Docker jobs can run `linkdex sync` inside it.
 
 Worker and Linkdex are installed and replaced together in one archive, so an update can

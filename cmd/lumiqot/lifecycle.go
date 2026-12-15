@@ -102,6 +102,9 @@ func lifecycle(args []string) error {
 			if err := removeLegacyGitLauncher(home); err != nil {
 				return err
 			}
+			if err := linkHostTools(home, packageRoot); err != nil {
+				return err
+			}
 			if err := installAgentsFiles(home); err != nil {
 				return err
 			}
@@ -670,4 +673,19 @@ func removeLegacyGitLauncher(home string) error {
 		return nil
 	}
 	return err
+}
+
+// linkHostTools keeps links valid across release switches and leaves user installs alone.
+func linkHostTools(home, root string) error {
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0755); err != nil {
+		return err
+	}
+	for _, name := range []string{"taskdex", "issuedex", "sessiondex"} {
+		target := filepath.Join(root, "current", "libexec", "lumiqot", name)
+		if err := os.Symlink(target, filepath.Join(bin, name)); err != nil && !errors.Is(err, os.ErrExist) {
+			return err
+		}
+	}
+	return nil
 }
