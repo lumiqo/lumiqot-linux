@@ -2,8 +2,8 @@
 set -euo pipefail
 export GOWORK=off
 
-if [[ ( $# != 17 && $# != 19 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT]" >&2
+if [[ ( $# != 17 && $# != 19 && $# != 23 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT LIBRARIAN_REPO LIBRARIAN_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT]]" >&2
     exit 2
 fi
 version=$1
@@ -24,12 +24,23 @@ linkdex_ref=${15}
 sdk_repo=$(cd -- "${16}" && pwd)
 sdk_ref=${17}
 # Older deploy-linux callers supply only the eight original dependency pairs.
-if [[ $# == 19 ]]; then
+if [[ $# -ge 19 ]]; then
     host_repo=$(cd -- "${18}" && pwd)
     host_ref=${19}
 else
     host_repo=$(cd -- "$sdk_repo/../lumiqot-host" && pwd)
     host_ref=79171cff76b20d86da36a3ee8c987b9780e63a6e
+fi
+if [[ $# == 23 ]]; then
+    taskdex_repo=$(cd -- "${20}" && pwd)
+    taskdex_ref=${21}
+    sessiondex_repo=$(cd -- "${22}" && pwd)
+    sessiondex_ref=${23}
+else
+    taskdex_repo="$linkdex_repo/../taskdex"
+    taskdex_ref=923c5f76e87f20ac4cbe4288e2fea6d8e52a172a
+    sessiondex_repo="$linkdex_repo/../sessiondex"
+    sessiondex_ref=7c0f533e2719d1659aad87f7ddcdde9f51b8f6b2
 fi
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
@@ -37,6 +48,7 @@ mkdir -p -- "$output"
 output=$(realpath -- "$output")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
+mkdir -p "$build_dir/taskdex" "$build_dir/sessiondex"
 mkdir -p "$build_dir/worker" "$build_dir/gateway" "$build_dir/librarian" \
     "$build_dir/remote" "$build_dir/closed" "$build_dir/runner" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
 copy_source() {
@@ -59,6 +71,8 @@ copy_source "$remote_repo" "$remote_ref" "$build_dir/remote"
 copy_source "$closed_repo" "$closed_ref" "$build_dir/closed"
 copy_source "$runner_repo" "$runner_ref" "$build_dir/runner"
 copy_source "$linkdex_repo" "$linkdex_ref" "$build_dir/linkdex"
+copy_source "$taskdex_repo" "$taskdex_ref" "$build_dir/taskdex"
+copy_source "$sessiondex_repo" "$sessiondex_ref" "$build_dir/sessiondex"
 copy_source "$host_repo" "$host_ref" "$build_dir/host"
 copy_source "$sdk_repo" "$sdk_ref" "$build_dir/sdk"
 
@@ -238,13 +252,21 @@ for arch in amd64 arm64; do
         copy_module_licenses ./cmd/linkdex "$package/licenses/linkdex"
     )
     (
+        cd "$build_dir/sessiondex"
+        go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/sessiondex" .
+        copy_module_licenses . "$package/licenses/sessiondex"
+    )
+    # taskdex is a single standard-library Python module.
+    { echo '#!/usr/bin/env python3'; cat "$build_dir/taskdex/taskdex.py"; } > "$package/libexec/lumiqot/taskdex"
+    chmod 755 "$package/libexec/lumiqot/taskdex"
+    (
         # Tools for agents, not for services: Worker exposes this directory
         # on the agent PATH, never the rest of libexec.
         cd "$build_dir/sdk/workflow-results-check"
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/libexec/lumiqot/agent-tools/workflow-results-check" .
         # The agent image imports this directory for Docker dependency setup.
-        cp "$package/libexec/lumiqot/linkdex" "$package/libexec/lumiqot/agent-tools/linkdex"
+        cp "$package/libexec/lumiqot/"{linkdex,taskdex,sessiondex} "$package/libexec/lumiqot/agent-tools/"
         copy_module_licenses . "$package/licenses/workflow-results-check"
     )
     (

@@ -27,6 +27,8 @@ const usage = `Usage:
   lumiqot service manifest
   lumiqot closed COMMAND [ARGS...]
   lumiqot runner COMMAND [ARGS...]
+  lumiqot taskdex [ARGS...]
+  lumiqot sessiondex [ARGS...]
   lumiqot linkdex COMMAND [OPTIONS...]
   lumiqot gateway --help
   lumiqot gateway COMMAND [ARGS...]
@@ -94,8 +96,8 @@ func run(args []string) error {
 			return err
 		}
 		return execCLI(path, path, args[1:], os.Environ())
-	case len(args) > 0 && args[0] == "linkdex":
-		path, err := installedCLIPath("../libexec/lumiqot/linkdex")
+	case len(args) > 0 && slices.Contains([]string{"linkdex", "taskdex", "sessiondex"}, args[0]):
+		path, err := installedCLIPath("../libexec/lumiqot/" + args[0])
 		if err != nil {
 			return err
 		}
