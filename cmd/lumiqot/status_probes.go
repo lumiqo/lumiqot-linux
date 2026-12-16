@@ -284,13 +284,17 @@ func readStatusWorkerSettings(config string) (*statusWorkerSettings, error) {
 		if profile.Harness == "codex" && profile.Provider == "" {
 			profile.Provider = "openai"
 		}
+		if profile.Harness == "claude" && profile.Provider == "" {
+			profile.Provider = "anthropic"
+		}
 		if profile.Timeout == "" {
 			profile.Timeout = "30m"
 		}
 		if profile.Runtime == "" {
 			profile.Runtime = "host"
 		}
-		// The Worker measures these providers; Codex and Pi's openai share one account.
+		// The Worker measures these providers; Codex and Pi's openai share one
+		// account, as do Claude and Pi's anthropic.
 		if profile.Provider == "openai" || profile.Provider == "openai-codex" || profile.Provider == "anthropic" {
 			profile.QuotaProvider = profile.Provider
 		}

@@ -552,7 +552,11 @@ lumiqot profile remove coding
 ```
 
 Each command prints the current profile map as JSON. For Pi, supply a provider,
-for example `{"harness":"pi","provider":"anthropic"}`. Install and configure
+for example `{"harness":"pi","provider":"anthropic"}`. Claude Code profiles
+use `{"harness":"claude"}` with an optional `model` and an `effort` of `low`,
+`medium`, `high`, `xhigh` or `max`; sign in with `claude auth login` first.
+Docker Claude profiles also need a long-lived token: run `claude setup-token`
+and save the token alone in `~/.config/lumiqot/claude-oauth-token` (mode 0600). Install and configure
 Ollama and pull a model separately before selecting a local model.
 
 `update` replaces the profile definition and retains its enabled state.
