@@ -360,14 +360,37 @@ artifacts and the configured writable related repositories.
 
 ```sh
 lumiqot workflow list [--json]                    # installed workflows and service state
+lumiqot workflow history [--workflow NAME] [--active | --state STATE ...] [--limit N] [--json]
 lumiqot workflow status NAME [--run ID] [--json]  # latest run, or one run
 lumiqot workflow trace NAME --run ID [--json]
 lumiqot workflow logs NAME [--run ID] [--lines N] # service journal, optionally one run
 lumiqot workflow force-stop NAME (--run ID | --all) [--children] [--reason TEXT] [--json]
 ```
 
+`history` reads a separate read-only SQLite snapshot for each workflow without
+starting scripts or services. By default it lists every run, newest creation
+first, with missing dates last. Ties use workflow ID and run ID. Repeat
+`--state` to match any listed state, or use `--active` for submitted, running,
+blocked and cancelling. A positive `--limit` applies after filtering and sorting
+across workflows. Text times are UTC. Duration includes time spent blocked.
+
+`history --json` returns schema version 1 in `schema_version`, a Unix timestamp
+in seconds in `generated_at`, and `runs`, `complete`, `errors` and `global_error`.
+Identify each run by the pair (`workflow_id`, `run_id`). Each row includes
+`workflow`, `state`, `revision`, `created_at`, `started_at`, `finished_at`,
+`blocked_issue`, `legacy` (root Issue runs) and `children_by_state`.
+Timestamps use Unix seconds. Missing timestamps, revisions and blocking Issue
+numbers are null. Child counts are an object keyed by state, empty for zero
+children and null when unavailable (shown as `?` in text).
+
+Exit 0 means the requested query succeeded, including empty results. On exit 1,
+parse stdout even on failure. Successful rows remain available, `complete` is
+false, and `errors` maps affected workflow names to objects with `code` and
+`message`. A failure to enumerate workflows sets `global_error` instead.
+Keep previous snapshots for failed workflows. Invalid arguments exit 2.
+
 `status --json` returns `run` (state `submitted`, `running`, `blocked`,
-`completed` or `failed`, plus `input`, `result`, `error`, and `children` with
+`cancelling`, `completed`, `cancelled` or `failed`, plus `input`, `result`, `error`, and `children` with
 each known child Issue's number, profile and state) and `runs`, a summary of
 all runs. Workflows decide their calls dynamically, so there is no fixed
 total; `children` lists only the tasks created so far. `blocked` means a

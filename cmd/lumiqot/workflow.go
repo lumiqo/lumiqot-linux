@@ -20,6 +20,7 @@ const workflowUsage = `  lumiqot workflow submit [--input JSON] < workflow.py
   lumiqot workflow uninstall NAME
   lumiqot workflow run NAME < input.json
   lumiqot workflow list [--json]
+  lumiqot workflow history [--workflow NAME] [--active | --state STATE ...] [--limit N] [--json]
   lumiqot workflow status NAME [--run ID] [--json]
   lumiqot workflow trace NAME --run ID [--json]
   lumiqot workflow logs NAME [--run ID] [--lines N]
@@ -40,6 +41,8 @@ run reads one JSON value from stdin, queues a new run and prints its durable run
 without waiting for completion. The value is passed unchanged to the script's @workflow
 function (run starts a new run of the saved workflow). status shows the latest run (or --run ID): its state, known child tasks and their
 states, and the result or error. trace shows the execution trace for the specified run.
+history lists all runs newest first. Repeat --state to match any given state. --active includes
+submitted, running, blocked and cancelling. --limit applies across workflows after filtering.
 list shows installed workflows. Use --json for machine-readable list, status, and trace
 output. logs prints the service journal, optionally
 limited to one run. Scripts installed with an SDK older than direct runs are upgraded by
@@ -61,6 +64,8 @@ func workflowCommand(args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "history":
+		return workflowHistory(args[1:])
 	case "run", "list", "status", "trace", "logs", "force-stop":
 		return workflowManage(args)
 	}
