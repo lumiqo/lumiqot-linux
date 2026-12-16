@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Runner CLI, Linkdex, Taskdex, Sessiondex, Issuedex, and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Runner CLI, Linkdex, Taskdex, Sessiondex, Issuedex, ghm, and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -14,14 +14,15 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/lumiqot-workflow-sdk-python WORKFLOW_SDK_COMMIT \
     /path/to/lumiqot-host HOST_COMMIT \
     /path/to/taskdex TASKDEX_COMMIT /path/to/sessiondex SESSIONDEX_COMMIT \
-    /path/to/issuedex ISSUEDEX_COMMIT
+    /path/to/issuedex ISSUEDEX_COMMIT \
+    /path/to/lumiqo-ghm GHM_COMMIT
 ```
 
-Build on Linux with Go 1.26 or newer, Python 3.11 or newer, Git, and tar.
+Build on Linux with Go 1.27 or newer, Python 3.11 or newer, Git, and tar.
 Use a Host commit with Unix socket support. For older deploy-linux callers that
 omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63a6e`
 from a `lumiqot-host` checkout beside the Workflow SDK.
-Older callers can omit Issuedex or all three trailing pairs. The script uses
+Older callers can omit the last one, two, or four dependency pairs. The script uses
 pinned commits from sibling checkouts beside `linkdex` for omitted tools.
 Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`.
 The script archives the dependency commits, builds for Linux amd64 and arm64,
@@ -795,7 +796,7 @@ responsibility. `lumiqot-project` deployment scripts that call `package.sh`
 must pass the two new arguments (runner repository and commit); that is a
 change in a separate repository.
 
-## Taskdex, Sessiondex, and Issuedex
+## Taskdex, Sessiondex, Issuedex, and ghm
 
 Run the bundled tools from any directory with the same arguments and environment
 as their standalone commands. Taskdex and Issuedex require Python 3.11 or newer on PATH as
@@ -809,6 +810,13 @@ lumiqot sessiondex sync
 lumiqot sessiondex list --json
 lumiqot issuedex --peek --json
 ```
+
+### ghm
+
+Run `ghm issue list` or `lumiqot ghm issue list` to query the local GitHub mirror.
+The launcher defaults to the bundled Worker and `~/.config/lumiqot/worker.json`.
+Set `GHM_WORKER` or `GHM_CONFIG` to override them. Set `GHM_USER` for `@me`
+and for `ghm repo list` without an owner. See the [ghm guide](https://github.com/lumiqo/lumiqo-ghm).
 
 ### Sessiondex service
 

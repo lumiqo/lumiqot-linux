@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -eu
+dir=$(dirname -- "$(readlink -f -- "$0")")
+export GHM_WORKER="${GHM_WORKER:-$dir/lumiqo-worker}"
+export GHM_CONFIG="${GHM_CONFIG:-$HOME/.config/lumiqot/worker.json}"
+exec "$dir/ghm-bin" "$@"

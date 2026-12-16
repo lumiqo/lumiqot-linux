@@ -15,10 +15,10 @@ func TestLinkHostTools(t *testing.T) {
 		}
 	}
 	entries, err := os.ReadDir(bin)
-	if err != nil || len(entries) != 3 {
+	if err != nil || len(entries) != 4 {
 		t.Fatalf("host tools: %v, %v", entries, err)
 	}
-	for _, name := range []string{"taskdex", "issuedex", "sessiondex"} {
+	for _, name := range []string{"taskdex", "issuedex", "sessiondex", "ghm"} {
 		got, err := os.Readlink(filepath.Join(bin, name))
 		if err != nil || got != filepath.Join(root, "current", "libexec", "lumiqot", name) {
 			t.Fatalf("%s: %q, %v", name, got, err)

@@ -689,7 +689,7 @@ func linkHostTools(home, root string) error {
 	if err := os.MkdirAll(bin, 0755); err != nil {
 		return err
 	}
-	for _, name := range []string{"taskdex", "issuedex", "sessiondex"} {
+	for _, name := range []string{"taskdex", "issuedex", "sessiondex", "ghm"} {
 		target := filepath.Join(root, "current", "libexec", "lumiqot", name)
 		if err := os.Symlink(target, filepath.Join(bin, name)); err != nil && !errors.Is(err, os.ErrExist) {
 			return err

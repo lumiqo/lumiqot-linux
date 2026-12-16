@@ -2,8 +2,8 @@
 set -euo pipefail
 export GOWORK=off
 
-if [[ ( $# != 15 && $# != 17 && $# != 21 && $# != 23 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT [ISSUEDEX_REPO ISSUEDEX_COMMIT]]]" >&2
+if [[ ( $# != 15 && $# != 17 && $# != 21 && $# != 23 && $# != 25 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT RUNNER_REPO RUNNER_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT [ISSUEDEX_REPO ISSUEDEX_COMMIT [GHM_REPO GHM_COMMIT]]]]" >&2
     exit 2
 fi
 version=$1
@@ -40,20 +40,22 @@ else
     sessiondex_repo="$linkdex_repo/../sessiondex"
     sessiondex_ref=891a0fadb350f31536333dee9239d845640a4144
 fi
-if [[ $# == 23 ]]; then
+if [[ $# -ge 23 ]]; then
     issuedex_repo=$(cd -- "${22}" && pwd)
     issuedex_ref=${23}
 else
     issuedex_repo="$linkdex_repo/../issuedex"
     issuedex_ref=8c527249d3407ccd29fa201612d268535db42eec
 fi
+ghm_repo=$(cd -- "${24:-$linkdex_repo/../lumiqo-ghm}" && pwd)
+ghm_ref=${25:-e7a7e71db99cc367fcbf635522514d6235ce6973}
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
 output=$(realpath -- "$output")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
-mkdir -p "$build_dir/taskdex" "$build_dir/sessiondex" "$build_dir/issuedex"
+mkdir -p "$build_dir/taskdex" "$build_dir/sessiondex" "$build_dir/issuedex" "$build_dir/ghm"
 mkdir -p "$build_dir/worker" "$build_dir/gateway" \
     "$build_dir/remote" "$build_dir/closed" "$build_dir/runner" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
 copy_source() {
@@ -78,6 +80,7 @@ copy_source "$linkdex_repo" "$linkdex_ref" "$build_dir/linkdex"
 copy_source "$taskdex_repo" "$taskdex_ref" "$build_dir/taskdex"
 copy_source "$sessiondex_repo" "$sessiondex_ref" "$build_dir/sessiondex"
 copy_source "$issuedex_repo" "$issuedex_ref" "$build_dir/issuedex"
+copy_source "$ghm_repo" "$ghm_ref" "$build_dir/ghm"
 copy_source "$host_repo" "$host_ref" "$build_dir/host"
 copy_source "$sdk_repo" "$sdk_ref" "$build_dir/sdk"
 
@@ -255,6 +258,12 @@ for arch in amd64 arm64; do
         go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/sessiondex" .
         copy_module_licenses . "$package/licenses/sessiondex"
     )
+    (
+        cd "$build_dir/ghm"
+        go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/ghm-bin" .
+        copy_module_licenses . "$package/licenses/ghm"
+    )
+    install -m 755 scripts/ghm "$package/libexec/lumiqot/ghm"
     # taskdex is a single standard-library Python module.
     { echo '#!/usr/bin/env python3'; cat "$build_dir/taskdex/taskdex.py"; } > "$package/libexec/lumiqot/taskdex"
     chmod 755 "$package/libexec/lumiqot/taskdex"

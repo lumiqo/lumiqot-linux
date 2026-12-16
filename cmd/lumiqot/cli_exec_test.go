@@ -44,7 +44,7 @@ esac
 printf 'fixture stderr\n' >&2
 exit 37
 `
-	for _, path := range []string{filepath.Join(bin, gatewayBinary), filepath.Join(workerDir, "lumiqo-worker"), filepath.Join(workerDir, "lumiqot-closed"), filepath.Join(workerDir, "lumiqo-runner"), filepath.Join(workerDir, "linkdex"), filepath.Join(workerDir, "taskdex"), filepath.Join(workerDir, "sessiondex"), filepath.Join(workerDir, "issuedex")} {
+	for _, path := range []string{filepath.Join(bin, gatewayBinary), filepath.Join(workerDir, "lumiqo-worker"), filepath.Join(workerDir, "lumiqot-closed"), filepath.Join(workerDir, "lumiqo-runner"), filepath.Join(workerDir, "linkdex"), filepath.Join(workerDir, "taskdex"), filepath.Join(workerDir, "sessiondex"), filepath.Join(workerDir, "issuedex"), filepath.Join(workerDir, "ghm")} {
 		if err := os.WriteFile(path, []byte(fixture), 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -89,6 +89,8 @@ exit 37
 			"lumiqo-runner\ninherited value\n<run>\n<--flag>\n<two words>\n" + stdin, "fixture stderr\n", 37},
 		{"Linkdex forwarding", []string{"linkdex", "sync", "--target", "two words", "--porcelain"},
 			"linkdex\ninherited value\n<sync>\n<--target>\n<two words>\n<--porcelain>\n" + stdin, "fixture stderr\n", 37},
+		{"ghm forwarding", []string{"ghm", "issue", "list"},
+			"ghm\ninherited value\n<issue>\n<list>\n" + stdin, "fixture stderr\n", 37},
 		{"Taskdex forwarding", []string{"taskdex", "--root", "two words"},
 			"taskdex\ninherited value\n<--root>\n<two words>\n" + stdin, "fixture stderr\n", 37},
 		{"Sessiondex forwarding", []string{"sessiondex", "list", "--json"},
