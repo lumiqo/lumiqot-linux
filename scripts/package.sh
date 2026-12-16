@@ -257,12 +257,18 @@ for arch in amd64 arm64; do
         cd "$build_dir/sessiondex"
         go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/sessiondex" .
         copy_module_licenses . "$package/licenses/sessiondex"
+        cd wrapper
+        go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/sessiondex-wrapper" .
+        copy_module_licenses . "$package/licenses/sessiondex-wrapper"
     )
     (
         cd "$build_dir/ghm"
         go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/ghm-bin" .
         copy_module_licenses . "$package/licenses/ghm"
     )
+    for cli in gh gt; do
+        install -m 755 scripts/sessiondex-cli "$package/libexec/lumiqot/$cli"
+    done
     install -m 755 scripts/ghm "$package/libexec/lumiqot/ghm"
     # taskdex is a single standard-library Python module.
     { echo '#!/usr/bin/env python3'; cat "$build_dir/taskdex/taskdex.py"; } > "$package/libexec/lumiqot/taskdex"

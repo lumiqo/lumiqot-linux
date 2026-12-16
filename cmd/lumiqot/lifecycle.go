@@ -689,7 +689,14 @@ func linkHostTools(home, root string) error {
 	if err := os.MkdirAll(bin, 0755); err != nil {
 		return err
 	}
-	for _, name := range []string{"taskdex", "issuedex", "sessiondex", "ghm"} {
+	// Older Workers linked gt directly to the managed CLI.
+	gt := filepath.Join(bin, "gt")
+	if dest, err := os.Readlink(gt); err == nil && dest == filepath.Join(home, ".local/share/lumiqot/worker/managed-gitea/bin/gt") {
+		if err := os.Remove(gt); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	for _, name := range []string{"taskdex", "issuedex", "sessiondex", "ghm", "gh", "gt"} {
 		target := filepath.Join(root, "current", "libexec", "lumiqot", name)
 		if err := os.Symlink(target, filepath.Join(bin, name)); err != nil && !errors.Is(err, os.ErrExist) {
 			return err

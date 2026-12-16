@@ -24,7 +24,7 @@ omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63
 from a `lumiqot-host` checkout beside the Workflow SDK.
 Older callers can omit the last one, two, or four dependency pairs. The script uses
 pinned commits from sibling checkouts beside `linkdex` for omitted tools.
-Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`.
+Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve`, `/health`, and the `wrapper` module.
 The script archives the dependency commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
@@ -810,6 +810,18 @@ lumiqot sessiondex sync
 lumiqot sessiondex list --json
 lumiqot issuedex --peek --json
 ```
+
+### Sessiondex issue wrappers
+
+Managed startup links `gh` and `gt` in `~/.local/bin` alongside Taskdex. It replaces
+the default Worker-managed `gt` link and preserves other existing installations.
+The launchers use `/usr/bin/gh` and
+`~/.local/share/lumiqot/worker/managed-gitea/bin/gt` by default. Override these
+with absolute paths in `SESSIONDEX_REAL_GH` and `SESSIONDEX_REAL_GT`.
+
+To record supported noninteractive issue creations in identified sessions, set
+`SESSIONDEX_EVENTS` to a JSONL file in an existing private directory. Without
+this setting the wrappers pass commands through without recording events.
 
 ### ghm
 
