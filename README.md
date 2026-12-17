@@ -585,16 +585,15 @@ numeric service UID). Restart Host after changing this file. Other Host APIs
 remain available without NATS.
 
 A Gateway configuration created with `lumiqot gateway init --bundled-routes`
-forwards the `/host` subtree to Host with Bearer authentication, replacing the
-prefix with `/lumiqot/host` (for example `/host/health` reaches
-`/lumiqot/host/health`). WebSocket upgrades are forwarded. Any Gateway API key
+forwards the `/lumiqot/host` subtree unchanged to Host with Bearer
+authentication. WebSocket upgrades are forwarded. Any Gateway API key
 grants the service user's file and command access through this route. Gateway
 itself stays disabled until enabled. Existing Gateway configurations are not
 changed. Add the route to one with:
 
 ```sh
-lumiqot gateway route ensure --path-prefix /host --auth bearer --upstream "unix/$XDG_RUNTIME_DIR/lumiqot-host.sock" --rewrite-prefix /lumiqot/host
-curl -fsS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/host/health
+lumiqot gateway route ensure --path-prefix /lumiqot/host --auth bearer --upstream "unix/$XDG_RUNTIME_DIR/lumiqot-host.sock"
+curl -fsS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/lumiqot/host/health
 ```
 Check both direct HTTP and the stdio bridge after installation or an update.
 Both requests should return `{"ok":true}`.
@@ -693,8 +692,7 @@ lumiqot gateway route add --path /remote/mcp --auth bearer --upstream "unix/$XDG
 lumiqot gateway route remove --path /remote/mcp
 ```
 
-Use `--path-prefix` for a subtree and `--rewrite-prefix` to replace that
-prefix upstream. Route edits apply immediately on a running
+Use `--path-prefix` for a subtree. Route edits apply immediately on a running
 Gateway and are saved for the next start when stopped. Named API keys work
 on every Bearer route in the instance.
 

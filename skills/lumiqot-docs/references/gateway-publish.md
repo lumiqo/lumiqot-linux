@@ -18,7 +18,7 @@ lumiqot gateway domain list
 
 ## Publish an API by path and issue an API key
 
-Use `--path` or `--path-prefix` and set `--upstream` to an HTTP origin or an absolute Unix socket. Set `--rewrite` only when the upstream needs a fixed path. On a `--path-prefix` route, `--rewrite-prefix` replaces only the prefix. Configurations created by `lumiqot gateway init --bundled-routes` already forward `/remote/mcp` to Remote and `/host` to Host (`/lumiqot/host`) with Bearer authentication.
+Use `--path` or `--path-prefix` and set `--upstream` to an HTTP origin or an absolute Unix socket. Set `--rewrite` only when the upstream needs a fixed path. Configurations created by `lumiqot gateway init --bundled-routes` already forward `/remote/mcp` to Remote and the `/lumiqot/host` subtree to Host with Bearer authentication.
 
 An API or MCP client needs an API key. Create a Bearer route and issue a key that works across all Bearer routes in the Gateway instance.
 

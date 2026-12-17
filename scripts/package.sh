@@ -181,7 +181,7 @@ if ! (
         XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/libexec/lumiqot/lumiqo-gateway" validate -config "$check_dir/gateway.yaml" &&
         XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/libexec/lumiqot/lumiqo-gateway" init --bundled-routes -config "$check_dir/bundled-routes.yaml" &&
         XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/libexec/lumiqot/lumiqo-gateway" validate -config "$check_dir/bundled-routes.yaml" &&
-        grep -qx '    rewrite_prefix: /lumiqot/host' "$check_dir/bundled-routes.yaml"
+        grep -qx '  - path_prefix: /lumiqot/host' "$check_dir/bundled-routes.yaml"
 ); then
     echo "Gateway source $gateway_ref does not support the managed drain command or bundled Bearer Remote and Host route setup" >&2
     exit 1
