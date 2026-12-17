@@ -589,7 +589,9 @@ forwards the `/lumiqot/host` subtree unchanged to Host with Bearer
 authentication. WebSocket upgrades are forwarded. Any Gateway API key
 grants the service user's file and command access through this route. Gateway
 itself stays disabled until enabled. Existing Gateway configurations are not
-changed. Add the route to one with:
+changed. Path routes, including this one, answer on the Gateway listener with
+`Host: lumiqot.invalid` even when `route_host` is set, for internal clients
+such as IDEs. Add the route to one with:
 
 ```sh
 lumiqot gateway route ensure --path-prefix /lumiqot/host --auth bearer --upstream "unix/$XDG_RUNTIME_DIR/lumiqot-host.sock"
