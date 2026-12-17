@@ -587,9 +587,9 @@ remain available without NATS.
 A Gateway configuration created with `lumiqot gateway init --bundled-routes`
 forwards the `/lumiqot/host` subtree unchanged to Host with Bearer
 authentication. WebSocket upgrades are forwarded. Any Gateway API key
-grants the service user's file and command access through this route. Gateway
-itself stays disabled until enabled. Existing Gateway configurations are not
-changed. Path routes, including this one, answer on the Gateway listener with
+grants the service user's file and command access through this route. The
+managed Gateway creates this configuration on start when none exists.
+Existing Gateway configurations are not changed. Path routes, including this one, answer on the Gateway listener with
 `Host: lumiqot.invalid` even when `route_host` is set, for internal clients
 such as IDEs. Add the route to one with:
 
@@ -614,9 +614,13 @@ AI credentials. Managed Gitea setup runs in the background on this first start.
 Use `lumiqot service status gitea` to check readiness separately. Docker must be
 available to the service account. No GitHub account is required.
 
-Gateway stays disabled by default. The managed Gateway reads
-`$HOME/.config/lumiqo-gateway/gateway.yaml`, which you can create using the
-bundled Gateway's `init` command.
+Gateway is enabled by default. The managed Gateway reads
+`$HOME/.config/lumiqo-gateway/gateway.yaml`. When the file is missing, each
+start first runs the bundled Gateway's `init --bundled-routes`, which listens on
+`127.0.0.1:8080` with local connectivity and adds the Bearer `/remote/mcp` and
+`/lumiqot/host` routes. Requests to these routes fail until you issue an API
+key. Existing files are not changed. Run `lumiqot service disable gateway` to
+keep Gateway stopped.
 
 Use `service list` to compare saved preferences with current state and health.
 With `--json`, the result is an object keyed by service name.

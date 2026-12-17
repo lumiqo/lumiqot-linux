@@ -11,7 +11,7 @@ lumiqot gateway route list
 lumiqot gateway domain list
 ```
 
-- Use the service status to check whether the unit is loaded, running, and ready. Enable it with `lumiqot service enable gateway` when you intend to start it and enable it on boot.
+- Use the service status to check whether the unit is loaded, running, and ready. Gateway is enabled by default and creates a configuration with the bundled routes on start when none exists. Use `lumiqot service disable gateway` to keep it stopped, and `lumiqot service enable gateway` to start it again and enable it on boot.
 - In the status snapshot, inspect `components.gateway.value` for the listener, connectivity provider, configured public URL, and any connectivity diagnostic. Compare the saved and active entries in the route and domain outputs. When running, `in_sync` reports whether they agree. The domain output also shows which host serves the path routes.
 - For the external path, check the deployment's DNS, TLS, and relay configuration and verify the intended URL from outside the host. In the Lumiqo environment, use the Notion network and connectivity notes. `public_url` records the intended URL. DNS, certificates, and any separately managed ingress are configured independently.
 - Use `local` with a separately managed HTTPS reverse proxy, `home-relay` with an existing home relay, or `managed-tunnel` for a Cloudflare named tunnel started by Gateway. Managed tunnel configuration requires a public URL, tunnel ID, and an absolute credentials file path readable by the Gateway service. Use `journalctl --user -u lumiqot-gateway.service` for service diagnostics.
