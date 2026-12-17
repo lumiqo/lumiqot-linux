@@ -767,6 +767,29 @@ saved, the preference remains in effect and a later start or reconciliation
 retries convergence. The CLI never force-kills in-flight jobs. Status reads
 are point-in-time observations during a transaction.
 
+### Desktop connection from Windows
+
+Run `lumiqot desktop connection --json` via `wsl.exe` at Desktop startup.
+On success stdout contains one JSON object, for example
+
+```json
+{"url":"http://172.20.1.2:48080/lumiqot/host","host":"lumiqot.invalid","apiKey":"EXAMPLE_ONLY"}
+```
+
+Use `url` as the Host API base URL, send `host` as the HTTP Host header,
+and use `apiKey` as the bearer token. Keep stdout private. The command
+reads the first global IPv4 address on WSL's `eth0` with `ip` on each
+invocation. It does not cache the address or check Gateway readiness.
+Failures exit nonzero with diagnostics on stderr.
+
+On first use the CLI runs `lumiqot gateway api-key issue --name desktop-local`
+and stores `api_key.token` in `~/.local/share/lumiqot/desktop/api-key`
+(mode 0600). An absolute `XDG_DATA_HOME` replaces `~/.local/share`.
+Concurrent calls sharing that directory serialize access and reuse the token.
+If the file is lost but the named key exists, the command fails. Restore
+the file or, if it is safe to revoke that credential for all clients, run
+`lumiqot gateway api-key delete --name desktop-local` and retry.
+
 ### Forward a hostname through Gateway with browser sign-in
 
 Configure a dedicated `session_tls` listener and a certificate that covers

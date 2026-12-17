@@ -150,7 +150,11 @@ func collectStatus(out io.Writer, change *githubCLIAccount) error {
 
 // lockStatus serializes writers of status.json and the files rendered from it.
 func lockStatus(ctx context.Context, dir string) (*os.File, error) {
-	lock, err := os.OpenFile(filepath.Join(dir, "status.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	return lockFile(ctx, filepath.Join(dir, "status.lock"))
+}
+
+func lockFile(ctx context.Context, path string) (*os.File, error) {
+	lock, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, err
 	}

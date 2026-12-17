@@ -39,6 +39,7 @@ const usage = `Usage:
   lumiqot sessiondex [ARGS...]
   lumiqot issuedex [ARGS...]
   lumiqot linkdex COMMAND [OPTIONS...]
+  lumiqot desktop connection --json
   lumiqot gateway --help
   lumiqot gateway COMMAND [ARGS...]
   lumiqot gateway worker-webhook register --secret-file FILE --installation ID
@@ -112,6 +113,8 @@ func run(args []string) error {
 			return err
 		}
 		return execCLI(path, path, args[1:], os.Environ())
+	case slices.Equal(args, []string{"desktop", "connection", "--json"}):
+		return desktopConnection(os.Stdout)
 	case len(args) > 0 && args[0] == "gateway":
 		return gatewayCLI(args[1:])
 	case len(args) > 0 && args[0] == "gitea":
