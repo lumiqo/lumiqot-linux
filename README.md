@@ -640,7 +640,16 @@ noninteractive sudo and affect every user of the host. Stopping NATS or Gitea
 can interrupt dependent jobs. Ollama operations respect the model job lock.
 Replace `ollama start` and `ollama stop` with `service enable ollama` and
 `service disable ollama` to retain their boot behavior. Run `ollama status`
-afterward for the model and job report. Use `service start gateway` and
+afterward for the model and job report.
+
+`ollama install` runs Ollama's official installer, then pins the API to
+`127.0.0.1:11434` with `/etc/systemd/system/ollama.service.d/10-lumiqot.conf`.
+Containers on the default Docker bridge reach it through the
+`lumiqot-ollama-relay.socket` system unit, which listens on the `docker0`
+address (`172.17.0.1` if the bridge does not exist yet) port 11434 and forwards
+to loopback with `systemd-socket-proxyd`. Use `http://host.docker.internal:11434`
+or `http://172.17.0.1:11434` from containers. Rerun `ollama install` to restore
+both settings after manual changes. Use `service start gateway` and
 `service stop gateway` for the managed Gateway. The CLI no longer forwards
 `gateway start` or `gateway stop` to the standalone binary.
 

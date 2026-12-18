@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -170,5 +171,64 @@ func TestOllamaBackgroundSubmissionAndCancellation(t *testing.T) {
 	stateDir, _ := ollamaStateDir()
 	if job := readOllamaJob(stateDir); job == nil || job.State != "cancelled" {
 		t.Fatalf("bad cancelled state: %+v", job)
+	}
+}
+
+func TestOllamaInstallKeepsLoopbackAndRelaysDockerBridge(t *testing.T) {
+	dir := t.TempDir()
+	commandDir := filepath.Join(dir, "bin")
+	if err := os.Mkdir(commandDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	trace := filepath.Join(dir, "trace")
+	t.Setenv("OLLAMA_TEST_TRACE", trace)
+	t.Setenv("PATH", commandDir+":"+os.Getenv("PATH"))
+	// sudo records its arguments and, for tee, the written content.
+	stubs := map[string]string{
+		"sudo": "#!/bin/sh\necho \"sudo $*\" >> \"$OLLAMA_TEST_TRACE\"\nif [ \"$2\" = tee ]; then /bin/cat >> \"$OLLAMA_TEST_TRACE\"; fi\n",
+		"curl": "#!/bin/sh\necho curl >> \"$OLLAMA_TEST_TRACE\"\n",
+		"sh":   "#!/bin/sh\necho installer >> \"$OLLAMA_TEST_TRACE\"\n",
+	}
+	for name, script := range stubs {
+		if err := os.WriteFile(filepath.Join(commandDir, name), []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := installOllama(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(data)
+	bridge := dockerBridgeAddress()
+	for _, want := range []string{
+		"sudo -n tee /etc/systemd/system/ollama.service.d/10-lumiqot.conf\n[Service]\nEnvironment=OLLAMA_HOST=127.0.0.1:11434\n",
+		"sudo -n tee /etc/systemd/system/lumiqot-ollama-relay.socket\n",
+		"ListenStream=" + bridge + ":11434\nFreeBind=true\n",
+		"Requires=lumiqot-ollama-relay.socket\n",
+		"ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:11434\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	// The relay must start after Ollama releases any previous bridge bind.
+	order := []string{"installer\n", "systemctl daemon-reload", "systemctl restart ollama.service",
+		"systemctl enable lumiqot-ollama-relay.socket", "systemctl restart lumiqot-ollama-relay.socket"}
+	last := -1
+	for _, step := range order {
+		index := strings.Index(got, step)
+		if index <= last {
+			t.Fatalf("%q out of order in:\n%s", step, got)
+		}
+		last = index
+	}
+}
+
+func TestDockerBridgeAddressIsIPv4(t *testing.T) {
+	if ip := net.ParseIP(dockerBridgeAddress()); ip == nil || ip.To4() == nil {
+		t.Fatal(dockerBridgeAddress())
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,6 +21,40 @@ import (
 
 const ollamaURL = "http://127.0.0.1:11434"
 const ollamaJobUnit = "lumiqot-ollama-operation.service"
+
+// Ollama itself listens only on loopback. Containers on the default Docker
+// bridge reach it through a socket-activated relay on the bridge gateway.
+const ollamaRelayUnit = "lumiqot-ollama-relay"
+const defaultDockerBridge = "172.17.0.1"
+
+// dockerBridgeAddress returns the IPv4 address of docker0, or Docker's default
+// gateway when the bridge does not exist yet.
+func dockerBridgeAddress() string {
+	if iface, err := net.InterfaceByName("docker0"); err == nil {
+		if addrs, err := iface.Addrs(); err == nil {
+			for _, addr := range addrs {
+				if ip, ok := addr.(*net.IPNet); ok && ip.IP.To4() != nil {
+					return ip.IP.String()
+				}
+			}
+		}
+	}
+	return defaultDockerBridge
+}
+
+// ollamaSystemFiles returns the systemd files written on every install, update
+// or repair, keyed by path.
+func ollamaSystemFiles(bridge string) [][2]string {
+	return [][2]string{
+		{"/etc/systemd/system/ollama.service.d/10-lumiqot.conf", "[Service]\nEnvironment=OLLAMA_HOST=127.0.0.1:11434\n"},
+		{"/etc/systemd/system/" + ollamaRelayUnit + ".socket", "[Unit]\nDescription=Relay the Docker bridge to the loopback Ollama API\n\n" +
+			// FreeBind lets the socket start at boot before Docker creates docker0.
+			"[Socket]\nListenStream=" + bridge + ":11434\nFreeBind=true\n\n[Install]\nWantedBy=sockets.target\n"},
+		{"/etc/systemd/system/" + ollamaRelayUnit + ".service", "[Unit]\nDescription=Relay the Docker bridge to the loopback Ollama API\n" +
+			"Requires=" + ollamaRelayUnit + ".socket\nAfter=" + ollamaRelayUnit + ".socket ollama.service\n\n" +
+			"[Service]\nExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:11434\nDynamicUser=yes\n"},
+	}
+}
 
 var ollamaModelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*(?::[A-Za-z0-9][A-Za-z0-9._-]*)?$`)
 
@@ -402,18 +437,24 @@ func installOllama(ctx context.Context, dir string) error {
 			return fmt.Errorf("Ollama installation failed (%s). See %s/install.log: %w", args[0], dir, err)
 		}
 	}
-	// Explicitly keep the local API on loopback when the installer is rerun.
-	override := exec.CommandContext(ctx, "sudo", "-n", "tee", "/etc/systemd/system/ollama.service.d/10-lumiqot.conf")
-	override.Stdin = strings.NewReader("[Service]\nEnvironment=OLLAMA_HOST=127.0.0.1:11434\n")
-	override.Stdout, override.Stderr = log, log
-	if err := override.Run(); err != nil {
-		return err
+	// Explicitly keep the local API on loopback when the installer is rerun, and
+	// relay the Docker bridge to it.
+	for _, file := range ollamaSystemFiles(dockerBridgeAddress()) {
+		cmd := exec.CommandContext(ctx, "sudo", "-n", "tee", file[0])
+		cmd.Stdin = strings.NewReader(file[1])
+		cmd.Stdout, cmd.Stderr = io.Discard, log
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("Could not write %s. See %s/install.log: %w", file[0], dir, err)
+		}
 	}
-	for _, args := range [][]string{{"daemon-reload"}, {"enable", "--now", "ollama.service"}, {"restart", "ollama.service"}} {
+	// Restart Ollama before the relay so a previous non-loopback bind on the
+	// bridge address is released first.
+	for _, args := range [][]string{{"daemon-reload"}, {"enable", "--now", "ollama.service"}, {"restart", "ollama.service"},
+		{"enable", ollamaRelayUnit + ".socket"}, {"restart", ollamaRelayUnit + ".socket"}} {
 		cmd := exec.CommandContext(ctx, "sudo", append([]string{"-n", "systemctl"}, args...)...)
 		cmd.Stdout, cmd.Stderr = log, log
 		if err := cmd.Run(); err != nil {
-			return err
+			return fmt.Errorf("Ollama installation failed (systemctl %s). See %s/install.log: %w", strings.Join(args, " "), dir, err)
 		}
 	}
 	return nil
