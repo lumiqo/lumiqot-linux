@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Runner CLI, Linkdex, Taskdex, Sessiondex, Issuedex, ghm, and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Runner CLI, Linkdex, Taskdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -15,16 +15,17 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/lumiqot-host HOST_COMMIT \
     /path/to/taskdex TASKDEX_COMMIT /path/to/sessiondex SESSIONDEX_COMMIT \
     /path/to/issuedex ISSUEDEX_COMMIT \
-    /path/to/lumiqo-ghm GHM_COMMIT
+    /path/to/lumiqo-ghm GHM_COMMIT \
+    /path/to/agent-trail AGENT_TRAIL_COMMIT
 ```
 
 Build on Linux with Go 1.27 or newer, Python 3.11 or newer, Git, and tar.
 Use a Host commit with Unix socket support. For older deploy-linux callers that
 omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63a6e`
 from a `lumiqot-host` checkout beside the Workflow SDK.
-Older callers can omit the last one, two, or four dependency pairs. The script uses
+Older callers can omit the last one, two, three, or five dependency pairs. The script uses
 pinned commits from sibling checkouts beside `linkdex` for omitted tools.
-Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve`, `/health`, and the `wrapper` module.
+Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`. The gh/gt launchers and git hooks come from [agent-trail](https://github.com/lumiqo/agent-trail).
 The script archives the dependency commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
@@ -888,17 +889,27 @@ lumiqot sessiondex list --json
 lumiqot issuedex --peek --json
 ```
 
-### Sessiondex issue wrappers
+### agent-trail gh/gt launchers and git hooks
 
 Managed startup links `gh` and `gt` in `~/.local/bin` alongside Taskdex. It replaces
 the default Worker-managed `gt` link and preserves other existing installations.
-The launchers use `/usr/bin/gh` and
+The links point to commented bash launchers from
+[agent-trail](https://github.com/lumiqo/agent-trail), which run the real CLI through
+the `agent-trail` program. The launchers use `/usr/bin/gh` and
 `~/.local/share/lumiqot/worker/managed-gitea/bin/gt` by default. Override these
-with absolute paths in `SESSIONDEX_REAL_GH` and `SESSIONDEX_REAL_GT`.
+with absolute paths in `AGENT_TRAIL_REAL_GH` and `AGENT_TRAIL_REAL_GT` (the older
+`SESSIONDEX_REAL_GH` and `SESSIONDEX_REAL_GT` are still read). Set
+`AGENT_TRAIL_DISABLE=1` to run the real CLI directly.
 
 To record supported noninteractive issue creations in identified sessions, set
-`SESSIONDEX_EVENTS` to a JSONL file in an existing private directory. Without
-this setting the wrappers pass commands through without recording events.
+`AGENT_TRAIL_EVENTS` (or `SESSIONDEX_EVENTS`) to a JSONL file in an existing
+private directory. Without this setting the launchers pass commands through without
+recording events. Sessiondex reads issue records from the file in `SESSIONDEX_EVENTS`.
+
+The package also ships agent-trail git hooks in `libexec/lumiqot/agent-trail-hooks`.
+They are not enabled automatically. Setting it as the global `core.hooksPath`
+records commits made in identified sessions, and amend/rebase rewrites, to the same
+file while still running each repository's own hooks. See the agent-trail README.
 
 ### ghm
 
