@@ -907,9 +907,17 @@ private directory. Without this setting the launchers pass commands through with
 recording events. Sessiondex reads issue records from the file in `SESSIONDEX_EVENTS`.
 
 The package also ships agent-trail git hooks in `libexec/lumiqot/agent-trail-hooks`.
-They are not enabled automatically. Setting it as the global `core.hooksPath`
-records commits made in identified sessions, and amend/rebase rewrites, to the same
-file while still running each repository's own hooks. See the agent-trail README.
+Managed startup sets the global `core.hooksPath` to
+`/opt/lumiqo/distribution/current/libexec/lumiqot/agent-trail-hooks` unless a
+`core.hooksPath` is already configured. The hooks run each repository's own
+`.git/hooks` and, with the events file set, also record commits made in identified
+sessions and amend/rebase rewrites. See the agent-trail README. Startup never
+replaces an existing value, so to opt out set one that keeps Git's usual hooks in
+ordinary repositories: `git config --global core.hooksPath .git/hooks` (relative
+paths resolve from the working tree root). Removing the setting is not enough,
+because the next startup sets it again. A release that predates agent-trail hooks
+has no such directory, so after rolling back to one, Git runs no hooks until
+the setting is changed.
 
 ### ghm
 

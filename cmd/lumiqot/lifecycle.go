@@ -105,6 +105,9 @@ func lifecycle(args []string) error {
 			if err := linkHostTools(home, packageRoot); err != nil {
 				return err
 			}
+			if err := enableAgentTrailHooks(ctx, packageRoot); err != nil {
+				return err
+			}
 			if err := installAgentsFiles(home); err != nil {
 				return err
 			}
