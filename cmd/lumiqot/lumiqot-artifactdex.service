@@ -1,0 +1,9 @@
+[Unit]
+Description=Index Lumiqot repository artifacts
+ConditionPathIsDirectory=%h/repos
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h
+Environment=HOME=%h
+ExecStart=/opt/lumiqo/distribution/current/bin/lumiqot artifactdex scan

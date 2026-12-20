@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Runner CLI, Linkdex, Taskdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Runner CLI, Linkdex, Artifactdex, Taskdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -16,15 +16,18 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/taskdex TASKDEX_COMMIT /path/to/sessiondex SESSIONDEX_COMMIT \
     /path/to/issuedex ISSUEDEX_COMMIT \
     /path/to/lumiqo-ghm GHM_COMMIT \
-    /path/to/agent-trail AGENT_TRAIL_COMMIT
+    /path/to/agent-trail AGENT_TRAIL_COMMIT \
+    /path/to/artifactdex ARTIFACTDEX_COMMIT
 ```
 
 Build on Linux with Go 1.27 or newer, Python 3.11 or newer, Git, and tar.
 Use a Host commit with Unix socket support. For older deploy-linux callers that
 omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63a6e`
 from a `lumiqot-host` checkout beside the Workflow SDK.
-Older callers can omit the last one, two, three, or five dependency pairs. The script uses
-pinned commits from sibling checkouts beside `linkdex` for omitted tools.
+Older callers can omit the Artifactdex pair, in which case the script uses
+HEAD of the `artifactdex` sibling beside `linkdex`. Pass an explicit commit for
+reproducible releases. The existing fallback pins still apply when omitting
+Agent Trail, ghm, Issuedex and the Taskdex/Sessiondex pair in reverse order.
 Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`. The gh/gt launchers and git hooks come from [agent-trail](https://github.com/lumiqo/agent-trail).
 The script archives the dependency commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
@@ -889,6 +892,9 @@ runs, `sync` requests a local scan from it. With the service stopped, `sync`
 runs once and queries still work.
 
 ```sh
+lumiqot artifactdex scan
+lumiqot artifactdex status --json
+lumiqot artifactdex list --repo project --hide-small --json
 lumiqot taskdex --root ~/repos
 lumiqot sessiondex sync
 lumiqot sessiondex list --json
@@ -1025,3 +1031,13 @@ Docker runtimes need the command in the image or mounted by Worker.
 refuses to produce a release when that source lacks the command or its `--json`,
 `--definition`, `--no-definition` options and `LUMIQO_ARTIFACT_*` defaults.
 `lumiqot-project` deployment scripts that call it must pass them.
+
+## Artifact discovery
+
+Managed lifecycle start links `~/.local/bin/artifactdex` and enables the
+`lumiqot-artifactdex.timer` user unit. It triggers the first scan one second
+after activation and repeats every 60 seconds. The oneshot service skips
+a missing `~/repos` and systemd prevents overlapping starts. No additional
+managed daemon is required. The command uses Git and optionally ffprobe
+from the user service PATH. Check `journalctl --user -u lumiqot-artifactdex.service`
+for scan errors. See the [Artifactdex CLI and JSON contract](https://github.com/lumiqo/artifactdex#readme).
