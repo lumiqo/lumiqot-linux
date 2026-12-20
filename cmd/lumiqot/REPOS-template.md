@@ -1,7 +1,7 @@
 {{/* LUMIQOT-AUTO-UPDATE: This template is updated automatically. Remove this line before editing to keep your changes. */ -}}
 ## Tools
 
-- Before searching repositories or writing custom scripts for deployment, builds, tests, or maintenance, run `taskdex --root ~/repos`. It lists available tasks with their descriptions, working directories, and exact commands. Prefer an existing task when one applies.
+- Before searching repositories or writing custom scripts for deployment, builds, tests, or maintenance, run `taskdex --root ~/repos`. It lists available tasks with their descriptions, working directories, and exact commands. Prefer an existing task when one applies. Runs of mise tasks and just recipes are recorded: `taskdex runs --running` shows what is running, and `taskdex log RUN_ID` shows a run's output.
 {{- with .components }}{{ with .workerSettings }}{{ if and (eq .state "available") .value }}{{ with .value.profiles }}
 
 ## Issue Worker

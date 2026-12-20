@@ -47,9 +47,28 @@ func TestEnableAgentTrailRecording(t *testing.T) {
 		if err := enableAgentTrailRecording(home); err != nil {
 			t.Fatal(err)
 		}
-		if info, err := os.Stat(dir); err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
-			t.Fatalf("%v %v", info, err)
+		for _, path := range []string{dir, filepath.Join(dir, "runs")} {
+			if info, err := os.Stat(path); err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+				t.Fatalf("%s: %v %v", path, info, err)
+			}
 		}
+	}
+	// A regular file in place of runs/ turns off only task runs.
+	runs := filepath.Join(dir, "runs")
+	if err := os.Remove(runs); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(runs, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := enableAgentTrailRecording(home); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(runs); err != nil || info.IsDir() {
+		t.Fatalf("runs opt-out replaced: %v %v", info, err)
+	}
+	if err := os.Remove(runs); err != nil {
+		t.Fatal(err)
 	}
 	// A regular file in its place means the user turned recording off.
 	if err := os.Remove(dir); err != nil {

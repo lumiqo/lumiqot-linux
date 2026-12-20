@@ -702,11 +702,36 @@ func linkHostTools(home, root string) error {
 			return err
 		}
 	}
-	for _, name := range []string{"taskdex", "issuedex", "sessiondex", "ghm", "gh", "gt"} {
+	names := []string{"taskdex", "issuedex", "sessiondex", "ghm", "gh", "gt"}
+	// The mise and just launchers record task runs (see agent-trail). They are
+	// linked only when the runner is installed, so that `command -v just`
+	// still tells whether just is available.
+	for _, name := range []string{"mise", "just"} {
+		if installedOutside(name, bin, home) {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
 		target := filepath.Join(root, "current", "libexec", "lumiqot", name)
 		if err := os.Symlink(target, filepath.Join(bin, name)); err != nil && !errors.Is(err, os.ErrExist) {
 			return err
 		}
 	}
 	return nil
+}
+
+// installedOutside reports whether an executable name exists in PATH or the
+// mise shims directory, other than in bin.
+func installedOutside(name, bin, home string) bool {
+	dirs := append(filepath.SplitList(os.Getenv("PATH")), filepath.Join(home, ".local", "share", "mise", "shims"))
+	for _, dir := range dirs {
+		if !filepath.IsAbs(dir) || filepath.Clean(dir) == bin {
+			continue
+		}
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err == nil && info.Mode().IsRegular() && info.Mode()&0111 != 0 {
+			return true
+		}
+	}
+	return false
 }

@@ -16,9 +16,9 @@ func agentTrailHooks(root string) string {
 	return filepath.Join(root, "current", "libexec", "lumiqot", "agent-trail-hooks")
 }
 
-// enableAgentTrailRecording creates ~/.local/state/agent-trail, whose
-// existence makes agent-trail record to events.jsonl inside it; Sessiondex
-// reads the same file. Replacing the directory with a regular file keeps
+// enableAgentTrailRecording creates ~/.local/state/agent-trail and runs/ in
+// it, whose existence makes agent-trail record to events.jsonl and runs/;
+// Sessiondex reads the events and Taskdex the runs. Replacing the directory with a regular file keeps
 // recording off across restarts.
 func enableAgentTrailRecording(home string) error {
 	state := os.Getenv("XDG_STATE_HOME")
@@ -28,7 +28,17 @@ func enableAgentTrailRecording(home string) error {
 	if err := os.MkdirAll(state, 0700); err != nil {
 		return err
 	}
-	if err := os.Mkdir(filepath.Join(state, "agent-trail"), 0700); err != nil && !errors.Is(err, os.ErrExist) {
+	dir := filepath.Join(state, "agent-trail")
+	if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	// runs/ turns on recording of mise and just task runs, which Taskdex
+	// shows. Skipped when recording is turned off with a file in place of
+	// agent-trail; a file in place of runs/ turns off only task runs.
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return nil
+	}
+	if err := os.Mkdir(filepath.Join(dir, "runs"), 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
 	return nil

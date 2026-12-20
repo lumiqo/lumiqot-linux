@@ -889,7 +889,7 @@ lumiqot sessiondex list --json
 lumiqot issuedex --peek --json
 ```
 
-### agent-trail gh/gt launchers and git hooks
+### agent-trail gh/gt/mise/just launchers and git hooks
 
 Managed startup links `gh` and `gt` in `~/.local/bin` alongside Taskdex. It replaces
 the default Worker-managed `gt` link and preserves other existing installations.
@@ -907,6 +907,19 @@ commits in identified sessions to `events.jsonl` in it, and Sessiondex reads the
 same file (`sessiondex issue`, `issues`, `commit`, `commits`). `AGENT_TRAIL_EVENTS`
 or `SESSIONDEX_EVENTS` names another file instead. To turn recording off across
 restarts, replace the directory with an empty regular file of the same name.
+
+Managed startup also links `mise` and `just` in `~/.local/bin` to the same
+launcher, each only when that runner is installed elsewhere in `PATH` or as a mise
+shim, and never over an existing file. The launcher runs the next `mise` or `just`
+in `PATH` (or `AGENT_TRAIL_REAL_MISE` / `AGENT_TRAIL_REAL_JUST`). Startup creates
+`~/.local/state/agent-trail/runs` (mode 0700), and while it exists `mise run` and
+just recipes, whether run by people or agents, are recorded there with their state
+and raw output. The command gets a pseudo-terminal when the caller has one and
+pipes otherwise (`AGENT_TRAIL_TTY=auto|always|never`). Taskdex shows running and
+last runs in its results, and `taskdex runs`, `taskdex log RUN_ID [-f]` and
+`taskdex run NAME` (catalog commands, recorded the same way) use them. Finished
+runs are removed after 14 days. To turn off only task runs across restarts,
+replace `runs` with an empty regular file. See the agent-trail and Taskdex READMEs.
 
 The package also ships agent-trail git hooks in `libexec/lumiqot/agent-trail-hooks`.
 Managed startup sets the global `core.hooksPath` to

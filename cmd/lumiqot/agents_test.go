@@ -428,7 +428,7 @@ func TestReposInstructions(t *testing.T) {
 	base := read(filepath.Join(repos, "AGENTS.md"))
 	if !strings.HasPrefix(base, header+"## Tools\n") || !strings.Contains(base, "`taskdex --root ~/repos`") ||
 		strings.Contains(base, "`gt`") ||
-		strings.Contains(base, "Issue Worker") || !strings.HasSuffix(base, "one applies.\n") {
+		strings.Contains(base, "Issue Worker") || !strings.HasSuffix(base, "shows a run's output.\n") {
 		t.Fatalf("AGENTS.md without REPOS-USER.md = %q", base)
 	}
 

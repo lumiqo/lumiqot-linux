@@ -36,7 +36,7 @@ if [[ $# -ge 21 ]]; then
     sessiondex_ref=${21}
 else
     taskdex_repo="$linkdex_repo/../taskdex"
-    taskdex_ref=923c5f76e87f20ac4cbe4288e2fea6d8e52a172a
+    taskdex_ref=22f68099211f515565586950f10e142695e5daee
     sessiondex_repo="$linkdex_repo/../sessiondex"
     sessiondex_ref=891a0fadb350f31536333dee9239d845640a4144
 fi
@@ -50,7 +50,7 @@ fi
 ghm_repo=$(cd -- "${24:-$linkdex_repo/../lumiqo-ghm}" && pwd)
 ghm_ref=${25:-e7a7e71db99cc367fcbf635522514d6235ce6973}
 agent_trail_repo=$(cd -- "${26:-$linkdex_repo/../agent-trail}" && pwd)
-agent_trail_ref=${27:-1c1c5fd925972a2c4f76f81768c42ef7a08facf8}
+agent_trail_ref=${27:-a11bc46765bd121f115516abb630524cab4cc376}
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
@@ -263,11 +263,11 @@ for arch in amd64 arm64; do
         copy_module_licenses . "$package/licenses/sessiondex"
     )
     (
-        # gh/gt launchers and git hooks: https://github.com/lumiqo/agent-trail
+        # gh/gt/mise/just launchers and git hooks: https://github.com/lumiqo/agent-trail
         cd "$build_dir/agent-trail"
         go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/agent-trail" .
         copy_module_licenses . "$package/licenses/agent-trail"
-        for cli in gh gt; do
+        for cli in gh gt mise just; do
             install -m 755 launcher/agent-trail-cli "$package/libexec/lumiqot/$cli"
         done
         # Package archives hold regular files only; each hook is a copy of the dispatcher.
