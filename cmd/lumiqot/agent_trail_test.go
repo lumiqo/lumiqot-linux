@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -35,5 +36,32 @@ func TestEnableAgentTrailHooks(t *testing.T) {
 	}
 	if got := get(); got != "/user/hooks" {
 		t.Fatalf("user core.hooksPath replaced: %q", got)
+	}
+}
+
+func TestEnableAgentTrailRecording(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", "")
+	dir := filepath.Join(home, ".local", "state", "agent-trail")
+	for range 2 {
+		if err := enableAgentTrailRecording(home); err != nil {
+			t.Fatal(err)
+		}
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+			t.Fatalf("%v %v", info, err)
+		}
+	}
+	// A regular file in its place means the user turned recording off.
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := enableAgentTrailRecording(home); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(dir); err != nil || info.IsDir() {
+		t.Fatalf("opt-out replaced: %v %v", info, err)
 	}
 }

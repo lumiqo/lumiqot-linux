@@ -16,6 +16,24 @@ func agentTrailHooks(root string) string {
 	return filepath.Join(root, "current", "libexec", "lumiqot", "agent-trail-hooks")
 }
 
+// enableAgentTrailRecording creates ~/.local/state/agent-trail, whose
+// existence makes agent-trail record to events.jsonl inside it; Sessiondex
+// reads the same file. Replacing the directory with a regular file keeps
+// recording off across restarts.
+func enableAgentTrailRecording(home string) error {
+	state := os.Getenv("XDG_STATE_HOME")
+	if !filepath.IsAbs(state) {
+		state = filepath.Join(home, ".local", "state")
+	}
+	if err := os.MkdirAll(state, 0700); err != nil {
+		return err
+	}
+	if err := os.Mkdir(filepath.Join(state, "agent-trail"), 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	return nil
+}
+
 // enableAgentTrailHooks sets the global core.hooksPath to the agent-trail
 // hooks (https://github.com/lumiqo/agent-trail) unless any core.hooksPath is
 // already configured, so a user's own setting is never replaced. The hooks

@@ -901,17 +901,19 @@ with absolute paths in `AGENT_TRAIL_REAL_GH` and `AGENT_TRAIL_REAL_GT` (the olde
 `SESSIONDEX_REAL_GH` and `SESSIONDEX_REAL_GT` are still read). Set
 `AGENT_TRAIL_DISABLE=1` to run the real CLI directly.
 
-To record supported noninteractive issue creations in identified sessions, set
-`AGENT_TRAIL_EVENTS` (or `SESSIONDEX_EVENTS`) to a JSONL file in an existing
-private directory. Without this setting the launchers pass commands through without
-recording events. Sessiondex reads issue records from the file in `SESSIONDEX_EVENTS`.
+Managed startup creates `~/.local/state/agent-trail` (mode 0700). While that
+directory exists, agent-trail records supported noninteractive issue creations and
+commits in identified sessions to `events.jsonl` in it, and Sessiondex reads the
+same file (`sessiondex issue`, `issues`, `commit`, `commits`). `AGENT_TRAIL_EVENTS`
+or `SESSIONDEX_EVENTS` names another file instead. To turn recording off across
+restarts, replace the directory with an empty regular file of the same name.
 
 The package also ships agent-trail git hooks in `libexec/lumiqot/agent-trail-hooks`.
 Managed startup sets the global `core.hooksPath` to
 `/opt/lumiqo/distribution/current/libexec/lumiqot/agent-trail-hooks` unless a
 `core.hooksPath` is already configured. The hooks run each repository's own
-`.git/hooks` and, with the events file set, also record commits made in identified
-sessions and amend/rebase rewrites. See the agent-trail README. Startup never
+`.git/hooks` and also record commits made in identified sessions and amend/rebase
+rewrites. See the agent-trail README. Startup never
 replaces an existing value, so to opt out set one that keeps Git's usual hooks in
 ordinary repositories: `git config --global core.hooksPath .git/hooks` (relative
 paths resolve from the working tree root). Removing the setting is not enough,

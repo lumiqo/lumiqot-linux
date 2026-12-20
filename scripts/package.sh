@@ -50,7 +50,7 @@ fi
 ghm_repo=$(cd -- "${24:-$linkdex_repo/../lumiqo-ghm}" && pwd)
 ghm_ref=${25:-e7a7e71db99cc367fcbf635522514d6235ce6973}
 agent_trail_repo=$(cd -- "${26:-$linkdex_repo/../agent-trail}" && pwd)
-agent_trail_ref=${27:-4be46a860325c0d4a5e560720ee0a9192b84e6b3}
+agent_trail_ref=${27:-1c1c5fd925972a2c4f76f81768c42ef7a08facf8}
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
