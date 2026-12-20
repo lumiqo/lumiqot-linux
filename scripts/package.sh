@@ -298,6 +298,9 @@ for arch in amd64 arm64; do
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/bin/lumiqot-host" .
         copy_module_licenses . "$package/licenses/host"
+        if [[ -f thumbnails/package.sh ]]; then
+            bash thumbnails/package.sh "$arch" "$package/libexec/lumiqot/thumbnails"
+        fi
     )
     cp cmd/lumiqot/services.json "$package/services.json"
     mkdir -p "$package/share/lumiqot"

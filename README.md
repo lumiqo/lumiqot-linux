@@ -32,6 +32,12 @@ three assets together in the stable GitHub release for that exact tag. Manager i
 the active symlink. The Worker source also provides `lumiqo-result-mcp`, a static stdio MCP server installed beside Worker under `libexec/lumiqot/`; Worker launches it for Pi result submission. Run the bundled Gateway with
 `lumiqot gateway`. Gateway configuration is prepared separately from package installation.
 
+When selecting a Host revision with thumbnail support, build with Node.js 24 and npm
+and allow access to the locked npm dependencies. The archive includes the renderer
+under `libexec/lumiqot/thumbnails`. Provision Node.js, FFmpeg, poppler-utils, Blender
+and the matching Chromium headless shell separately on the target as described in
+the Host README. The legacy fallback Host revision predates thumbnails.
+
 ## Docker closed network
 
 The Linux package installs the standalone `lumiqot-closed` executable under
