@@ -271,15 +271,13 @@ for arch in amd64 arm64; do
         copy_module_licenses . "$package/licenses/sessiondex"
     )
     (
-        # gh/gt/mise/just launchers and git hooks: https://github.com/lumiqo/agent-trail
+        # gh/gt/mise/just launchers and Git commit recorder: https://github.com/lumiqo/agent-trail
         cd "$build_dir/agent-trail"
         go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/agent-trail" .
         copy_module_licenses . "$package/licenses/agent-trail"
         for cli in gh gt mise just; do
             install -m 755 launcher/agent-trail-cli "$package/libexec/lumiqot/$cli"
         done
-        # Package archives hold regular files only; each hook is a copy of the dispatcher.
-        cp -rL hooks "$package/libexec/lumiqot/agent-trail-hooks"
     )
     (
         cd "$build_dir/ghm"

@@ -9,33 +9,81 @@ import (
 )
 
 func TestEnableAgentTrailHooks(t *testing.T) {
-	home, root := t.TempDir(), t.TempDir()
+	home, root := t.TempDir(), filepath.Join(t.TempDir(), "it's here")
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	get := func() string {
+	git := func(args ...string) string {
 		t.Helper()
-		out, _ := exec.Command("git", "config", "--global", "--get", "core.hooksPath").Output()
+		out, err := exec.Command("git", args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
 		return strings.TrimSpace(string(out))
 	}
-	want := filepath.Join(root, "current", "libexec", "lumiqot", "agent-trail-hooks")
-	for range 2 {
+	get := func(key string) string {
+		out, _ := exec.Command("git", "config", "--global", "--get-all", key).Output()
+		return strings.TrimSpace(string(out))
+	}
+	enable := func() {
+		t.Helper()
 		if err := enableAgentTrailHooks(t.Context(), root); err != nil {
 			t.Fatal(err)
 		}
-		if got := get(); got != want {
-			t.Fatalf("core.hooksPath = %q, want %q", got, want)
+	}
+	// The value set by earlier releases is removed.
+	git("config", "--global", "core.hooksPath", legacyAgentTrailHooks(root))
+	for range 2 {
+		enable()
+		if got := get("core.hooksPath"); got != "" {
+			t.Fatalf("core.hooksPath = %q", got)
+		}
+		if commit, rewrite := get("hook.agent-trail-commit.event"), get("hook.agent-trail-rewrite.event"); commit != "post-commit" || rewrite != "post-rewrite" {
+			t.Fatalf("events = %q, %q", commit, rewrite)
 		}
 	}
-	// A path chosen by the user is kept.
-	if out, err := exec.Command("git", "config", "--global", "core.hooksPath", "/user/hooks").CombinedOutput(); err != nil {
-		t.Fatalf("%v %s", err, out)
+	// A path chosen by the user and an opt-out are kept.
+	git("config", "--global", "core.hooksPath", "/user/hooks")
+	git("config", "--global", "hook.agent-trail-commit.enabled", "false")
+	enable()
+	if path, enabled := get("core.hooksPath"), get("hook.agent-trail-commit.enabled"); path != "/user/hooks" || enabled != "false" {
+		t.Fatalf("user settings replaced: %q, %q", path, enabled)
 	}
-	if err := enableAgentTrailHooks(t.Context(), root); err != nil {
+	git("config", "--global", "--unset", "core.hooksPath")
+	git("config", "--global", "--unset", "hook.agent-trail-commit.enabled")
+
+	if !gitRunsConfiguredHooks(git("version")) {
+		t.Skip("Git 2.54 or newer required to run the hooks")
+	}
+	repo, log := filepath.Join(home, "repo"), filepath.Join(home, "log")
+	git("init", "-q", repo)
+	commit := func(args ...string) {
+		t.Helper()
+		git(append([]string{"-C", repo, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-q", "--allow-empty", "-m", "test"}, args...)...)
+	}
+	commit() // agent-trail is not installed: nothing runs, nothing fails
+	bin := filepath.Join(root, "current", "libexec", "lumiqot", "agent-trail")
+	if err := os.MkdirAll(filepath.Dir(bin), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if got := get(); got != "/user/hooks" {
-		t.Fatalf("user core.hooksPath replaced: %q", got)
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho \"$*\" >> '"+log+"'\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	commit("--amend")
+	got, err := os.ReadFile(log)
+	if err != nil || string(got) != "git-hook post-commit\ngit-hook post-rewrite amend\n" {
+		t.Fatalf("hook calls = %q, %v", got, err)
+	}
+}
+
+func TestGitRunsConfiguredHooks(t *testing.T) {
+	for version, want := range map[string]bool{
+		"git version 2.43.0": false, "git version 2.53.1": false, "git version 2.54.0": true,
+		"git version 2.56.1": true, "git version 3.0.0": true, "": false,
+	} {
+		if got := gitRunsConfiguredHooks(version); got != want {
+			t.Errorf("gitRunsConfiguredHooks(%q) = %v", version, got)
+		}
 	}
 }
 

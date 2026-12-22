@@ -933,18 +933,17 @@ last runs in its results, and `taskdex runs`, `taskdex log RUN_ID [-f]` and
 runs are removed after 14 days. To turn off only task runs across restarts,
 replace `runs` with an empty regular file. See the agent-trail and Taskdex READMEs.
 
-The package also ships agent-trail git hooks in `libexec/lumiqot/agent-trail-hooks`.
-Managed startup sets the global `core.hooksPath` to
-`/opt/lumiqo/distribution/current/libexec/lumiqot/agent-trail-hooks` unless a
-`core.hooksPath` is already configured. The hooks run each repository's own
-`.git/hooks` and also record commits made in identified sessions and amend/rebase
-rewrites. See the agent-trail README. Startup never
-replaces an existing value, so to opt out set one that keeps Git's usual hooks in
-ordinary repositories: `git config --global core.hooksPath .git/hooks` (relative
-paths resolve from the working tree root). Removing the setting is not enough,
-because the next startup sets it again. A release that predates agent-trail hooks
-has no such directory, so after rolling back to one, Git runs no hooks until
-the setting is changed.
+Managed startup also defines two agent-trail hooks in the global Git configuration,
+`hook.agent-trail-commit` and `hook.agent-trail-rewrite`. They record commits made in
+identified sessions and amend/rebase rewrites, and run in addition to each
+repository's own hooks. This needs Git 2.54 or newer, which Manager installs; with an
+older Git, startup prints a warning and commits are not recorded. To opt out, set
+`git config --global hook.agent-trail-commit.enabled false` and the same for
+`hook.agent-trail-rewrite`; startup keeps these settings. See the agent-trail README.
+
+Earlier releases set the global `core.hooksPath` to
+`/opt/lumiqo/distribution/current/libexec/lumiqot/agent-trail-hooks`. Startup removes
+that value and keeps any other. Rolling back to such a release sets it again.
 
 ### ghm
 
