@@ -10,7 +10,8 @@ There are three distinct operations:
 
 | Operation | Expected behavior in current Worker implementations; verify the installed version |
 | --- | --- |
-| Source rename/transfer | GitHub job/conversation identity uses `owner/repo#issue`, so new-name intake can create a separate job for an existing issue. Gitea uses instance/repository ID and issue number, preventing that duplication, but saved names can still block continuation. Neither guarantees migration of saved workspace/publication references. |
+| Source rename | Job/conversation identity uses the numerical repository ID, for GitHub as well as Gitea. Worker records the current name per ID in `<state_dir>/repository-names.json`. After a rename within the same owner it moves the bare cache, the human clone and saved job references by itself once no job is running; until then the repository is listed as blocked with a pending rename. Older versions derive GitHub identity from `owner/repo#issue` and have no such file; there, new-name intake can create a separate job for an existing issue. |
+| Source transfer to another owner | Not followed. The repository stays blocked until its state is moved manually. |
 | Reuse the existing persistent local from the new source name | The registry key uses provider, source instance and numerical repository ID. The same source ID should reuse its companion and update registry `source`; keeping the old companion name is normally functional. A different ID means another repository, even if its name matches. |
 | Rename the internal persistent-local repository | Optional for naming consistency, or useful to free a derived name for another source. This requires coordinated changes to Gitea, the registry and Git configuration. `gt repo rename` leaves the Worker registry unchanged. |
 
