@@ -34,6 +34,7 @@ const usage = `Usage:
   lumiqot service manifest
   lumiqot closed COMMAND [ARGS...]
   lumiqot isolator COMMAND [ARGS...]
+  lumiqot runner COMMAND [ARGS...]
   lumiqot ghm [ARGS...]
   lumiqot artifactdex [ARGS...]
   lumiqot taskdex [ARGS...]
@@ -102,8 +103,8 @@ func run(args []string) error {
 			return err
 		}
 		return execCLI(path, path, args[1:], os.Environ())
-	case len(args) > 0 && args[0] == "isolator":
-		path, err := installedCLIPath("../libexec/lumiqot/lumiqo-isolator")
+	case len(args) > 0 && (args[0] == "isolator" || args[0] == "runner"):
+		path, err := installedCLIPath("../libexec/lumiqot/lumiqo-" + args[0])
 		if err != nil {
 			return err
 		}

@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Linkdex, Artifactdex, Taskdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Linkdex, Artifactdex, Taskdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -17,15 +17,17 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/issuedex ISSUEDEX_COMMIT \
     /path/to/lumiqo-ghm GHM_COMMIT \
     /path/to/agent-trail AGENT_TRAIL_COMMIT \
-    /path/to/artifactdex ARTIFACTDEX_COMMIT
+    /path/to/artifactdex ARTIFACTDEX_COMMIT \
+    /path/to/lumiqo-runner RUNNER_COMMIT
 ```
 
 Build on Linux with Go 1.27 or newer, Python 3.11 or newer, Git, and tar.
 Use a Host commit with Unix socket support. For older deploy-linux callers that
 omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63a6e`
 from a `lumiqot-host` checkout beside the Workflow SDK.
-Older callers can omit the Artifactdex pair, in which case the script uses
-HEAD of the `artifactdex` sibling beside `linkdex`. Pass an explicit commit for
+Older callers can omit the Runner pair, or the Artifactdex and Runner pairs, in
+which case the script uses HEAD of the `lumiqo-runner` and `artifactdex` siblings
+beside `linkdex`. Pass an explicit commit for
 reproducible releases. The existing fallback pins still apply when omitting
 Agent Trail, ghm, Issuedex and the Taskdex/Sessiondex pair in reverse order.
 Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`. The gh/gt launchers and git hooks come from [agent-trail](https://github.com/lumiqo/agent-trail).
@@ -882,6 +884,17 @@ it resolvable. Isolator behavior and Docker image builds remain Isolator's
 responsibility. `lumiqot-project` deployment scripts that call `package.sh`
 must pass the two new arguments (isolator repository and commit); that is a
 change in a separate repository.
+
+## Runner CLI
+
+The package installs `lumiqo-runner` (from `lumiqo/lumiqo-runner`) under
+`libexec/lumiqot/`. Run it through `lumiqot runner COMMAND [ARGS...]`; arguments,
+stdin, the environment and the exit code are forwarded unchanged. `exec` runs a
+command synchronously, `ask` answers one prompt with a model and `start` detaches
+long jobs into a systemd user unit. It uses the bundled Worker and Linkdex for
+`--repo`, `lumiqot isolator` for containers and `lumiqot status --quota` for
+`ask`, which also requires `pi`. A running `start` job keeps the binary it was
+started with when the package is updated.
 
 ## Taskdex, Sessiondex, Issuedex, and ghm
 

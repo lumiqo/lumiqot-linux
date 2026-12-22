@@ -11,6 +11,7 @@ These manuals describe the Lumiqot configuration for `{{ .Home }}`.
 
 - For development environment setup and choosing a personal or team repository strategy, consult [Development setup](references/development-setup.md).
 - For details about managed repositories, issue submission, `/ai` directives, branches, and dependencies, consult [Worker](references/worker.md).
+- For running tests, long jobs, or one-shot AI requests outside an issue, consult [Runner](references/runner.md).
 - For Python workflow design and SDK behavior, consult [Workflow](references/workflow.md).
 - For script installation and service operation, consult [Distribution and operation](references/package.md).
 - For task submission, authorization, and artifact validation, consult [Issues and artifacts](references/issues-and-artifacts.md).

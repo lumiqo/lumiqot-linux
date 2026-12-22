@@ -2,8 +2,8 @@
 set -euo pipefail
 export GOWORK=off
 
-if [[ ( $# != 15 && $# != 17 && $# != 21 && $# != 23 && $# != 25 && $# != 27 && $# != 29 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT ISOLATOR_REPO ISOLATOR_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT [ISSUEDEX_REPO ISSUEDEX_COMMIT [GHM_REPO GHM_COMMIT [AGENT_TRAIL_REPO AGENT_TRAIL_COMMIT [ARTIFACTDEX_REPO ARTIFACTDEX_COMMIT]]]]]]" >&2
+if [[ ( $# != 15 && $# != 17 && $# != 21 && $# != 23 && $# != 25 && $# != 27 && $# != 29 && $# != 31 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT ISOLATOR_REPO ISOLATOR_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT [ISSUEDEX_REPO ISSUEDEX_COMMIT [GHM_REPO GHM_COMMIT [AGENT_TRAIL_REPO AGENT_TRAIL_COMMIT [ARTIFACTDEX_REPO ARTIFACTDEX_COMMIT [RUNNER_REPO RUNNER_COMMIT]]]]]]]" >&2
     exit 2
 fi
 version=$1
@@ -53,6 +53,8 @@ agent_trail_repo=$(cd -- "${26:-$linkdex_repo/../agent-trail}" && pwd)
 agent_trail_ref=${27:-a11bc46765bd121f115516abb630524cab4cc376}
 artifactdex_repo=$(cd -- "${28:-$linkdex_repo/../artifactdex}" && pwd)
 artifactdex_ref=${29:-HEAD}
+runner_repo=$(cd -- "${30:-$linkdex_repo/../lumiqo-runner}" && pwd)
+runner_ref=${31:-HEAD}
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
@@ -61,7 +63,7 @@ build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
 mkdir -p "$build_dir/artifactdex" "$build_dir/taskdex" "$build_dir/sessiondex" "$build_dir/issuedex" "$build_dir/ghm" "$build_dir/agent-trail"
 mkdir -p "$build_dir/worker" "$build_dir/gateway" \
-    "$build_dir/remote" "$build_dir/closed" "$build_dir/isolator" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
+    "$build_dir/remote" "$build_dir/closed" "$build_dir/isolator" "$build_dir/runner" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
 copy_source() {
     local repo=$1 ref=$2 destination=$3 commit
     if [[ $ref == WORKTREE ]]; then
@@ -80,6 +82,7 @@ copy_source "$gateway_repo" "$gateway_ref" "$build_dir/gateway"
 copy_source "$remote_repo" "$remote_ref" "$build_dir/remote"
 copy_source "$closed_repo" "$closed_ref" "$build_dir/closed"
 copy_source "$isolator_repo" "$isolator_ref" "$build_dir/isolator"
+copy_source "$runner_repo" "$runner_ref" "$build_dir/runner"
 copy_source "$linkdex_repo" "$linkdex_ref" "$build_dir/linkdex"
 copy_source "$artifactdex_repo" "$artifactdex_ref" "$build_dir/artifactdex"
 copy_source "$taskdex_repo" "$taskdex_ref" "$build_dir/taskdex"
@@ -253,6 +256,11 @@ for arch in amd64 arm64; do
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/libexec/lumiqot/lumiqo-isolator" "$isolator_pkg"
         copy_module_licenses "$isolator_pkg" "$package/licenses/isolator"
+    )
+    (
+        cd "$build_dir/runner"
+        go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/lumiqo-runner" .
+        copy_module_licenses . "$package/licenses/runner"
     )
     (
         cd "$build_dir/linkdex"
