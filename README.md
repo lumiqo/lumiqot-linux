@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Runner CLI, Linkdex, Artifactdex, Taskdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Linkdex, Artifactdex, Taskdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -10,7 +10,7 @@ go test ./...
 scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/gateway GATEWAY_COMMIT \
     /path/to/remote REMOTE_COMMIT /path/to/closed CLOSED_COMMIT \
-    /path/to/runner RUNNER_COMMIT /path/to/linkdex LINKDEX_COMMIT \
+    /path/to/isolator ISOLATOR_COMMIT /path/to/linkdex LINKDEX_COMMIT \
     /path/to/lumiqot-workflow-sdk-python WORKFLOW_SDK_COMMIT \
     /path/to/lumiqot-host HOST_COMMIT \
     /path/to/taskdex TASKDEX_COMMIT /path/to/sessiondex SESSIONDEX_COMMIT \
@@ -871,16 +871,16 @@ Run `go test ./...` for contract tests. Set `LUMIQOT_TEST_SYSTEMD=1` in a
 running Linux user systemd session to also exercise the bundled startup
 condition on a disposable unit.
 
-## Runner CLI
+## Isolator CLI
 
-The package installs the standalone `lumiqo-runner` (from `lumiqo/lumiqo-runner`,
+The package installs the standalone `lumiqo-isolator` (from `lumiqo/lumiqo-isolator`,
 built for amd64 and arm64) under `libexec/lumiqot/`, like `lumiqot-closed`.
-Run it through `lumiqot runner COMMAND [ARGS...]`; arguments, stdin, and the
-environment are forwarded unchanged. Worker resolves the Runner installed next to its own executable without changing
+Run it through `lumiqot isolator COMMAND [ARGS...]`; arguments, stdin, and the
+environment are forwarded unchanged. Worker resolves the Isolator installed next to its own executable without changing
 `PATH`. Updates replace it with the release, and the `current` symlink keeps
-it resolvable. Runner behavior and Docker image builds remain Runner's
+it resolvable. Isolator behavior and Docker image builds remain Isolator's
 responsibility. `lumiqot-project` deployment scripts that call `package.sh`
-must pass the two new arguments (runner repository and commit); that is a
+must pass the two new arguments (isolator repository and commit); that is a
 change in a separate repository.
 
 ## Taskdex, Sessiondex, Issuedex, and ghm
@@ -1012,7 +1012,7 @@ produce a release unless its help lists `install`, `sync` and the options Worker
 It does not run Worker against Linkdex; that is covered by the Worker's tests with a real
 Linkdex build.
 
-`package.sh` takes two more arguments (Linkdex repository and commit), after the Runner
+`package.sh` takes two more arguments (Linkdex repository and commit), after the Isolator
 pair. `lumiqot-project` deployment scripts that call it must pass them; `deploy-linux`
 in the persistent `lumiqot-project+local` companion is updated accordingly.
 
