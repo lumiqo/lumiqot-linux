@@ -709,6 +709,11 @@ func linkHostTools(home, root string) error {
 		}
 	}
 	names := []string{"artifactdex", "taskdex", "testdex", "issuedex", "sessiondex", "ghm", "gh", "gt"}
+	// diffdex comes from a private repository; releases built without access
+	// to it do not contain the CLI, so it is linked only when present.
+	if cliInstalled(filepath.Join(root, "current", "libexec", "lumiqot"), "diffdex") {
+		names = append(names, "diffdex")
+	}
 	// The mise and just launchers record task runs (see agent-trail). They are
 	// linked only when the runner is installed, so that `command -v just`
 	// still tells whether just is available.

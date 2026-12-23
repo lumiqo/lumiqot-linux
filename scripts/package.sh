@@ -2,8 +2,8 @@
 set -euo pipefail
 export GOWORK=off
 
-if [[ ( $# != 15 && $# != 17 && $# != 21 && $# != 23 && $# != 25 && $# != 27 && $# != 29 && $# != 31 && $# != 33 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT ISOLATOR_REPO ISOLATOR_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT [ISSUEDEX_REPO ISSUEDEX_COMMIT [GHM_REPO GHM_COMMIT [AGENT_TRAIL_REPO AGENT_TRAIL_COMMIT [ARTIFACTDEX_REPO ARTIFACTDEX_COMMIT [RUNNER_REPO RUNNER_COMMIT [TESTDEX_REPO TESTDEX_COMMIT]]]]]]]]" >&2
+if [[ ( $# != 15 && $# != 17 && $# != 21 && $# != 23 && $# != 25 && $# != 27 && $# != 29 && $# != 31 && $# != 33 && $# != 35 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT ISOLATOR_REPO ISOLATOR_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT [ISSUEDEX_REPO ISSUEDEX_COMMIT [GHM_REPO GHM_COMMIT [AGENT_TRAIL_REPO AGENT_TRAIL_COMMIT [ARTIFACTDEX_REPO ARTIFACTDEX_COMMIT [RUNNER_REPO RUNNER_COMMIT [TESTDEX_REPO TESTDEX_COMMIT [DIFFDEX_REPO DIFFDEX_COMMIT]]]]]]]]]" >&2
     exit 2
 fi
 version=$1
@@ -57,6 +57,17 @@ runner_repo=$(cd -- "${30:-$linkdex_repo/../lumiqo-runner}" && pwd)
 runner_ref=${31:-HEAD}
 testdex_repo=$(cd -- "${32:-$linkdex_repo/../testdex}" && pwd)
 testdex_ref=${33:-HEAD}
+# diffdex lives in a private repository. Only a build environment that can read
+# it supplies the checkout (or has it next to linkdex); without one the release
+# is built without diffdex and lumiqot skips its hooks and index maintenance.
+# An explicitly passed pair that is unusable is an error, never silently skipped.
+diffdex_repo=
+diffdex_ref=${35:-HEAD}
+if [[ $# -ge 35 ]]; then
+    diffdex_repo=$(cd -- "${34}" && pwd)
+elif [[ -d "$linkdex_repo/../diffdex/.git" ]]; then
+    diffdex_repo=$(cd -- "$linkdex_repo/../diffdex" && pwd)
+fi
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
@@ -89,6 +100,23 @@ copy_source "$linkdex_repo" "$linkdex_ref" "$build_dir/linkdex"
 copy_source "$artifactdex_repo" "$artifactdex_ref" "$build_dir/artifactdex"
 copy_source "$taskdex_repo" "$taskdex_ref" "$build_dir/taskdex"
 copy_source "$testdex_repo" "$testdex_ref" "$build_dir/testdex"
+if [[ -n $diffdex_repo ]]; then
+    mkdir -p "$build_dir/diffdex"
+    copy_source "$diffdex_repo" "$diffdex_ref" "$build_dir/diffdex"
+    # Build the single-file executable once, and check the CLI contract the
+    # index hooks rely on before it can reach a release.
+    (cd "$build_dir/diffdex" && sh scripts/build-pyz.sh >/dev/null)
+    diffdex_app="$build_dir/diffdex/dist/diffdex.pyz"
+    diffdex_help=$(python3 "$diffdex_app" index --help 2>&1; python3 "$diffdex_app" index update --help 2>&1) || true
+    for diffdex_option in update reconcile rebuild --event; do
+        if [[ $diffdex_help != *"$diffdex_option"* ]]; then
+            echo "Diffdex source $diffdex_ref does not support index $diffdex_option, which lumiqot requires" >&2
+            exit 1
+        fi
+    done
+else
+    echo "diffdex source not provided; building without it" >&2
+fi
 copy_source "$sessiondex_repo" "$sessiondex_ref" "$build_dir/sessiondex"
 copy_source "$issuedex_repo" "$issuedex_ref" "$build_dir/issuedex"
 copy_source "$ghm_repo" "$ghm_ref" "$build_dir/ghm"
@@ -304,6 +332,13 @@ for arch in amd64 arm64; do
     chmod 755 "$package/libexec/lumiqot/taskdex"
     install -m 755 "$build_dir/testdex-app" "$package/libexec/lumiqot/testdex"
     install -Dm 644 "$build_dir/PyYAML-LICENSE" "$package/licenses/testdex/PyYAML-LICENSE"
+    if [[ -n $diffdex_repo ]]; then
+        install -m 755 "$diffdex_app" "$package/libexec/lumiqot/diffdex"
+        if compgen -G "$build_dir/diffdex/LICENSE*" >/dev/null; then
+            install -d "$package/licenses/diffdex"
+            cp -- "$build_dir/diffdex"/LICENSE* "$package/licenses/diffdex/"
+        fi
+    fi
     install -m 755 "$build_dir/issuedex/issuedex" "$package/libexec/lumiqot/issuedex"
     (
         # Tools for agents, not for services: Worker exposes this directory

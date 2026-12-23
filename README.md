@@ -1132,12 +1132,24 @@ Managed lifecycle start links the CLIs into `~/.local/bin` and:
   replaced by an empty one. `lumiqot index maintain --rebuild` forces a rebuild.
   Paths follow `heads_path` and `state_dir` of `worker.json`, `XDG_*` and the CLIs' own
   environment variables.
+- treats Diffdex (history and upstream-change index, `lumiqot diffdex`) the same way, but
+  only when the release contains it. Its source is a private repository, so
+  `scripts/package.sh` takes optional `DIFFDEX_REPO DIFFDEX_COMMIT` after the Testdex pair
+  (or uses a `diffdex` checkout next to Linkdex) and is run only by a build environment with
+  read access. It packages just the single-file `diffdex` executable (plus a license file if
+  the source has one) after checking `index rebuild|reconcile|update --event`; source and
+  credentials never enter the archive or logs. A build without the checkout still succeeds
+  and omits Diffdex: no `~/.local/bin/diffdex` link, no hooks, no maintenance, and the other
+  CLIs are unaffected. Updating to a release that contains it installs hooks and builds
+  its index on the next timer run; updating to one that lacks it removes only the managed
+  hooks. User hooks of any name are never touched, and the stamp keeps reconcile from
+  rebuilding again. Diffdex exit 4 (partial) or 5 (locked) is reported by the service and retried.
 - keeps the former `lumiqot-artifactdex.timer` (a full scan every minute) only
   until artifactdex's first successful build from heads, then stops and
   removes it.
 
 Check `journalctl --user -u lumiqot-index.service` and
-`artifactdex|taskdex|testdex index status`. See the
+`artifactdex|taskdex|testdex|diffdex index status`. See the
 [Artifactdex](https://github.com/lumiqo/artifactdex#readme),
 [Taskdex](https://github.com/lumiqo/taskdex#readme) and
 [Testdex](https://github.com/lumiqo/testdex#readme) documentation.

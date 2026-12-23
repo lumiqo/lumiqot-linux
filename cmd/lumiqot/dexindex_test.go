@@ -39,6 +39,9 @@ func TestIndexHooksInstallUpdateRemove(t *testing.T) {
 	}
 	for _, event := range indexEvents {
 		for _, dex := range indexDexes {
+			if indexOptional(dex) {
+				continue // covered by TestDiffdexIsOptional
+			}
 			path := filepath.Join(root, event, indexHookName(dex))
 			info, err := os.Stat(path)
 			if err != nil || info.Mode().Perm() != 0755 {
@@ -86,10 +89,14 @@ func TestIndexHooksInstallUpdateRemove(t *testing.T) {
 
 // fakeCLIs installs executables that log "dex args" and fail on demand through
 // <dex>.fail files holding an exit status per action.
-func fakeCLIs(t *testing.T, dir, version string) string {
+func fakeCLIs(t *testing.T, dir, version string, withOptional ...bool) string {
+	withOptional = append(withOptional, false)
 	t.Helper()
 	log := filepath.Join(dir, "calls")
 	for _, dex := range indexDexes {
+		if indexOptional(dex) && !withOptional[0] {
+			continue
+		}
 		script := "#!/bin/sh\n# " + version + "\necho \"" + dex + " $*\" >> '" + log + "'\n" +
 			"[ \"$1 $2\" = 'index --help' ] && [ -e '" + filepath.Join(dir, dex+".noindex") + "' ] && exit 2\n" +
 			"[ \"$2\" != --help ] && [ -e '" + filepath.Join(dir, dex+".fail") + "' ] && exit \"$(cat '" + filepath.Join(dir, dex+".fail") + "')\"\nexit 0\n"
@@ -302,5 +309,79 @@ func TestEnableIndexMaintenanceMigratesAndIsIdempotent(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, ".config/lumiqot/hooks.d/repository.removed", indexHookName("taskdex"))); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDiffdexIsOptional(t *testing.T) {
+	root, work := t.TempDir(), t.TempDir()
+	home := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	log := fakeCLIs(t, work, "v1")
+	cliDir := filepath.Join(work, "cli")
+	hook := filepath.Join(root, "repository.synced", indexHookName("diffdex"))
+	writeFile(t, filepath.Join(home, ".local/share/lumiqot/heads/o/r/.git"), "", 0644)
+	var out bytes.Buffer
+	m := indexMaintainer{home: home, cliDir: cliDir, out: &out}
+
+	// Without the CLI: no hook, no maintenance, no error; the others still work.
+	if err := installIndexHooks(root, cliDir, &out); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(hook); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("hook for a missing CLI: %v", err)
+	}
+	if err := m.maintain(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(calls(t, log), "|"); strings.Contains(got, "diffdex") || !strings.Contains(got, "taskdex index rebuild") {
+		t.Fatalf("calls: %s", got)
+	}
+
+	// Introduced by an update: hooks appear, first build, then reconcile.
+	fakeCLIs(t, work, "v1", true)
+	os.Remove(log)
+	for range 2 {
+		if err := installIndexHooks(root, cliDir, &out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := os.ReadFile(hook); !strings.Contains(string(got), filepath.Join(cliDir, "diffdex")+"' index update --event") {
+		t.Fatalf("hook: %q", got)
+	}
+	if err := m.maintain(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(calls(t, log), "|"); !strings.Contains(got, "diffdex index rebuild") {
+		t.Fatalf("first build: %s", got)
+	}
+	os.Remove(log)
+	if err := m.maintain(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(calls(t, log), "|"); !strings.Contains(got, "diffdex index reconcile") {
+		t.Fatalf("reconcile: %s", got)
+	}
+
+	// A user hook of the same name survives; a release that drops the CLI
+	// removes only the managed hook.
+	user := filepath.Join(root, "repository.removed", indexHookName("diffdex"))
+	writeFile(t, user, "#!/bin/sh\necho mine\n", 0755)
+	os.Remove(filepath.Join(cliDir, "diffdex"))
+	if err := installIndexHooks(root, cliDir, &out); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(hook); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("managed hook of a dropped CLI remains: %v", err)
+	}
+	if got, _ := os.ReadFile(user); string(got) != "#!/bin/sh\necho mine\n" {
+		t.Fatalf("user hook changed: %q", got)
+	}
+
+	// A failing diffdex reconcile does not stop the others and is reported.
+	fakeCLIs(t, work, "v1", true)
+	writeFile(t, filepath.Join(work, "diffdex.fail"), "4", 0644)
+	if err := m.maintain(t.Context(), false); err == nil || !strings.Contains(err.Error(), "diffdex") {
+		t.Fatalf("expected diffdex error: %v", err)
 	}
 }

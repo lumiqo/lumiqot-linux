@@ -1,5 +1,5 @@
 [Unit]
-Description=Build and repair the heads indexes of Artifactdex, Taskdex and Testdex
+Description=Build and repair the heads indexes of Artifactdex, Taskdex, Testdex and Diffdex
 
 [Service]
 Type=oneshot

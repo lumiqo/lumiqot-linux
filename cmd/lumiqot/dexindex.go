@@ -21,7 +21,7 @@ import (
 	"github.com/lumiqo/lumiqot-linux/internal/hooks"
 )
 
-// Artifactdex, Taskdex and Testdex keep SQLite indexes of the Worker heads.
+// Artifactdex, Taskdex, Testdex and Diffdex keep SQLite indexes of the Worker heads.
 // Short event hooks apply single repository events with `index update --event`.
 // Everything slow (the first build, rebuilds after a CLI changes, reconcile)
 // runs in lumiqot-index.service, never inside a hook.
@@ -41,9 +41,19 @@ const (
 )
 
 var (
-	indexDexes  = []string{"artifactdex", "taskdex", "testdex"}
+	indexDexes  = []string{"artifactdex", "taskdex", "testdex", "diffdex"}
 	indexEvents = []string{"repository.synced", "repository.removed", "repository.renamed"}
 )
+
+// diffdex is built from a private repository, so releases made without access
+// to it do not contain the CLI. Its hooks and maintenance apply only when the
+// executable is present; the others are always expected.
+func indexOptional(dex string) bool { return dex == "diffdex" }
+
+func cliInstalled(cliDir, dex string) bool {
+	info, err := os.Stat(filepath.Join(cliDir, dex))
+	return err == nil && info.Mode().IsRegular()
+}
 
 func indexHookName(dex string) string { return "lumiqot-" + dex + "-index" }
 
@@ -85,6 +95,15 @@ func installIndexHooks(root, cliDir string, warn io.Writer) error {
 			path := filepath.Join(dir, indexHookName(dex))
 			want := indexHookScript(cliDir, dex)
 			managed, err := isManagedIndexHook(path)
+			if indexOptional(dex) && !cliInstalled(cliDir, dex) {
+				// An older release without the CLI must not leave a hook that fails forever.
+				if managed {
+					if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+						errs = append(errs, err)
+					}
+				}
+				continue
+			}
 			switch {
 			case errors.Is(err, fs.ErrNotExist):
 			case err != nil:
@@ -304,6 +323,10 @@ func (m indexMaintainer) run(ctx context.Context, timeout time.Duration, cli str
 
 func (m indexMaintainer) maintainOne(ctx context.Context, stateDir, dex string, forceRebuild bool) error {
 	cli := filepath.Join(m.cliDir, dex)
+	if indexOptional(dex) && !cliInstalled(m.cliDir, dex) {
+		fmt.Fprintf(m.out, "%s: not installed in this release; skipping\n", dex)
+		return nil
+	}
 	version, err := fileDigest(cli)
 	if err != nil {
 		return err
