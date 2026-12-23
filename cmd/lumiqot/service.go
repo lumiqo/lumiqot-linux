@@ -61,6 +61,14 @@ var services = manifestServices(map[string]managedService{
 		status: gatewayReport, drain: drainGateway, stop: func(ctx context.Context) error { return stopUnit(ctx, gatewayUnit) },
 		start: startGateway, disarmBoot: func(ctx context.Context) error { return disableUnitBoot(ctx, gatewayUnit) },
 	},
+	"hooks": {
+		name: "hooks", unit: hooksUnit, defaultEnabled: true,
+		status:     func(ctx context.Context) serviceStatus { return unitReport(ctx, hooksUnit, hooksReady) },
+		drain:      func(context.Context) error { return nil },
+		stop:       func(ctx context.Context) error { return stopUnit(ctx, hooksUnit) },
+		start:      startHooks,
+		disarmBoot: func(ctx context.Context) error { return disableUnitBoot(ctx, hooksUnit) },
+	},
 })
 
 func manifestServices(handlers map[string]managedService) []managedService {

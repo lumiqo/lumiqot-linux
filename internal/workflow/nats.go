@@ -45,6 +45,12 @@ func workflowNATSEnvironment(workerConfig string) (string, error) {
 	return path, nil
 }
 
+// NATSEnvironment returns NATS_URL and NATS_TOKEN assignments for the broker
+// that the Worker with this configuration publishes to.
+func NATSEnvironment(workerConfig string) ([]string, error) {
+	return natsEnvironment(workerConfig)
+}
+
 // Read Manager's fixed two-assignment format as data, without sourcing shell
 // code, as the non-root service user.
 func natsEnvironment(workerConfig string) ([]string, error) {

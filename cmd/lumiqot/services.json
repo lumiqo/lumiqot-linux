@@ -28,6 +28,10 @@
     {
       "id": "gateway",
       "endpoints": []
+    },
+    {
+      "id": "hooks",
+      "endpoints": []
     }
   ]
 }

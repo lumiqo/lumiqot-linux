@@ -586,7 +586,7 @@ restart Worker before using the live controls again.
 ## Service management and lifecycle protocol 2
 
 Run these commands as the service user (`lumiqo`) in its systemd user
-session. Worker, Remote, Host, and Sessiondex start automatically on first install and on updates without saved preferences. Explicit preferences survive updates.
+session. Worker, Remote, Host, Sessiondex, and Hooks start automatically on first install and on updates without saved preferences. Explicit preferences survive updates.
 Remote's MCP socket is private to the service user. Bash execution requires
 systemd with cgroup v2 and passwordless sudo for that user. PDF extraction uses
 `pdftotext` from `poppler-utils`. Stopping or updating Remote stops active jobs.
@@ -639,9 +639,9 @@ keep Gateway stopped.
 Use `service list` to compare saved preferences with current state and health.
 With `--json`, the result is an object keyed by service name.
 
-All eight services support `status`, `start`, `stop`, `restart`, `enable`, and
+All nine services support `status`, `start`, `stop`, `restart`, `enable`, and
 `disable`. The package manifest and bulk `lifecycle` commands cover only
-`worker`, `remote`, `host`, `sessiondex`, and `gateway`.
+`worker`, `remote`, `host`, `sessiondex`, `gateway`, and `hooks`.
 
 | Additional service | Managed resource | Readiness check |
 | --- | --- | --- |
@@ -673,7 +673,7 @@ container. Disable sets `no` and stops it. Docker remembers a manual stop under
 `unless-stopped`. Worker setup can start the container again independently.
 Browser access remains separately configurable through `gitea web`.
 
-For the five package services, the following rules apply.
+For the six package services, the following rules apply.
 
 `service start`, `stop`, and `restart` leave saved preferences and boot settings
 unchanged. A disabled service can run until stopped, but its boot guard blocks
@@ -705,6 +705,9 @@ or `lifecycle restart` restores the saved preferences. Use `service enable` or
 | `lumiqot service enable gateway` | 60 seconds | Save the enabled preference and wait for Gateway readiness. |
 | `lumiqot service disable gateway` | 120 seconds | Save the disabled preference and stop the Gateway. |
 | `lumiqot service status gateway --json` | 8 seconds | Report Gateway intent, actual state, and health. |
+| `lumiqot service enable hooks` | 60 seconds | Save the enabled preference and start running event hooks. |
+| `lumiqot service disable hooks` | 120 seconds | Save the disabled preference and stop Hooks and its running commands. |
+| `lumiqot service status hooks --json` | 8 seconds | Report Hooks intent, actual state, and health. |
 | `lumiqot lifecycle drain` | 900 seconds | Close Worker admission and wait for active jobs. Gateway drain returns immediately and leaves traffic flowing until stop. |
 | `lumiqot lifecycle stop` | 120 seconds | Drain and temporarily stop managed services. |
 | `lumiqot lifecycle start` | 60 seconds | Start and resume enabled services and converge disabled services to stopped. |
@@ -1007,6 +1010,62 @@ for GitHub, and authenticated `gt` for Gitea. See the [Issuedex setup guide](htt
 All three executables ship in `libexec/lumiqot/`. During managed activation,
 Lumiqot links them into `~/.local/bin` through the current distribution, preserving
 existing entries. They are not bundled in the Docker agent image.
+
+## Event hooks
+
+`lumiqot-hooks.service` runs your commands when the Worker publishes an event.
+It is enabled by default and does nothing until you add a command. Put
+executable files in a directory named after the event:
+
+```text
+~/.config/lumiqot/hooks.d/
+├── repository.pushed/
+│   └── taskdex
+└── issue.turn_finished/
+    └── notify.sh
+```
+
+The directory `NAME` receives `lumiqo.events.NAME`. The
+[Worker's event reference](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/ISSUE_EVENTS.md)
+lists the events and their JSON. Wildcards are not supported. Changes in
+`hooks.d` take effect within seconds, without a restart. Hidden files, files
+without the executable bit, and names containing characters other than ASCII
+letters, digits, `_`, `-`, and inner dots are skipped. Symbolic links are followed.
+
+```sh
+lumiqot hooks list [--json]                        # hooks and why any are skipped
+lumiqot hooks run repository.pushed/taskdex --last # run once with the latest retained event
+lumiqot hooks run repository.pushed/taskdex < event.json
+journalctl --user -u lumiqot-hooks.service         # results and hook output
+```
+
+Each hook receives the event JSON on stdin and these variables. It runs in the
+home directory as the service user, without the NATS credentials in its environment.
+
+| Variable | Value |
+| --- | --- |
+| `LUMIQOT_HOOK` | `EVENT/NAME`, such as `repository.pushed/taskdex` |
+| `LUMIQOT_EVENT` | Event directory name |
+| `LUMIQOT_EVENT_ID` | `event_id` from the JSON, for removing duplicates |
+| `LUMIQOT_EVENT_ATTEMPT` | Delivery attempt, starting at 1 |
+
+- Every hook has its own durable JetStream consumer. A hook handles one event at a
+  time, and different hooks run in parallel without affecting each other.
+- Exit code 0 completes the event. Other results are retried after 10 seconds,
+  1 minute, 5 minutes, and 15 minutes. The event is dropped after the fifth
+  attempt. Later events are handled in the meantime, so order can change.
+- An execution is stopped after 10 minutes. Use `lumiqot runner start` from the hook for
+  longer work. Stopping the service interrupts running hooks and returns
+  their events to the queue, which also counts as an attempt.
+- Delivery is at least once. Hooks must tolerate running twice for one event.
+- A new hook starts with the next event. Events published while the service is
+  stopped are delivered later, within the stream's retention.
+- Removing a hook or its executable bit for over a minute discards its waiting
+  events. Adding it back starts with the next event. Edits and quick replacements keep them.
+
+The service uses the same NATS connection file as the Worker. Its health does not
+depend on NATS, and it keeps retrying while the broker is unavailable.
+`systemctl --user status lumiqot-hooks` shows the connection state.
 
 ## Linkdex CLI
 
