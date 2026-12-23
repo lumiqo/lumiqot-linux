@@ -242,7 +242,7 @@ Python workflows, artifacts, JetStream, and [event hooks](skills/lumiqot-docs/re
 
 All files are Go text templates, including files without substitutions. The
 available fields are `.Home` and `.Worker` (`Discovery`, `Repositories`,
-`GiteaEnabled`, `GiteaURL`, `PersistentLocal`, `TimeoutSeconds`, `Provider`).
+`GiteaEnabled`, `GiteaURL`, `PersistentLocal`).
 Only these allowlisted settings are exposed; credentials are not template data.
 Add files under this directory to include them automatically, preserving paths.
 AGENTS and ENVIRONMENT retain their separate template mechanisms.

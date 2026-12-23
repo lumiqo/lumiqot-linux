@@ -19,7 +19,7 @@ For the standard package (change these when the unit differs):
 worker_config="$HOME/.config/lumiqot/worker.json"
 worker_bin=/opt/lumiqo/distribution/current/libexec/lumiqot/lumiqo-worker
 worker_state=$(jq -er '.state_dir | strings' "$worker_config")
-jq '{state_dir,codex_binary,codex_quota,timeout_seconds,concurrency,repository_discovery}' "$worker_config"
+jq '{state_dir,codex_binary,profiles: (.profiles // {} | keys),runs_root,repository_discovery}' "$worker_config"
 "$worker_bin" -config "$worker_config" -mode status |
   jq --arg repo 'OWNER/REPO' --argjson issue 4 \
     '[.[] | select(.repo == $repo and .issue == $issue)] | sort_by(.turn)'

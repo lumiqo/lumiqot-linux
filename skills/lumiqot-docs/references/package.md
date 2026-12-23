@@ -29,6 +29,6 @@ lumiqot workflow logs NAME
 lumiqot workflow uninstall NAME
 ```
 
-After resolving a startup failure, pass the same bytes to stdin again. Use a different name for a changed script. Once registration is ready, systemd restarts it at boot and after process exit, using the same SQLite state and durable consumer. Uninstall removes the unit but retains the repository, issues, artifacts, and persistent state.
+After resolving a startup failure, pass the same bytes to stdin again. For an update, reuse the name after active runs finish or are cancelled. Once registration is ready, systemd restarts it at boot and after process exit, using the same SQLite state and durable consumer. Uninstall removes the unit but retains the repository, issues, artifacts, and persistent state.
 
 See [CLI procedures](https://github.com/lumiqo/lumiqot-linux#script-workflows) and [Worker workspace v2](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/WORKSPACES_V2.md).

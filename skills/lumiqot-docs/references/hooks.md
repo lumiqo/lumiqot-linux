@@ -7,7 +7,7 @@
 | Directory | When |
 | --- | --- |
 | `repository.pushed` | The default branch tip changed; `branch`, `before`, `after`, `trigger` |
-| `repository.synced` | The read-only analysis checkout under heads reached a new commit (Git LFS content expanded); `path`, `before`, `after` |
+| `repository.synced` | The read-only analysis checkout under heads is ready after a commit, branch or path change. Use this event to read files. Fields include `path`, `branch`, `before`, `after`, `trigger` |
 | `repository.added`, `repository.removed` | A repository became managed, or stopped being managed for any reason |
 | `repository.renamed` | `previous_repository` holds the old name |
 | `repository.default_branch_changed` | `previous_default_branch` holds the old branch |

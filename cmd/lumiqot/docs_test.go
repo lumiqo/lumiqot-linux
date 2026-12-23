@@ -41,14 +41,14 @@ func readDocsFixture(t *testing.T, path string) string {
 func TestDocsGenerationAndSettingsRefresh(t *testing.T) {
 	home, root, source, destination := docsFixture(t)
 	config := filepath.Join(home, ".config", "lumiqot", "worker.json")
-	writeDocsFixture(t, config, `{"repository_discovery":{"enabled":true},"repos":[{"name":"ignored/repo"}],"gitea":{"port":4040},"timeout_seconds":7200,"provider_defaults":{"codex":"pi openai"},"auth_file":"secret-path","github":{"token":"secret-token"}}`)
+	writeDocsFixture(t, config, `{"repository_discovery":{"enabled":true},"repos":[{"name":"ignored/repo"}],"gitea":{"port":4040},"profiles":{"example":{"timeout":"2h"}},"auth_file":"secret-path","github":{"token":"secret-token"}}`)
 	// Arbitrary nested files, including the skill entrypoint, are all templates.
-	writeDocsFixture(t, filepath.Join(source, "extra", "nested.txt"), "{{ .Home }} {{ .Worker.Provider }}")
+	writeDocsFixture(t, filepath.Join(source, "extra", "nested.txt"), "{{ .Home }} {{ .Worker.GiteaURL }}")
 	if err := syncBundledSkills(home, root, true); err != nil {
 		t.Fatal(err)
 	}
 	manual := readDocsFixture(t, filepath.Join(destination, "references", "worker.md"))
-	for _, expected := range []string{"`lumiqo-managed` topic", "http://127.0.0.1:4040", "7200 seconds", "`pi openai`", "/ai needs"} {
+	for _, expected := range []string{"`lumiqo-managed` topic", "http://127.0.0.1:4040", "lumiqot profile list", "/ai note", "/ai stop", "/ai needs"} {
 		if !strings.Contains(manual, expected) {
 			t.Errorf("missing configured value %q", expected)
 		}
@@ -56,7 +56,7 @@ func TestDocsGenerationAndSettingsRefresh(t *testing.T) {
 	if strings.Contains(manual, "ignored/repo") {
 		t.Fatal("discovery must supersede explicit repos")
 	}
-	if got := readDocsFixture(t, filepath.Join(destination, "extra", "nested.txt")); got != home+" pi openai" {
+	if got := readDocsFixture(t, filepath.Join(destination, "extra", "nested.txt")); got != home+" http://127.0.0.1:4040" {
 		t.Fatalf("nested template = %q", got)
 	}
 	entrypoint := readDocsFixture(t, filepath.Join(home, ".agents", "skills", "lumiqot-docs", "SKILL.md"))
@@ -125,7 +125,7 @@ func TestDocsFailuresPreservePublishedGeneration(t *testing.T) {
 	if err := os.Remove(filepath.Join(source, "broken.md")); err != nil {
 		t.Fatal(err)
 	}
-	for _, broken := range []string{"null", "{", `{"timeout_seconds":-1}`, `{"gitea":{"port":80}}`, `{"provider_defaults":{"codex":"unknown"}}`} {
+	for _, broken := range []string{"null", "{", `{"gitea":{"port":80}}`} {
 		writeDocsFixture(t, config, broken)
 		if err := updateDocs(home, root); err == nil {
 			t.Fatalf("accepted invalid settings %q", broken)
@@ -170,7 +170,7 @@ func TestDocsWorkerDefaults(t *testing.T) {
 				t.Fatal(err)
 			}
 			w := data.Worker
-			if w.GiteaEnabled != tc.gitea || w.PersistentLocal != tc.persistent || w.TimeoutSeconds != 1800 || w.Provider != "codex" || w.Discovery {
+			if w.GiteaEnabled != tc.gitea || w.PersistentLocal != tc.persistent || w.Discovery {
 				t.Fatalf("wrong effective defaults: %+v", w)
 			}
 			encoded, _ := json.Marshal(data)
@@ -222,14 +222,14 @@ func TestDocsSkillMigrationAndRollback(t *testing.T) {
 		t.Fatal("rendered skill registration survived deactivation")
 	}
 	// Simulate rollback to a release with a different set of templates.
-	writeDocsFixture(t, filepath.Join(source, "SKILL.md"), "rollback {{ .Worker.Provider }}")
+	writeDocsFixture(t, filepath.Join(source, "SKILL.md"), "rollback {{ .Worker.GiteaURL }}")
 	if err := os.RemoveAll(filepath.Join(source, "references")); err != nil {
 		t.Fatal(err)
 	}
 	if err := syncBundledSkills(home, root, true); err != nil {
 		t.Fatal(err)
 	}
-	if got := readDocsFixture(t, filepath.Join(custom, "SKILL.md")); got != "rollback codex" {
+	if got := readDocsFixture(t, filepath.Join(custom, "SKILL.md")); got != "rollback http://127.0.0.1:3031" {
 		t.Fatalf("rollback content = %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(custom, "references", "worker.md")); !os.IsNotExist(err) {

@@ -57,3 +57,16 @@ lumiqot gateway session issue --host app.example.net
 - The first domain registration sets the host for existing authenticated path routes from the hostname in `public_url`. If the URL is unset, include `--route-host` with the existing path-route hostname or IP. A full-host session domain uses a separate hostname from existing path routes. Existing clients must use the configured path-route host, which remains set after the last forwarded domain is removed.
 - Configure DNS and TLS for the new hostname and have the external ingress preserve the original HTTP `Host` header when forwarding to Gateway. Verify the new hostname over HTTPS and recheck the existing authenticated endpoints. Remove the forwarding with `lumiqot gateway domain remove --host app.example.net`. Domain changes apply on a running Gateway or at its next start.
 - For direct YAML edits, keep a recoverable copy of the current configuration and referenced secret files. Use `lumiqot gateway` to `validate` the configuration and `reload` live routing changes. Listener and connectivity changes require a restart. If an edit fails, restore the prior configuration and validate it before retrying.
+
+## Browser sessions and PWA sign-in
+
+A Gateway login link grants one sign-in within five minutes. Treat it as a secret. The session and cookie are scoped to the host and last 90 days. With 30 days or less remaining, an authenticated browser request renews both for another 90 days. OIDC token checks do not renew them. An already authorized browser can still follow a used or expired link while Gateway remembers the destination (up to 24 hours after expiry).
+
+For an installed PWA with a valid Push subscription, run the following as the PWA service user with the same state directory and Gateway CLI access. Confirm the target device before sending a sign-in link.
+
+```sh
+lumiqot-pwa login --list
+lumiqot-pwa login --device ID
+```
+
+With exactly one subscription, `lumiqot-pwa login` selects it automatically. Use `--all` only when every registered device should receive a separate link. Tap the notification before expiry to sign in and open `/pwa/inbox`. The URL stays out of CLI output and the shared Inbox.

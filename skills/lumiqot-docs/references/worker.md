@@ -14,12 +14,12 @@ Issue authors and follow-up commenters must be repository owners or current coll
 No GitHub repositories are registered, and GitHub topic discovery is disabled.
 {{ end }}
 {{ if .Worker.GiteaEnabled -}}
-Managed Gitea is Worker's local Gitea instance at `{{ .Worker.GiteaURL }}`. Worker discovers its repositories without individual registration or topics and creates the `codex` label in executable repositories. All users of this instance may submit requests. Requests may also change writable GitHub repositories connected to the starting workspace.
+Managed Gitea is Worker's local Gitea instance at `{{ .Worker.GiteaURL }}`. Worker discovers its repositories without individual registration or topics and creates Profile labels in executable repositories. All users of this instance may submit requests. Requests may also change writable GitHub repositories connected to the starting workspace.
 {{ else -}}
 Managed Gitea is disabled in this environment.
 {{ end }}
 
-Add the `codex` label to an open issue in a managed repository. Worker processes requests through webhooks or periodic reconciliation after checking authorization and any additional repository selection rules, such as Issue Types or Issue Forms. The label remains `codex` when using Pi.
+Attach exactly one label matching a configured Profile name, including case. Check `lumiqot profile list` before submitting. The examples below assume a Profile named `codex`. The Profile selects the harness and provider. Worker saves the execution settings at acceptance. Changing labels later does not switch providers.
 
 ## Submitting issues and checking progress
 
@@ -27,7 +27,6 @@ Describe the goal, scope, and completion criteria in the body. Put execution set
 
 ```markdown
 /ai timeout 60m
-/ai provider codex
 
 Update the README installation instructions to match the current CLI.
 
@@ -60,35 +59,35 @@ Write one `/ai key value` directive per top-level line in the initial issue body
 
 | Syntax and example | Meaning and default |
 | --- | --- |
-| `/ai timeout 60m` | Time limit per turn. The configured default at acceptance is {{ .Worker.TimeoutSeconds }} seconds. |
-| `/ai provider codex` | Execution provider: `codex`, `pi openai`, or `pi openai-codex`. The configured default is `{{ .Worker.Provider }}`. |
-| `/ai model <model-id>` | Model ID. Defaults to Codex's default or Pi's provider-specific default. |
-| `/ai effort high` | Reasoning level. Defaults to the selected CLI's default. |
-| `/ai branch release/v2` | Shared starting and publication branch for ordinary writable repositories. Defaults to `main`. |
+| `/ai timeout 60m` | Time limit per turn. Defaults to the selected Profile’s `timeout`. |
+| `/ai model <model-id>` | Model ID. Uses the Profile model or the harness default. |
+| `/ai effort high` | Reasoning level. Uses the Profile effort or the harness default. |
+| `/ai branch release/v2` | Shared starting and publication branch for ordinary writable repositories. Defaults to each repository’s default branch. |
 | `/ai artifact-type report` | Uses `.lumiqo/artifacts/report.yaml` in the issue's repository to provision an artifact destination. Disabled when omitted. |
-| `/ai needs #13` | Waits for successful Worker completion of the referenced issue. One dependency per line; none by default. |
-| `/ai run <id>` | Read-only access to a finished lumiqo-runner result at `<runs_root>/<id>/` (default `~/runs`). One per line; the run must have `status.json` schema 1 with state succeeded/failed/killed/canceled, otherwise the issue is rejected (unfinished runs are not awaited). |
+| `/ai needs #13` | Also accepts `/ai needs issue#13`. Waits for successful Worker completion of the referenced issue. One dependency per line; none by default. |
+| `/ai run <id>` | Read-only access to a finished lumiqo-runner result at `<runs_root>/<id>/` (default `~/runs`). IDs match `[a-z0-9][a-z0-9._-]{0,63}`. One per line; the run must have `status.json` schema 1 with state succeeded/failed/killed/canceled, otherwise the issue is rejected (unfinished runs are not awaited). |
 
-Only `needs` may be repeated. Duplicate other keys, unknown keys, and invalid values cause an acceptance error. Settings are frozen at initial acceptance and survive body edits, replies, and recovery. Fix pre-acceptance input errors by editing the body. To change accepted settings, create a new issue.
+Repeat `needs` for multiple dependencies and `run` for distinct run IDs. Duplicate other keys, unknown keys and invalid values prevent acceptance. Remove obsolete `/ai provider` lines and choose a Profile label. Correct errors in the body before acceptance. Later body edits do not change accepted settings.
 
-`/ai retry` and the former comment-based `/ai` operation for adopting third-party issues have been removed. Issue comments cannot stop or restart a running job.
+### Issue comments
+
+Use the first nonblank line of an authorized comment on an open issue.
+
+- `/ai note` on its own line saves the following text as context for later turns without starting one or answering a pending question.
+- `/ai stop` optionally followed by a reason (up to 500 characters) stops queued work or interrupts the agent and preserves work on hold. Once the agent result is final, publication continues. Resume with a new ordinary comment, repeating any instructions still needed from before the stop.
+- `/ai timeout 3h` starts a new turn with the new limit. Put instructions on subsequent lines. The limit persists for future turns and leaves an already running turn unchanged. Invalid values start no turn.
+
+`/ai retry` and comment-based adoption of third-party issues are unavailable.
 
 ### Time, model, and reasoning level
 
 - `timeout` must be a positive duration in whole seconds, with units such as `60s`, `60m`, `2h`, or `1h30m`. It covers one turn from implementation through required automatic integration and publication, excluding waiting time. Individual Git operation limits also apply.
-- `model` must be 1–200 characters, beginning with an ASCII letter or digit and continuing with letters, digits, or `._:/-`. For Pi, use a complete model ID within the selected provider. A prefix naming that same provider is also accepted. Pi model IDs cannot contain a colon; specify reasoning with `effort`.
-- The accepted `effort` syntax is `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or `ultra`. Worker checks support in the selected CLI and model. Pi maps `none` to `off` and rejects `ultra`. Implementation and required automatic integration use the same provider, model, and effort.
-
-For example, to select `gpt-5.6-sol` when available from Pi's `openai` provider:
-
-```text
-/ai provider pi openai
-/ai model gpt-5.6-sol
-```
+- Model IDs must match `^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$`. Choose a model supported by the Profile’s provider. Pi accepts full IDs including a colon, such as `qwen4-pi:latest`.
+- Allowed effort values are `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` and `ultra`. Worker validates effort against the harness and model. Pi maps `none` to `off`. Implementation and automatic integration use the same provider, model and effort.
 
 ### Working branch
 
-Worker uses the requested upstream branch for the starting repository, related ordinary writable repositories, and existing writable repositories attached during execution. If the branch is missing, Worker creates it upstream from the latest fetched commit of upstream `main` before starting work in that repository. If another writer creates the branch first, Worker fetches and uses that branch. Worker records each creation's repository, branch, and starting SHA in its logs and in the issue comments. If preparation fails, Worker records the reason, stops the turn, and leaves any created branches upstream.
+Worker uses the requested upstream branch for the starting repository, related ordinary writable repositories, and existing writable repositories attached during execution. If the branch is missing, Worker creates it upstream from the latest fetched commit of the repository’s upstream default branch before starting work in that repository. If another writer creates the branch first, Worker fetches and uses that branch. Worker records each creation's repository, branch, and starting SHA in its logs and in the issue comments. If preparation fails, Worker records the reason, stops the turn, and leaves any created branches upstream.
 
 Read-only members use their configured refs. Persistent Local (`+local`) uses `main`. Creating and attaching new repositories is available for jobs targeting the default branch.
 

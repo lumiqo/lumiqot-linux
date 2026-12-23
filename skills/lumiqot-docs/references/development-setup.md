@@ -10,7 +10,7 @@ Ask only what remains unclear: whether development is personal or collaborative,
 
 ## Personal development
 
-Prefer a repository owned by the user (or Managed Gitea when appropriate). Reuse existing repositories where possible. For a new project, agree on the host, visibility, name, and initial branch; initialize and publish it, then register it with Worker according to the current configuration. Check issue support, authorization, and the `codex` label. Use ordinary Issue-driven development with Worker integrating and pushing changes directly to the agreed branch. Use `/ai branch` for experiments according to the current Worker manual; prepare branches explicitly when a particular starting commit is required.
+Prefer a repository owned by the user (or Managed Gitea when appropriate). Reuse existing repositories where possible. For a new project, agree on the host, visibility, name, and initial branch; initialize and publish it, then register it with Worker according to the current configuration. Check issue support, authorization, and exactly one matching Profile label (`lumiqot profile list`). Use ordinary Issue-driven development with Worker integrating and pushing changes directly to the agreed branch. Use `/ai branch` for experiments according to the current Worker manual; prepare branches explicitly when a particular starting commit is required.
 
 ## Team development
 

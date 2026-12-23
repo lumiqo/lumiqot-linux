@@ -21,8 +21,6 @@ type docsWorker struct {
 	GiteaEnabled    bool
 	GiteaURL        string
 	PersistentLocal bool
-	TimeoutSeconds  int
-	Provider        string
 }
 
 type docsData struct {
@@ -47,10 +45,6 @@ func readDocsData(home string) (docsData, error) {
 			Port            int   `json:"port"`
 			PersistentLocal *bool `json:"persistent_local"`
 		} `json:"gitea"`
-		Timeout   int `json:"timeout_seconds"`
-		Providers struct {
-			Codex string `json:"codex"`
-		} `json:"provider_defaults"`
 	}
 	if err := json.Unmarshal(data, &config); err != nil {
 		return docsData{}, errors.New("invalid documentation settings")
@@ -58,7 +52,7 @@ func readDocsData(home string) (docsData, error) {
 	if config == nil {
 		return docsData{}, errors.New("missing documentation settings")
 	}
-	worker := docsWorker{GiteaEnabled: true, PersistentLocal: true, GiteaURL: "http://127.0.0.1:3031", TimeoutSeconds: 1800, Provider: "codex"}
+	worker := docsWorker{GiteaEnabled: true, PersistentLocal: true, GiteaURL: "http://127.0.0.1:3031"}
 	worker.Discovery = config.Discovery != nil && config.Discovery.Enabled
 	if !worker.Discovery {
 		for _, repo := range config.Repos {
@@ -80,20 +74,6 @@ func readDocsData(home string) (docsData, error) {
 		worker.PersistentLocal = g.PersistentLocal == nil || *g.PersistentLocal
 	}
 	worker.PersistentLocal = worker.GiteaEnabled && worker.PersistentLocal
-	if config.Timeout != 0 {
-		worker.TimeoutSeconds = config.Timeout
-	}
-	if worker.TimeoutSeconds < 1 {
-		return docsData{}, errors.New("invalid documentation timeout")
-	}
-	if config.Providers.Codex != "" {
-		worker.Provider = config.Providers.Codex
-	}
-	switch worker.Provider {
-	case "codex", "pi openai", "pi openai-codex":
-	default:
-		return docsData{}, errors.New("invalid documentation provider")
-	}
 	return docsData{Home: home, Worker: worker}, nil
 }
 
