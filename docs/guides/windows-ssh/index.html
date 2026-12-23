@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'none'; base-uri 'none'">
+  <meta name="theme-color" content="#14151a">
+  <title>Connect Lumiqot to Windows PowerShell over SSH</title>
+  <link rel="stylesheet" href="../chatgpt-ios/mcp/style.css">
+  <script src="../chatgpt-ios/mcp/copy.js" defer></script>
+</head>
+<body>
+  <header class="titlebar">
+    <div class="frame"><span class="mark" aria-hidden="true">L</span> Lumiqot</div>
+  </header>
+  <main class="frame">
+    <header class="intro">
+      <p class="subtitle">Windows OpenSSH Server Setup</p>
+      <h1>Connect Lumiqot to Windows PowerShell</h1>
+      <p class="next-action">Agents in the Linux VM can run PowerShell on Windows through the built-in OpenSSH Server. Anyone holding the key can run commands as your Windows account, so use a key pair created only for Lumiqot.</p>
+    </header>
+
+    <section aria-labelledby="key">
+      <h2 id="key">1. Copy the public key</h2>
+      <p>In Lumiqot, open <strong>Settings → SSH</strong>. Generate a key pair if none is listed, then copy the public key.</p>
+    </section>
+
+    <section aria-labelledby="server">
+      <h2 id="server">2. Start the SSH server on Windows</h2>
+      <p>Open <strong>PowerShell as administrator</strong>. This installs OpenSSH Server if needed, starts it now and with Windows, and checks that TCP port 22 is listening.</p>
+      <pre><code id="server-commands">$server = Get-WindowsCapability -Online -Name &#x27;OpenSSH.Server~~~~0.0.1.0&#x27;
+if ($server.State -ne &#x27;Installed&#x27;) {
+    Add-WindowsCapability -Online -Name $server.Name
+}
+Set-Service sshd -StartupType Automatic
+Start-Service sshd
+Get-NetTCPConnection -State Listen -LocalPort 22</code></pre>
+      <div class="copy-row">
+        <button type="button" data-copy="server-commands" hidden>Copy Server Commands</button>
+        <span class="copy-status" role="status"></span>
+      </div>
+    </section>
+
+    <section aria-labelledby="authorize">
+      <h2 id="authorize">3. Authorize the key</h2>
+      <h3>Standard account</h3>
+      <p>Run this in PowerShell as that account and paste the public key when prompted.</p>
+      <pre><code id="standard-commands">$key = Read-Host &#x27;Paste the SSH public key&#x27;
+$dir = Join-Path $env:USERPROFILE &#x27;.ssh&#x27;
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$file = Join-Path $dir &#x27;authorized_keys&#x27;
+Add-Content -LiteralPath $file -Value ([Environment]::NewLine + $key) -Encoding ascii</code></pre>
+      <div class="copy-row">
+        <button type="button" data-copy="standard-commands" hidden>Copy Standard Account Commands</button>
+        <span class="copy-status" role="status"></span>
+      </div>
+      <h3>Account in Administrators</h3>
+      <p>Windows OpenSSH uses a shared authorized keys file for administrator accounts by default. Run this in PowerShell as administrator.</p>
+      <pre><code id="admin-commands">$key = Read-Host &#x27;Paste the SSH public key&#x27;
+$file = Join-Path $env:ProgramData &#x27;ssh\administrators_authorized_keys&#x27;
+Add-Content -LiteralPath $file -Value ([Environment]::NewLine + $key) -Encoding ascii
+icacls.exe $file /inheritance:r /grant:r &#x27;*S-1-5-32-544:F&#x27; &#x27;*S-1-5-18:F&#x27;</code></pre>
+      <div class="copy-row">
+        <button type="button" data-copy="admin-commands" hidden>Copy Administrator Commands</button>
+        <span class="copy-status" role="status"></span>
+      </div>
+    </section>
+
+    <section aria-labelledby="connect">
+      <h2 id="connect">4. Connect from the Linux VM</h2>
+      <p>The Windows address depends on the WSL networking mode. Run this in the Linux VM to find it.</p>
+      <pre><code id="address-commands">case &quot;$(wslinfo --networking-mode)&quot; in
+  mirrored) echo 127.0.0.1 ;;
+  nat) ip -4 route show default | awk &#x27;{print $3; exit}&#x27; ;;
+  *) echo &quot;Use the IPv4 address shown by ipconfig on Windows&quot; ;;
+esac</code></pre>
+      <div class="copy-row">
+        <button type="button" data-copy="address-commands" hidden>Copy Address Commands</button>
+        <span class="copy-status" role="status"></span>
+      </div>
+      <p>Save the connection as <code>~/.ssh/config.d/lumiqot-windows.conf</code>, replacing the address and the Windows user name.</p>
+      <pre><code id="ssh-config">Host windows-host
+    HostName WINDOWS_ADDRESS
+    User &quot;WINDOWS_USER&quot;
+    Port 22</code></pre>
+      <div class="copy-row">
+        <button type="button" data-copy="ssh-config" hidden>Copy SSH Configuration</button>
+        <span class="copy-status" role="status"></span>
+      </div>
+      <p>If <code>~/.ssh/config</code> does not include that directory yet, add this as its first line.</p>
+      <pre><code id="ssh-include">Include ~/.ssh/config.d/*.conf</code></pre>
+      <div class="copy-row">
+        <button type="button" data-copy="ssh-include" hidden>Copy Include Line</button>
+        <span class="copy-status" role="status"></span>
+      </div>
+      <p>Check the connection. SSH asks you to confirm the Windows host key the first time.</p>
+      <pre><code id="test-command">ssh windows-host powershell.exe -NoProfile -Command &#x27;$env:COMPUTERNAME&#x27;</code></pre>
+      <div class="copy-row">
+        <button type="button" data-copy="test-command" hidden>Copy Test Command</button>
+        <span class="copy-status" role="status"></span>
+      </div>
+      <p>If an earlier version of Lumiqot already saved <code>windows-host</code>, it keeps working. In NAT mode, update the address when it changes.</p>
+    </section>
+  </main>
+</body>
+</html>
