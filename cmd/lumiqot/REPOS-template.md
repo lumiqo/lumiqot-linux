@@ -1,7 +1,7 @@
 {{/* LUMIQOT-AUTO-UPDATE: This template is updated automatically. Remove this line before editing to keep your changes. */ -}}
 ## Tools
 
-- To read or analyze code across repositories, use `~/.local/share/lumiqot/heads/<owner>/<repo>`. The Worker keeps these checkouts, including `<repo>+local`, at the latest upstream default branch, while clones under `~/repos` can hold unfinished work. Treat them as read-only: the next sync discards any change, and refs are shared with the Worker, so never commit, create branches, or push there. Make changes in `~/repos`.
+- To read or analyze code across repositories, use `~/.local/share/lumiqot/heads/<owner>/<repo>`. The Worker keeps these checkouts, including `<repo>+local`, at the latest upstream default branch, while clones under `~/repos` can hold unfinished work. Git LFS files there are pointers only; read their contents in `~/repos`. Treat them as read-only: the next sync discards any change, and refs are shared with the Worker, so never commit, create branches, or push there. Make changes in `~/repos`.
 - Before searching repositories or writing custom scripts for deployment, builds, tests, or maintenance, run `taskdex --root ~/repos`. It lists available tasks with their descriptions, working directories, and exact commands. Prefer an existing task when one applies. Runs of mise tasks and just recipes are recorded: `taskdex runs --running` shows what is running, and `taskdex log RUN_ID` shows a run's output.
 {{- with .components }}{{ with .workerSettings }}{{ if and (eq .state "available") .value }}{{ with .value.profiles }}
 
