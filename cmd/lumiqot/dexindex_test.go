@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeFile(t *testing.T, path, contents string, mode os.FileMode) {
@@ -383,5 +385,85 @@ func TestDiffdexIsOptional(t *testing.T) {
 	writeFile(t, filepath.Join(work, "diffdex.fail"), "4", 0644)
 	if err := m.maintain(t.Context(), false); err == nil || !strings.Contains(err.Error(), "diffdex") {
 		t.Fatalf("expected diffdex error: %v", err)
+	}
+}
+
+// writePyz writes a shebang-prefixed zip archive like a .pyz; mtime varies
+// between "builds" while the sources stay the same.
+func writePyz(t *testing.T, path, log, source string, mtime time.Time) {
+	t.Helper()
+	var buf bytes.Buffer
+	buf.WriteString("#!/bin/sh\necho \"diffdex $*\" >> '" + log + "'\nexit 0\n")
+	zw := zip.NewWriter(&buf)
+	w, err := zw.CreateHeader(&zip.FileHeader{Name: "__main__.py", Method: zip.Deflate, Modified: mtime})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Write([]byte(source))
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, buf.String(), 0755)
+}
+
+func TestIndexMaintenanceKeepsIndexOnRepackagedArchive(t *testing.T) {
+	home, work := t.TempDir(), t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	log := fakeCLIs(t, work, "v1", true)
+	writeFile(t, filepath.Join(home, ".local/share/lumiqot/heads/o/r/.git"), "", 0644)
+	diffdex := filepath.Join(work, "cli", "diffdex")
+	m := indexMaintainer{home: home, cliDir: filepath.Join(work, "cli"), out: &bytes.Buffer{}}
+	stateDir := indexStateDir(home)
+	t1 := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	writePyz(t, diffdex, log, "print(1)", t1)
+	if err := m.maintain(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := readIndexStamp(stateDir, "diffdex")
+	if st.Fingerprint == "" {
+		t.Fatalf("no fingerprint: %+v", st)
+	}
+
+	run := func() []string {
+		os.Remove(log)
+		if err := m.maintain(t.Context(), false); err != nil {
+			t.Fatal(err)
+		}
+		return calls(t, log)
+	}
+	has := func(got []string, want string) bool { return strings.Contains(strings.Join(got, "|"), want) }
+
+	// Same sources repackaged with another timestamp (and another CLI updated).
+	writePyz(t, diffdex, log, "print(1)", t1.Add(time.Hour))
+	fakeCLIs(t, work, "v2", false)
+	got := run()
+	if has(got, "diffdex index rebuild") || !has(got, "diffdex index reconcile") || !has(got, "taskdex index rebuild") {
+		t.Fatalf("repackaged: %v", got)
+	}
+	if st2, _ := readIndexStamp(stateDir, "diffdex"); st2.Fingerprint != st.Fingerprint {
+		t.Fatal("fingerprint changed")
+	}
+
+	// A legacy stamp (whole-file digest only) migrates without a rebuild.
+	if err := writeIndexStamp(stateDir, "diffdex", indexStamp{Version: "old-digest"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(); has(got, "diffdex index rebuild") {
+		t.Fatalf("legacy migration rebuilt: %v", got)
+	}
+	if st3, _ := readIndexStamp(stateDir, "diffdex"); st3.Fingerprint != st.Fingerprint {
+		t.Fatalf("legacy stamp not migrated: %+v", st3)
+	}
+
+	// Changed sources are incompatible and rebuild; --rebuild still forces one.
+	writePyz(t, diffdex, log, "print(2)", t1)
+	if got := run(); !has(got, "diffdex index rebuild") {
+		t.Fatalf("changed source: %v", got)
+	}
+	os.Remove(log)
+	if err := m.maintain(t.Context(), true); err != nil || !has(calls(t, log), "diffdex index rebuild") {
+		t.Fatalf("forced: %v", err)
 	}
 }

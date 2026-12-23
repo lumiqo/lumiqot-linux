@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -171,8 +173,54 @@ func indexStateDir(home string) string {
 
 type indexStamp struct {
 	// Version is the SHA-256 of the CLI executable that built the index.
-	Version string    `json:"version"`
-	BuiltAt time.Time `json:"built_at"`
+	Version string `json:"version"`
+	// Fingerprint identifies the CLI's content independently of packaging
+	// noise (zip timestamps of a .pyz). Empty in stamps written before it existed.
+	Fingerprint string    `json:"fingerprint,omitempty"`
+	BuiltAt     time.Time `json:"built_at"`
+}
+
+// fileFingerprint hashes a CLI's content. For zip archives (a .pyz with a
+// shebang prefix) only the shebang line and each entry's name, mode, size and
+// CRC are hashed, so repackaging identical sources with new timestamps keeps
+// the fingerprint. Anything else falls back to the whole-file SHA-256.
+func fileFingerprint(path string) (string, error) {
+	digest, err := fileDigest(path)
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	zr, err := zip.NewReader(f, info.Size())
+	if err != nil {
+		return digest, nil
+	}
+	head := make([]byte, 256)
+	n, _ := f.ReadAt(head, 0)
+	head = head[:n]
+	if !bytes.HasPrefix(head, []byte("#!")) {
+		head = nil
+	} else if i := bytes.IndexByte(head, '\n'); i >= 0 {
+		head = head[:i]
+	}
+	entries := make([]string, 0, len(zr.File))
+	for _, e := range zr.File {
+		entries = append(entries, fmt.Sprintf("%s\x00%o\x00%d\x00%08x", e.Name, e.Mode(), e.UncompressedSize64, e.CRC32))
+	}
+	sort.Strings(entries)
+	h := sha256.New()
+	h.Write(head)
+	for _, e := range entries {
+		h.Write([]byte("\n" + e))
+	}
+	return "zip:" + hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func readIndexStamp(stateDir, dex string) (indexStamp, bool) {
@@ -335,9 +383,24 @@ func (m indexMaintainer) maintainOne(ctx context.Context, stateDir, dex string, 
 		fmt.Fprintf(m.out, "%s: this CLI cannot maintain an index yet; leaving it alone\n", dex)
 		return nil
 	}
+	fingerprint, err := fileFingerprint(cli)
+	if err != nil {
+		return err
+	}
 	stamp, ok := readIndexStamp(stateDir, dex)
 	action := "reconcile"
-	if forceRebuild || !ok || stamp.Version != version {
+	switch {
+	case forceRebuild || !ok:
+		action = "rebuild"
+	case stamp.Fingerprint != "":
+		// Rebuilding resets the Updates cursor, so only rebuild on real changes.
+		if stamp.Fingerprint != fingerprint {
+			action = "rebuild"
+		}
+	case stamp.Version != version && fingerprint != version:
+		// Legacy stamp of a repackaged archive: its content cannot be compared,
+		// so keep the index and adopt the fingerprint below.
+	case stamp.Version != version:
 		action = "rebuild"
 	}
 	fmt.Fprintf(m.out, "%s: index %s\n", dex, action)
@@ -348,7 +411,13 @@ func (m indexMaintainer) maintainOne(ctx context.Context, stateDir, dex string, 
 		return fmt.Errorf("index %s: %w", action, err)
 	}
 	if action == "rebuild" {
-		if err := writeIndexStamp(stateDir, dex, indexStamp{Version: version, BuiltAt: time.Now().UTC()}); err != nil {
+		if err := writeIndexStamp(stateDir, dex, indexStamp{Version: version, Fingerprint: fingerprint, BuiltAt: time.Now().UTC()}); err != nil {
+			return err
+		}
+	} else if stamp.Fingerprint != fingerprint || stamp.Version != version {
+		// Compatible index kept: record the new binary without resetting it.
+		stamp.Version, stamp.Fingerprint = version, fingerprint
+		if err := writeIndexStamp(stateDir, dex, stamp); err != nil {
 			return err
 		}
 	}
