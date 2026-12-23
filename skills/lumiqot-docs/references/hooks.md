@@ -7,6 +7,7 @@
 | Directory | When |
 | --- | --- |
 | `repository.pushed` | The default branch tip changed; `branch`, `before`, `after`, `trigger` |
+| `repository.synced` | The read-only analysis checkout under heads reached a new commit (Git LFS content expanded); `path`, `before`, `after` |
 | `repository.added`, `repository.removed` | A repository became managed, or stopped being managed for any reason |
 | `repository.renamed` | `previous_repository` holds the old name |
 | `repository.default_branch_changed` | `previous_default_branch` holds the old branch |
@@ -53,6 +54,14 @@ journalctl --user -u lumiqot-hooks.service        # results and hook output
 `repository.pushed` is recorded just before Worker advances its cache and the clone under `~/repos`, and Worker leaves a clone alone when it cannot fast-forward safely, for example with uncommitted changes. Do not assume the working tree is at `after`: check for that commit and exit nonzero to retry, or fetch it. Several pushes can arrive as one event, and `+local` repositories also send it.
 
 Avoid loops: a hook that pushes to a managed repository or creates issues triggers further events.
+
+## Hooks installed by Lumiqot
+
+Managed lifecycle start registers `lumiqot-artifactdex-index`, `lumiqot-taskdex-index`, and `lumiqot-testdex-index` under `repository.synced`, `repository.removed`, and `repository.renamed`. Each runs `<cli> index update --event` with the event on stdin, so a nonzero exit is retried by the schedule above. Files carrying the `lumiqot-managed-index-hook` marker are rewritten on every start and removed on stop. A file with the same name that lacks the marker is never touched. Put your own hooks under other names.
+
+Hooks only apply single events. `lumiqot-index.timer` runs `lumiqot index maintain` out of band, a minute after each start and every 30 minutes after that. It runs `index rebuild` for a CLI the first time and whenever the CLI executable changed, and `index reconcile` otherwise, which repairs missed events. Nothing is written while heads hold no checkouts, and a CLI without `index` support is skipped, so an index is never replaced by an empty one. A repository whose Git LFS content is not yet expanded is retried on the next run. Stamps live in `${XDG_STATE_HOME:-~/.local/state}/lumiqot/index/`; `lumiqot index maintain --rebuild` forces a rebuild. Heads and index locations follow `heads_path` in `worker.json` and each CLI's environment variables. After artifactdex's first successful build, the former per-minute `lumiqot-artifactdex.timer` scan is removed.
+
+Heads are read-only. LFS files in them are hard links shared with the Worker's caches, so never write to or chmod them. Read analysis output through the CLIs, and edit in `~/repos`.
 
 ## Operation
 

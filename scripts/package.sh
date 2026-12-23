@@ -36,7 +36,7 @@ if [[ $# -ge 21 ]]; then
     sessiondex_ref=${21}
 else
     taskdex_repo="$linkdex_repo/../taskdex"
-    taskdex_ref=22f68099211f515565586950f10e142695e5daee
+    taskdex_ref=2e60b6cae206bfa562c7da7c687655f00a4b9376
     sessiondex_repo="$linkdex_repo/../sessiondex"
     sessiondex_ref=891a0fadb350f31536333dee9239d845640a4144
 fi

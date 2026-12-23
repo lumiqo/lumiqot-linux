@@ -1,0 +1,10 @@
+[Unit]
+Description=Build and repair the heads indexes of Artifactdex, Taskdex and Testdex
+
+[Timer]
+OnActiveSec=1min
+OnUnitInactiveSec=30min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

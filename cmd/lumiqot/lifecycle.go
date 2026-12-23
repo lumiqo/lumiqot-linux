@@ -105,7 +105,7 @@ func lifecycle(args []string) error {
 			if err := linkHostTools(home, packageRoot); err != nil {
 				return err
 			}
-			if err := enableArtifactScan(ctx); err != nil {
+			if err := enableIndexMaintenance(ctx, home, packageRoot); err != nil {
 				return err
 			}
 			if err := enableAgentTrailHooks(ctx, packageRoot); err != nil {
@@ -161,6 +161,9 @@ func lifecycle(args []string) error {
 			}
 			if err := syncBundledSkills(home, packageRoot, false); err != nil {
 				return fmt.Errorf("unregister bundled skills: %w", err)
+			}
+			if err := disableIndexMaintenance(ctx); err != nil {
+				return fmt.Errorf("unregister index maintenance: %w", err)
 			}
 		}
 		return result

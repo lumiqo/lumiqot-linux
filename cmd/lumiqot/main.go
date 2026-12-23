@@ -47,7 +47,7 @@ const usage = `Usage:
   lumiqot gateway COMMAND [ARGS...]
   lumiqot gateway worker-webhook register --secret-file FILE --installation ID
   lumiqot lifecycle {drain|stop|start|restart|status} [--timeout SECONDS] [--json]
-` + hooksUsage + giteaWebUsage + urlUsage + `
+` + hooksUsage + indexUsage + giteaWebUsage + urlUsage + `
 Services: worker, remote, host, sessiondex, gateway, hooks (all enabled by default)
 Service enable and disable save intent. Service start, stop, restart and lifecycle commands preserve intent.
 Additional services: ollama, gitea, nats (excluded from lifecycle commands).
@@ -122,6 +122,8 @@ func run(args []string) error {
 		return gatewayCLI(args[1:])
 	case len(args) > 0 && args[0] == "hooks":
 		return hooksCommand(args[1:])
+	case len(args) > 0 && args[0] == "index":
+		return indexCommand(args[1:])
 	case len(args) > 0 && args[0] == "gitea":
 		return giteaCommand(args[1:])
 	case len(args) > 0 && args[0] == "url":

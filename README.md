@@ -910,7 +910,7 @@ runs, `sync` requests a local scan from it. With the service stopped, `sync`
 runs once and queries still work.
 
 ```sh
-lumiqot artifactdex scan
+lumiqot artifactdex index status --json
 lumiqot artifactdex status --json
 lumiqot artifactdex list --repo project --hide-small --json
 lumiqot taskdex --root ~/repos
@@ -1109,12 +1109,36 @@ refuses to produce a release when that source lacks the command or its `--json`,
 `--definition`, `--no-definition` options and `LUMIQO_ARTIFACT_*` defaults.
 `lumiqot-project` deployment scripts that call it must pass them.
 
-## Artifact discovery
+## Heads indexes
 
-Managed lifecycle start links `~/.local/bin/artifactdex` and enables the
-`lumiqot-artifactdex.timer` user unit. It triggers the first scan one second
-after activation and repeats every 60 seconds. The oneshot service skips
-a missing `~/repos` and systemd prevents overlapping starts. No additional
-managed daemon is required. The command uses Git and optionally ffprobe
-from the user service PATH. Check `journalctl --user -u lumiqot-artifactdex.service`
-for scan errors. See the [Artifactdex CLI and JSON contract](https://github.com/lumiqo/artifactdex#readme).
+Artifactdex, Taskdex and Testdex answer from SQLite indexes of the Worker's
+read-only heads (`<heads_path>/<owner>/<repo>`, Git LFS content expanded and
+shared with the Worker caches as hard links), not from working clones.
+Managed lifecycle start links the CLIs into `~/.local/bin` and:
+
+- registers `lumiqot-{artifactdex,taskdex,testdex}-index` under
+  `~/.config/lumiqot/hooks.d/repository.{synced,removed,renamed}/`. They run
+  `<cli> index update --event` with the event on stdin and rely on the hooks
+  service for retries. Files without the `lumiqot-managed-index-hook` marker
+  are never overwritten or removed; start rewrites the managed ones and stop
+  removes them.
+- enables `lumiqot-index.timer`, which runs `lumiqot index maintain` one minute
+  after start and then every 30 minutes, outside any hook. It builds an index
+  with `index rebuild` the first time and when the CLI executable changes
+  (tracked by SHA-256 stamps in `${XDG_STATE_HOME:-~/.local/state}/lumiqot/index/`),
+  and otherwise runs `index reconcile` to repair missed events. It writes nothing while
+  heads have no checkouts, skips a CLI that lacks `index`, and a repository
+  still holding LFS pointers is retried later, so a working index is never
+  replaced by an empty one. `lumiqot index maintain --rebuild` forces a rebuild.
+  Paths follow `heads_path` and `state_dir` of `worker.json`, `XDG_*` and the CLIs' own
+  environment variables.
+- keeps the former `lumiqot-artifactdex.timer` (a full scan every minute) only
+  until artifactdex's first successful build from heads, then stops and
+  removes it.
+
+Check `journalctl --user -u lumiqot-index.service` and
+`artifactdex|taskdex|testdex index status`. See the
+[Artifactdex](https://github.com/lumiqo/artifactdex#readme),
+[Taskdex](https://github.com/lumiqo/taskdex#readme) and
+[Testdex](https://github.com/lumiqo/testdex#readme) documentation.
+

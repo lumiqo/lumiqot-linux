@@ -1,0 +1,306 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func writeFile(t *testing.T, path, contents string, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(contents), mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestIndexHooksInstallUpdateRemove(t *testing.T) {
+	root, cliDir := t.TempDir(), "/opt/it's/current/libexec/lumiqot"
+	var warn bytes.Buffer
+	user := filepath.Join(root, "repository.synced", indexHookName("taskdex"))
+	writeFile(t, user, "#!/bin/sh\necho mine\n", 0755)
+	other := filepath.Join(root, "repository.synced", "mine")
+	writeFile(t, other, "#!/bin/sh\n", 0755)
+
+	for range 2 {
+		if err := installIndexHooks(root, cliDir, &warn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := os.ReadFile(user); string(got) != "#!/bin/sh\necho mine\n" || !strings.Contains(warn.String(), user) {
+		t.Fatalf("user hook was changed or not reported: %q, %q", got, warn.String())
+	}
+	for _, event := range indexEvents {
+		for _, dex := range indexDexes {
+			path := filepath.Join(root, event, indexHookName(dex))
+			info, err := os.Stat(path)
+			if err != nil || info.Mode().Perm() != 0755 {
+				t.Fatalf("%s: %v %v", path, info, err)
+			}
+			if path == user {
+				continue
+			}
+			got, _ := os.ReadFile(path)
+			want := "exec '/opt/it'\\''s/current/libexec/lumiqot/" + dex + "' index update --event\n"
+			if !strings.Contains(string(got), want) || !strings.HasPrefix(string(got), "#!/bin/sh\n") {
+				t.Fatalf("%s = %q", path, got)
+			}
+		}
+	}
+	entries, _ := os.ReadDir(filepath.Join(root, "repository.synced"))
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".") {
+			t.Fatalf("temporary file left behind: %s", e.Name())
+		}
+	}
+
+	// A new release path updates managed hooks in place.
+	if err := installIndexHooks(root, "/new/libexec", &warn); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(root, "repository.removed", indexHookName("testdex"))); !strings.Contains(string(got), "'/new/libexec/testdex'") {
+		t.Fatalf("hook was not updated: %q", got)
+	}
+
+	for range 2 {
+		if err := removeIndexHooks(root); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{user, other} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("user file removed: %v", err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "repository.renamed", indexHookName("artifactdex"))); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("managed hook remains: %v", err)
+	}
+}
+
+// fakeCLIs installs executables that log "dex args" and fail on demand through
+// <dex>.fail files holding an exit status per action.
+func fakeCLIs(t *testing.T, dir, version string) string {
+	t.Helper()
+	log := filepath.Join(dir, "calls")
+	for _, dex := range indexDexes {
+		script := "#!/bin/sh\n# " + version + "\necho \"" + dex + " $*\" >> '" + log + "'\n" +
+			"[ \"$1 $2\" = 'index --help' ] && [ -e '" + filepath.Join(dir, dex+".noindex") + "' ] && exit 2\n" +
+			"[ \"$2\" != --help ] && [ -e '" + filepath.Join(dir, dex+".fail") + "' ] && exit \"$(cat '" + filepath.Join(dir, dex+".fail") + "')\"\nexit 0\n"
+		writeFile(t, filepath.Join(dir, "cli", dex), script, 0755)
+	}
+	return log
+}
+
+func calls(t *testing.T, log string) []string {
+	t.Helper()
+	data, _ := os.ReadFile(log)
+	var out []string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if line != "" && !strings.HasSuffix(line, "index --help") {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+func TestIndexMaintenanceLifecycle(t *testing.T) {
+	home, work := t.TempDir(), t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	log := fakeCLIs(t, work, "v1")
+	retired := 0
+	var out bytes.Buffer
+	newMaintainer := func() indexMaintainer {
+		return indexMaintainer{home: home, cliDir: filepath.Join(work, "cli"), out: &out,
+			retire: func(context.Context) error { retired++; return nil }}
+	}
+	run := func(rebuild bool) error { return newMaintainer().maintain(t.Context(), rebuild) }
+	heads := filepath.Join(home, ".local", "share", "lumiqot", "heads")
+
+	// Before the Worker has synced heads nothing is written.
+	if err := run(false); err != nil || len(calls(t, log)) != 0 || retired != 0 {
+		t.Fatalf("empty heads: %v %v %d", err, calls(t, log), retired)
+	}
+	writeFile(t, filepath.Join(heads, "owner", "repo", ".git"), "gitdir: x\n", 0644)
+
+	// First run builds every index, then the legacy scan is retired.
+	if err := run(false); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"artifactdex index rebuild", "taskdex index rebuild", "testdex index rebuild"}
+	if got := calls(t, log); strings.Join(got, "|") != strings.Join(want, "|") || retired != 1 || !indexSwitched(home) {
+		t.Fatalf("first run: %v retired=%d", got, retired)
+	}
+
+	// The same CLIs only reconcile.
+	os.Remove(log)
+	if err := run(false); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls(t, log); strings.Join(got, "|") != "artifactdex index reconcile|taskdex index reconcile|testdex index reconcile" {
+		t.Fatalf("second run: %v", got)
+	}
+
+	// A changed CLI is rebuilt; one that fails keeps its previous stamp so the
+	// rebuild is retried, and the other CLIs are still processed.
+	os.Remove(log)
+	fakeCLIs(t, work, "v2")
+	writeFile(t, filepath.Join(work, "taskdex.fail"), "75", 0644)
+	err := run(false)
+	if err == nil || !strings.Contains(err.Error(), "taskdex") || !strings.Contains(err.Error(), "waiting") {
+		t.Fatalf("expected taskdex pending error: %v", err)
+	}
+	if got := calls(t, log); len(got) != 3 || got[2] != "testdex index rebuild" {
+		t.Fatalf("version change: %v", got)
+	}
+	os.Remove(log)
+	os.Remove(filepath.Join(work, "taskdex.fail"))
+	if err := run(false); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls(t, log); strings.Join(got, "|") != "artifactdex index reconcile|taskdex index rebuild|testdex index reconcile" {
+		t.Fatalf("retry: %v", got)
+	}
+
+	// A CLI without index support is left alone and its index is not stamped.
+	os.Remove(log)
+	os.Remove(filepath.Join(home, "state", "lumiqot", "index", "testdex.json"))
+	writeFile(t, filepath.Join(work, "testdex.noindex"), "", 0644)
+	if err := run(false); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls(t, log); strings.Contains(strings.Join(got, "|"), "testdex") {
+		t.Fatalf("unsupported CLI was invoked: %v", got)
+	}
+
+	// --rebuild forces a full build.
+	os.Remove(log)
+	if err := run(true); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls(t, log); got[0] != "artifactdex index rebuild" {
+		t.Fatalf("forced rebuild: %v", got)
+	}
+}
+
+func TestIndexMaintenanceDoesNotRetireOnFailure(t *testing.T) {
+	home, work := t.TempDir(), t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	fakeCLIs(t, work, "v1")
+	writeFile(t, filepath.Join(work, "artifactdex.fail"), "75", 0644)
+	writeFile(t, filepath.Join(home, ".local/share/lumiqot/heads/o/r/.git"), "", 0644)
+	retired := false
+	m := indexMaintainer{home: home, cliDir: filepath.Join(work, "cli"), out: &bytes.Buffer{},
+		retire: func(context.Context) error { retired = true; return nil }}
+	if err := m.maintain(t.Context(), false); err == nil || retired || indexSwitched(home) {
+		t.Fatalf("pending artifactdex retired the legacy scan: %v %v", err, retired)
+	}
+}
+
+func TestIndexHeadsPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", "")
+	if got := indexHeadsPath(home); got != filepath.Join(home, ".local/share/lumiqot/heads") {
+		t.Fatal(got)
+	}
+	config := filepath.Join(home, ".config", "lumiqot", "worker.json")
+	writeFile(t, config, `{"state_dir":"/data/worker"}`, 0600)
+	if got := indexHeadsPath(home); got != "/data/heads" {
+		t.Fatal(got)
+	}
+	writeFile(t, config, `{"state_dir":"/data/worker","heads_path":"/srv/heads"}`, 0600)
+	if got := indexHeadsPath(home); got != "/srv/heads" {
+		t.Fatal(got)
+	}
+}
+
+func fakeSystemctl(t *testing.T, dir string) string {
+	t.Helper()
+	old := userSystemctl
+	t.Cleanup(func() { userSystemctl = old })
+	userSystemctl = filepath.Join(dir, "systemctl")
+	writeFile(t, userSystemctl, "#!/bin/sh\necho \"$*\" >> '"+filepath.Join(dir, "systemctl.calls")+"'\n", 0755)
+	return filepath.Join(dir, "systemctl.calls")
+}
+
+func TestEnableIndexMaintenanceMigratesAndIsIdempotent(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	calls := fakeSystemctl(t, home)
+	units := filepath.Join(home, ".config", "systemd", "user")
+	read := func(path string) string { b, _ := os.ReadFile(path); return string(b) }
+
+	// Before the new index exists the legacy scan stays registered.
+	for range 2 {
+		if err := enableIndexMaintenance(t.Context(), home, "/opt/lumiqo/distribution"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(units, "lumiqot-artifactdex.timer")); err != nil {
+		t.Fatalf("legacy timer was removed before the switch: %v", err)
+	}
+	for _, f := range []string{"lumiqot-index.service", "lumiqot-index.timer"} {
+		if _, err := os.Stat(filepath.Join(units, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := read(calls); !strings.Contains(got, "enable -- lumiqot-index.timer") || !strings.Contains(got, "restart -- lumiqot-index.timer") {
+		t.Fatalf("calls: %s", got)
+	}
+	if !strings.Contains(read(filepath.Join(units, "lumiqot-index.service")), "lumiqot index maintain") {
+		t.Fatal("service does not run maintenance")
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config/lumiqot/hooks.d/repository.synced", indexHookName("artifactdex"))); err != nil {
+		t.Fatal(err)
+	}
+
+	// After the switch the legacy units are retired and stay retired.
+	if err := writeIndexStamp(indexStateDir(home), "artifactdex", indexStamp{Version: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := enableIndexMaintenance(t.Context(), home, "/opt/lumiqo/distribution"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{"lumiqot-artifactdex.timer", "lumiqot-artifactdex.service"} {
+		if _, err := os.Stat(filepath.Join(units, f)); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("%s remains: %v", f, err)
+		}
+	}
+	if got := read(calls); strings.Count(got, "disable --now -- lumiqot-artifactdex.timer") != 1 {
+		t.Fatalf("legacy timer disabled wrongly: %s", got)
+	}
+
+	// Removal is idempotent and keeps user hooks.
+	user := filepath.Join(home, ".config/lumiqot/hooks.d/repository.synced/mine")
+	writeFile(t, user, "#!/bin/sh\n", 0755)
+	for range 2 {
+		if err := disableIndexMaintenance(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config/lumiqot/hooks.d/repository.synced", indexHookName("taskdex"))); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("managed hook remains: %v", err)
+	}
+	// Reinstall after removal.
+	if err := enableIndexMaintenance(t.Context(), home, "/opt/lumiqo/distribution"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config/lumiqot/hooks.d/repository.removed", indexHookName("taskdex"))); err != nil {
+		t.Fatal(err)
+	}
+}

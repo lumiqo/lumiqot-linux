@@ -1,0 +1,442 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/lumiqo/lumiqot-linux/internal/hooks"
+)
+
+// Artifactdex, Taskdex and Testdex keep SQLite indexes of the Worker heads.
+// Short event hooks apply single repository events with `index update --event`.
+// Everything slow (the first build, rebuilds after a CLI changes, reconcile)
+// runs in lumiqot-index.service, never inside a hook.
+
+//go:embed lumiqot-index.service
+var indexMaintainService []byte
+
+//go:embed lumiqot-index.timer
+var indexMaintainTimer []byte
+
+const (
+	indexService    = "lumiqot-index.service"
+	indexTimer      = "lumiqot-index.timer"
+	indexHookMarker = "# lumiqot-managed-index-hook"
+	indexUsage      = `  lumiqot index maintain [--rebuild]          Build or repair the heads indexes (run by lumiqot-index.timer)
+`
+)
+
+var (
+	indexDexes  = []string{"artifactdex", "taskdex", "testdex"}
+	indexEvents = []string{"repository.synced", "repository.removed", "repository.renamed"}
+)
+
+func indexHookName(dex string) string { return "lumiqot-" + dex + "-index" }
+
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+func indexHookScript(cliDir, dex string) []byte {
+	return []byte("#!/bin/sh\n" + indexHookMarker + ": installed by lumiqot lifecycle start; it is replaced and removed automatically.\n" +
+		"# Add your own hook under a different name instead of editing this file.\n" +
+		"# The event JSON stays on stdin; a nonzero exit makes the hooks service retry.\n" +
+		"exec " + shellQuote(filepath.Join(cliDir, dex)) + " index update --event\n")
+}
+
+func isManagedIndexHook(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	if len(data) > 1024 {
+		data = data[:1024]
+	}
+	return bytes.Contains(data, []byte(indexHookMarker)), nil
+}
+
+// installIndexHooks registers the update hooks, idempotently. Files that this
+// function did not write are left untouched.
+func installIndexHooks(root, cliDir string, warn io.Writer) error {
+	var errs []error
+	for _, event := range indexEvents {
+		dir := filepath.Join(root, event)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		for _, dex := range indexDexes {
+			path := filepath.Join(dir, indexHookName(dex))
+			want := indexHookScript(cliDir, dex)
+			managed, err := isManagedIndexHook(path)
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+			case err != nil:
+				errs = append(errs, err)
+				continue
+			case !managed:
+				fmt.Fprintf(warn, "keeping user-installed %s\n", path)
+				continue
+			}
+			if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, want) {
+				if info, err := os.Stat(path); err == nil && info.Mode().Perm() == 0755 {
+					continue
+				}
+			}
+			errs = append(errs, writeExecutable(dir, path, want))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func writeExecutable(dir, path string, contents []byte) error {
+	file, err := os.CreateTemp(dir, ".hook-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, writeErr := file.Write(contents)
+	if err := errors.Join(writeErr, file.Chmod(0755), file.Close()); err != nil {
+		return err
+	}
+	// Hidden names are ignored by the hooks service until the rename.
+	return os.Rename(file.Name(), path)
+}
+
+// removeIndexHooks deletes only the hooks that installIndexHooks wrote.
+func removeIndexHooks(root string) error {
+	var errs []error
+	for _, event := range indexEvents {
+		for _, dex := range indexDexes {
+			path := filepath.Join(root, event, indexHookName(dex))
+			managed, err := isManagedIndexHook(path)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				errs = append(errs, err)
+			} else if managed {
+				if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					errs = append(errs, err)
+				}
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// stateDir holds the per-CLI build stamps.
+func indexStateDir(home string) string {
+	base := os.Getenv("XDG_STATE_HOME")
+	if !filepath.IsAbs(base) {
+		base = filepath.Join(home, ".local", "state")
+	}
+	return filepath.Join(base, "lumiqot", "index")
+}
+
+type indexStamp struct {
+	// Version is the SHA-256 of the CLI executable that built the index.
+	Version string    `json:"version"`
+	BuiltAt time.Time `json:"built_at"`
+}
+
+func readIndexStamp(stateDir, dex string) (indexStamp, bool) {
+	var stamp indexStamp
+	data, err := os.ReadFile(filepath.Join(stateDir, dex+".json"))
+	if err != nil || json.Unmarshal(data, &stamp) != nil || stamp.Version == "" {
+		return indexStamp{}, false
+	}
+	return stamp, true
+}
+
+// indexSwitched reports whether artifactdex's heads index has been built
+// successfully, which is the condition for retiring the legacy scan timer.
+func indexSwitched(home string) bool {
+	_, ok := readIndexStamp(indexStateDir(home), "artifactdex")
+	return ok
+}
+
+func writeIndexStamp(stateDir, dex string, stamp indexStamp) error {
+	if err := os.MkdirAll(stateDir, 0700); err != nil {
+		return err
+	}
+	data, err := json.Marshal(stamp)
+	if err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(stateDir, ".stamp-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, writeErr := file.Write(data)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), filepath.Join(stateDir, dex+".json"))
+}
+
+func fileDigest(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// indexHeadsPath resolves the heads directory like the CLIs do: heads_path of
+// the Worker configuration, the heads directory next to state_dir, then
+// ~/.local/share/lumiqot/heads.
+func indexHeadsPath(home string) string {
+	config := os.Getenv("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(config) {
+		config = filepath.Join(home, ".config")
+	}
+	var settings struct {
+		HeadsPath string `json:"heads_path"`
+		StateDir  string `json:"state_dir"`
+	}
+	if data, err := os.ReadFile(filepath.Join(config, "lumiqot", "worker.json")); err == nil {
+		_ = json.Unmarshal(data, &settings)
+	}
+	switch {
+	case filepath.IsAbs(settings.HeadsPath):
+		return settings.HeadsPath
+	case filepath.IsAbs(settings.StateDir):
+		return filepath.Join(filepath.Dir(settings.StateDir), "heads")
+	}
+	return filepath.Join(home, ".local", "share", "lumiqot", "heads")
+}
+
+// headsHaveCheckouts reports whether the Worker has populated heads with at
+// least one <owner>/<repo> checkout. Until then an index would be empty.
+func headsHaveCheckouts(heads string) bool {
+	owners, err := os.ReadDir(heads)
+	if err != nil {
+		return false
+	}
+	for _, owner := range owners {
+		if strings.HasPrefix(owner.Name(), ".") {
+			continue
+		}
+		repos, err := os.ReadDir(filepath.Join(heads, owner.Name()))
+		if err != nil {
+			continue
+		}
+		for _, repo := range repos {
+			if _, err := os.Lstat(filepath.Join(heads, owner.Name(), repo.Name(), ".git")); err == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+type indexMaintainer struct {
+	home, cliDir string
+	out          io.Writer
+	// retire is called once artifactdex's index has been built from heads.
+	retire func(context.Context) error
+}
+
+// maintain builds each index the first time and whenever its CLI changed, and
+// reconciles the others. It never writes an index while heads are empty or
+// while the CLI cannot maintain one, so that an older Worker or CLI cannot
+// replace a working index with an empty one.
+func (m indexMaintainer) maintain(ctx context.Context, forceRebuild bool) error {
+	stateDir := indexStateDir(m.home)
+	if err := os.MkdirAll(stateDir, 0700); err != nil {
+		return err
+	}
+	lock, err := os.OpenFile(filepath.Join(stateDir, ".lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		fmt.Fprintln(m.out, "another index maintenance is running; skipping")
+		return nil
+	}
+	heads := indexHeadsPath(m.home)
+	if !headsHaveCheckouts(heads) {
+		fmt.Fprintf(m.out, "heads %s have no checkouts yet; waiting for the Worker's initial sync\n", heads)
+		return nil
+	}
+	var errs []error
+	for _, dex := range indexDexes {
+		if err := m.maintainOne(ctx, stateDir, dex, forceRebuild); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", dex, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (m indexMaintainer) run(ctx context.Context, timeout time.Duration, cli string, args ...string) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, cli, args...)
+	cmd.Stdout, cmd.Stderr = m.out, m.out
+	cmd.Dir = m.home
+	cmd.WaitDelay = 10 * time.Second
+	return cmd.Run()
+}
+
+func (m indexMaintainer) maintainOne(ctx context.Context, stateDir, dex string, forceRebuild bool) error {
+	cli := filepath.Join(m.cliDir, dex)
+	version, err := fileDigest(cli)
+	if err != nil {
+		return err
+	}
+	if err := m.run(ctx, time.Minute, cli, "index", "--help"); err != nil {
+		fmt.Fprintf(m.out, "%s: this CLI cannot maintain an index yet; leaving it alone\n", dex)
+		return nil
+	}
+	stamp, ok := readIndexStamp(stateDir, dex)
+	action := "reconcile"
+	if forceRebuild || !ok || stamp.Version != version {
+		action = "rebuild"
+	}
+	fmt.Fprintf(m.out, "%s: index %s\n", dex, action)
+	if err := m.run(ctx, 2*time.Hour, cli, "index", action); err != nil {
+		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 75 {
+			return fmt.Errorf("index %s is waiting for heads content (retry later)", action)
+		}
+		return fmt.Errorf("index %s: %w", action, err)
+	}
+	if action == "rebuild" {
+		if err := writeIndexStamp(stateDir, dex, indexStamp{Version: version, BuiltAt: time.Now().UTC()}); err != nil {
+			return err
+		}
+	}
+	if dex == "artifactdex" && m.retire != nil {
+		return m.retire(ctx)
+	}
+	return nil
+}
+
+const legacyArtifactScanTimer = "lumiqot-artifactdex.timer"
+
+func userUnitDir(home string) string {
+	config := os.Getenv("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(config) {
+		config = filepath.Join(home, ".config")
+	}
+	return filepath.Join(config, "systemd", "user")
+}
+
+// retireLegacyArtifactScan stops the old every-minute full scan and removes
+// its units. It is a no-op once they are gone.
+func retireLegacyArtifactScan(ctx context.Context, home string) error {
+	dir := userUnitDir(home)
+	var present []string
+	for _, unit := range []string{legacyArtifactScanTimer, "lumiqot-artifactdex.service"} {
+		if _, err := os.Lstat(filepath.Join(dir, unit)); err == nil {
+			present = append(present, unit)
+		}
+	}
+	if len(present) == 0 {
+		return nil
+	}
+	if _, err := systemctl(ctx, "disable", "--now", "--", legacyArtifactScanTimer); err != nil {
+		return err
+	}
+	if _, err := systemctl(ctx, "stop", "--", "lumiqot-artifactdex.service"); err != nil {
+		return err
+	}
+	for _, unit := range present {
+		if err := os.Remove(filepath.Join(dir, unit)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	_, err := systemctl(ctx, "daemon-reload")
+	return err
+}
+
+// enableIndexMaintenance registers the hooks and the maintenance timer. The
+// legacy artifact scan keeps running until the new index has been built.
+func enableIndexMaintenance(ctx context.Context, home, root string) error {
+	hooksRoot, err := hooks.DefaultRoot()
+	if err != nil {
+		return err
+	}
+	if err := installIndexHooks(hooksRoot, filepath.Join(root, "current", "libexec", "lumiqot"), os.Stderr); err != nil {
+		return err
+	}
+	if indexSwitched(home) {
+		if err := retireLegacyArtifactScan(ctx, home); err != nil {
+			return err
+		}
+	} else if err := enableArtifactScan(ctx); err != nil {
+		return err
+	}
+	if err := registerUnit(ctx, indexService, indexMaintainService); err != nil {
+		return err
+	}
+	if err := registerUnit(ctx, indexTimer, indexMaintainTimer); err != nil {
+		return err
+	}
+	if _, err := systemctl(ctx, "enable", "--", indexTimer); err != nil {
+		return err
+	}
+	// Restarting re-arms the first run for after activation, so that a new
+	// release rebuilds promptly instead of at the next interval.
+	_, err = systemctl(ctx, "restart", "--", indexTimer)
+	return err
+}
+
+// disableIndexMaintenance is the inverse of enableIndexMaintenance for the
+// outgoing release. Indexes stay in place; reconcile repairs them later.
+func disableIndexMaintenance(ctx context.Context) error {
+	hooksRoot, err := hooks.DefaultRoot()
+	if err != nil {
+		return err
+	}
+	err = removeIndexHooks(hooksRoot)
+	_, stopErr := systemctl(ctx, "disable", "--now", "--", indexTimer)
+	return errors.Join(err, stopErr)
+}
+
+func indexCommand(args []string) error {
+	rebuild := false
+	switch {
+	case len(args) == 1 && args[0] == "maintain":
+	case len(args) == 2 && args[0] == "maintain" && args[1] == "--rebuild":
+		rebuild = true
+	default:
+		return fmt.Errorf("%w: see lumiqot --help", errUsage)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Hour)
+	defer cancel()
+	m := indexMaintainer{
+		home:   home,
+		cliDir: filepath.Join(packageRoot, "current", "libexec", "lumiqot"),
+		out:    os.Stdout,
+		retire: func(ctx context.Context) error { return retireLegacyArtifactScan(ctx, home) },
+	}
+	return m.maintain(ctx, rebuild)
+}
