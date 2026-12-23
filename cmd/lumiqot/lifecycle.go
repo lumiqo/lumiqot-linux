@@ -705,7 +705,7 @@ func linkHostTools(home, root string) error {
 			return err
 		}
 	}
-	names := []string{"artifactdex", "taskdex", "issuedex", "sessiondex", "ghm", "gh", "gt"}
+	names := []string{"artifactdex", "taskdex", "testdex", "issuedex", "sessiondex", "ghm", "gh", "gt"}
 	// The mise and just launchers record task runs (see agent-trail). They are
 	// linked only when the runner is installed, so that `command -v just`
 	// still tells whether just is available.

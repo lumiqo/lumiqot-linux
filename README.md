@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Linkdex, Artifactdex, Taskdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -18,16 +18,18 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/lumiqo-ghm GHM_COMMIT \
     /path/to/agent-trail AGENT_TRAIL_COMMIT \
     /path/to/artifactdex ARTIFACTDEX_COMMIT \
-    /path/to/lumiqo-runner RUNNER_COMMIT
+    /path/to/lumiqo-runner RUNNER_COMMIT \
+    /path/to/testdex TESTDEX_COMMIT
 ```
 
 Build on Linux with Go 1.27 or newer, Python 3.11 or newer, Git, and tar.
+The build downloads the checksum-pinned PyYAML source from PyPI and bundles
+its pure Python modules in the Testdex executable.
 Use a Host commit with Unix socket support. For older deploy-linux callers that
 omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63a6e`
 from a `lumiqot-host` checkout beside the Workflow SDK.
-Older callers can omit the Runner pair, or the Artifactdex and Runner pairs, in
-which case the script uses HEAD of the `lumiqo-runner` and `artifactdex` siblings
-beside `linkdex`. Pass an explicit commit for
+Omit trailing Testdex, Runner and Artifactdex pairs in that order to use HEAD
+of the corresponding sibling repositories beside `linkdex`. Pass an explicit commit for
 reproducible releases. The existing fallback pins still apply when omitting
 Agent Trail, ghm, Issuedex and the Taskdex/Sessiondex pair in reverse order.
 Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`. The gh/gt launchers and git hooks come from [agent-trail](https://github.com/lumiqo/agent-trail).
@@ -896,10 +898,10 @@ long jobs into a systemd user unit. It uses the bundled Worker and Linkdex for
 `ask`, which also requires `pi`. A running `start` job keeps the binary it was
 started with when the package is updated.
 
-## Taskdex, Sessiondex, Issuedex, and ghm
+## Taskdex, Testdex, Sessiondex, Issuedex, and ghm
 
 Run the bundled tools from any directory with the same arguments and environment
-as their standalone commands. Taskdex and Issuedex require Python 3.11 or newer on PATH as
+as their standalone commands. Taskdex, Testdex and Issuedex require Python 3.11 or newer on PATH as
 `python3`. Sessiondex stores its index for the invoking user. While the service
 runs, `sync` requests a local scan from it. With the service stopped, `sync`
 runs once and queries still work.
@@ -909,10 +911,14 @@ lumiqot artifactdex scan
 lumiqot artifactdex status --json
 lumiqot artifactdex list --repo project --hide-small --json
 lumiqot taskdex --root ~/repos
+lumiqot testdex --root ~/repos
 lumiqot sessiondex sync
 lumiqot sessiondex list --json
 lumiqot issuedex --peek --json
 ```
+
+Managed startup creates `~/.local/bin/testdex` if the path is free. If you
+already have a standalone installation, use `lumiqot testdex` to select the bundled version.
 
 ### agent-trail gh/gt/mise/just launchers and git hooks
 
