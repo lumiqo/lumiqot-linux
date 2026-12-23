@@ -36,7 +36,7 @@ if [[ $# -ge 21 ]]; then
     sessiondex_ref=${21}
 else
     taskdex_repo="$linkdex_repo/../taskdex"
-    taskdex_ref=2e60b6cae206bfa562c7da7c687655f00a4b9376
+    taskdex_ref=9a45fe54a6707c2dd205a18cda8a232e7bd16cd0
     sessiondex_repo="$linkdex_repo/../sessiondex"
     sessiondex_ref=891a0fadb350f31536333dee9239d845640a4144
 fi
@@ -45,7 +45,7 @@ if [[ $# -ge 23 ]]; then
     issuedex_ref=${23}
 else
     issuedex_repo="$linkdex_repo/../issuedex"
-    issuedex_ref=8c527249d3407ccd29fa201612d268535db42eec
+    issuedex_ref=fa822a9029e6d9063dfc570898d0eb653a2b3c7a
 fi
 ghm_repo=$(cd -- "${24:-$linkdex_repo/../lumiqo-ghm}" && pwd)
 ghm_ref=${25:-e7a7e71db99cc367fcbf635522514d6235ce6973}
@@ -103,11 +103,17 @@ copy_source "$testdex_repo" "$testdex_ref" "$build_dir/testdex"
 if [[ -n $diffdex_repo ]]; then
     mkdir -p "$build_dir/diffdex"
     copy_source "$diffdex_repo" "$diffdex_ref" "$build_dir/diffdex"
-    # Build the single-file executable once, and check the CLI contract the
-    # index hooks rely on before it can reach a release.
-    (cd "$build_dir/diffdex" && sh scripts/build-pyz.sh >/dev/null)
-    diffdex_app="$build_dir/diffdex/dist/diffdex.pyz"
-    diffdex_help=$(python3 "$diffdex_app" index --help 2>&1; python3 "$diffdex_app" index update --help 2>&1) || true
+    # Build the static binary once, and check the CLI contract the index
+    # hooks rely on before it can reach a release.
+    diffdex_check="$build_dir/diffdex-check"
+    if ! (
+        cd "$build_dir/diffdex"
+        CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$diffdex_check" .
+    ); then
+        echo "Diffdex source $diffdex_ref does not build" >&2
+        exit 1
+    fi
+    diffdex_help=$("$diffdex_check" index --help 2>&1; "$diffdex_check" index update --help 2>&1) || true
     for diffdex_option in update reconcile rebuild --event; do
         if [[ $diffdex_help != *"$diffdex_option"* ]]; then
             echo "Diffdex source $diffdex_ref does not support index $diffdex_option, which lumiqot requires" >&2
@@ -244,9 +250,6 @@ copy_module_licenses() (
     done < "$build_dir/modules"
 )
 
-python3 scripts/package_testdex.py "$build_dir/testdex" "$build_dir"
-python3 -IS "$build_dir/testdex-app" --help >/dev/null
-
 for arch in amd64 arm64; do
     name="lumiqot-linux-${version}-linux-${arch}"
     package="$build_dir/$name"
@@ -327,19 +330,26 @@ for arch in amd64 arm64; do
         copy_module_licenses . "$package/licenses/ghm"
     )
     install -m 755 scripts/ghm "$package/libexec/lumiqot/ghm"
-    # taskdex is a single standard-library Python module.
-    { echo '#!/usr/bin/env python3'; cat "$build_dir/taskdex/taskdex.py"; } > "$package/libexec/lumiqot/taskdex"
-    chmod 755 "$package/libexec/lumiqot/taskdex"
-    install -m 755 "$build_dir/testdex-app" "$package/libexec/lumiqot/testdex"
-    install -Dm 644 "$build_dir/PyYAML-LICENSE" "$package/licenses/testdex/PyYAML-LICENSE"
+    for cli in taskdex testdex issuedex; do
+        (
+            cd "$build_dir/$cli"
+            go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/$cli" .
+            copy_module_licenses . "$package/licenses/$cli"
+            if compgen -G "LICENSE*" >/dev/null; then
+                cp -- LICENSE* "$package/licenses/$cli/"
+            fi
+        )
+    done
     if [[ -n $diffdex_repo ]]; then
-        install -m 755 "$diffdex_app" "$package/libexec/lumiqot/diffdex"
-        if compgen -G "$build_dir/diffdex/LICENSE*" >/dev/null; then
-            install -d "$package/licenses/diffdex"
-            cp -- "$build_dir/diffdex"/LICENSE* "$package/licenses/diffdex/"
-        fi
+        (
+            cd "$build_dir/diffdex"
+            go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/diffdex" .
+            copy_module_licenses . "$package/licenses/diffdex"
+            if compgen -G "LICENSE*" >/dev/null; then
+                cp -- LICENSE* "$package/licenses/diffdex/"
+            fi
+        )
     fi
-    install -m 755 "$build_dir/issuedex/issuedex" "$package/libexec/lumiqot/issuedex"
     (
         # Tools for agents, not for services: Worker exposes this directory
         # on the agent PATH, never the rest of libexec.

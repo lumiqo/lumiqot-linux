@@ -22,9 +22,10 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/testdex TESTDEX_COMMIT
 ```
 
-Build on Linux with Go 1.27 or newer, Python 3.11 or newer, Git, and tar.
-The build downloads the checksum-pinned PyYAML source from PyPI and bundles
-its pure Python modules in the Testdex executable.
+Build on Linux with Go 1.27 or newer, Python 3.11 or newer (only for the
+archive step), Git, and tar. Taskdex, Testdex, Issuedex and Diffdex are built from
+the given revisions as static Go binaries, like the other Go CLIs, and need no
+Python or PyYAML at run time.
 Use a Host commit with Unix socket support. For older deploy-linux callers that
 omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63a6e`
 from a `lumiqot-host` checkout beside the Workflow SDK.
@@ -904,8 +905,8 @@ started with when the package is updated.
 ## Taskdex, Testdex, Sessiondex, Issuedex, and ghm
 
 Run the bundled tools from any directory with the same arguments and environment
-as their standalone commands. Taskdex, Testdex and Issuedex require Python 3.11 or newer on PATH as
-`python3`. Sessiondex stores its index for the invoking user. While the service
+as their standalone commands. Taskdex, Testdex, Issuedex and Sessiondex are static binaries and need no
+Python. Sessiondex stores its index for the invoking user. While the service
 runs, `sync` requests a local scan from it. With the service stopped, `sync`
 runs once and queries still work.
 
@@ -1136,8 +1137,8 @@ Managed lifecycle start links the CLIs into `~/.local/bin` and:
   only when the release contains it. Its source is a private repository, so
   `scripts/package.sh` takes optional `DIFFDEX_REPO DIFFDEX_COMMIT` after the Testdex pair
   (or uses a `diffdex` checkout next to Linkdex) and is run only by a build environment with
-  read access. It packages just the single-file `diffdex` executable (plus a license file if
-  the source has one) after checking `index rebuild|reconcile|update --event`; source and
+  read access. It builds the static `diffdex` binary (plus its module and own license files)
+  after checking `index rebuild|reconcile|update --event`; source and
   credentials never enter the archive or logs. A build without the checkout still succeeds
   and omits Diffdex: no `~/.local/bin/diffdex` link, no hooks, no maintenance, and the other
   CLIs are unaffected. Updating to a release that contains it installs hooks and builds
