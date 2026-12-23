@@ -238,7 +238,7 @@ including `SKILL.md`, using the managed user's Worker configuration. The generat
 skill is stored at `~/.local/share/lumiqot/skills/lumiqot-docs` and registered
 under `~/.agents/skills/lumiqot-docs`. The [Worker manual](skills/lumiqot-docs/references/worker.md)
 covers issue submission, progress, and `/ai` directives; other references cover
-Python workflows, artifacts, and JetStream.
+Python workflows, artifacts, JetStream, and [event hooks](skills/lumiqot-docs/references/hooks.md).
 
 All files are Go text templates, including files without substitutions. The
 available fields are `.Home` and `.Worker` (`Discovery`, `Repositories`,

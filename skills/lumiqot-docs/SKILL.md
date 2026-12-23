@@ -1,6 +1,6 @@
 ---
 name: lumiqot-docs
-description: Reference manuals for Lumiqot. Consult when setting up a development environment, or when you need to understand Issue Worker or Workflow specifications, troubleshoot Lumiqot, or publish services and APIs externally.
+description: Reference manuals for Lumiqot. Consult when setting up a development environment, or when you need to understand Issue Worker or Workflow specifications, troubleshoot Lumiqot, run commands automatically on repository or issue events (hooks), or publish services and APIs externally.
 ---
 
 # Lumiqot documentation
@@ -15,6 +15,7 @@ These manuals describe the Lumiqot configuration for `{{ .Home }}`.
 - For Python workflow design and SDK behavior, consult [Workflow](references/workflow.md).
 - For script installation and service operation, consult [Distribution and operation](references/package.md).
 - For task submission, authorization, and artifact validation, consult [Issues and artifacts](references/issues-and-artifacts.md).
+- For running a command when a repository is pushed or an issue turn changes state, consult [Event hooks](references/hooks.md).
 - For SDK subscriptions and event recovery, consult [JetStream subscriptions](references/jetstream.md).
 
 - For troubleshooting stuck jobs, retained work, and repository renames, consult [Worker troubleshooting](references/worker-diagnose.md).
