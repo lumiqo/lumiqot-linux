@@ -25,6 +25,8 @@ Use `lumiqot workflow history --json` for all registered workflows’ runs, newe
 
 Per-agent profile: `agent(task, profile="codex")` selects the Worker profile label (for example `qwen-bridge` or `claude`) for that child issue. The default is `codex`, and the profile is part of the durable call identity, so changing it for an already-recorded call halts replay.
 
+Parallel children: the Worker runs one issue of a repository at a time, so ordinary requests in `parallel()` run one after another. Pass `agent(task, results_only=True)` for research and analysis children that only write their results directory. It adds `/ai write results`, and the Worker runs such children together up to the Profile's `concurrency`. Their changes to ordinary repositories are not published. The option is part of the durable call identity and requires a Worker and SDK that support it.
+
 Related repositories: in the `lumiqot` TOML block, `repositories` lists read-only workspace members and `write_repositories` lists writable ones, both as `owner/repo` (GitHub) or `owner.gitea/repo` (Internal Gitea). A repository appears in only one array; duplicates (case-insensitive, within or across arrays) are rejected, and the two arrays together allow at most 16. Aliases are `related-1`, `related-2`, ... with read-only members first.
 
 {{ if .Worker.GiteaEnabled -}}

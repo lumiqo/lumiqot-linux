@@ -63,6 +63,7 @@ Write one `/ai key value` directive per top-level line in the initial issue body
 | `/ai model <model-id>` | Model ID. Uses the Profile model or the harness default. |
 | `/ai effort high` | Reasoning level. Uses the Profile effort or the harness default. |
 | `/ai branch release/v2` | Shared starting and publication branch for ordinary writable repositories. Defaults to each repository’s default branch. |
+| `/ai write results` | Publishes only `results/<issue number>/` in the `+local` companion (`LUMIQO_ARTIFACT_DIR`). Issues of one repository with this setting run in parallel. Changes to ordinary repositories are discarded; other `+local` changes fail the job. `/ai branch` then only selects an existing branch to read. Requires Persistent Local. |
 | `/ai artifact-type report` | Uses `.lumiqo/artifacts/report.yaml` in the issue's repository to provision an artifact destination. Disabled when omitted. |
 | `/ai needs #13` | Also accepts `/ai needs issue#13`. Waits for successful Worker completion of the referenced issue. One dependency per line; none by default. |
 | `/ai run <id>` | Read-only access to a finished lumiqo-runner result at `<runs_root>/<id>/` (default `~/runs`). IDs match `[a-z0-9][a-z0-9._-]{0,63}`. One per line; the run must have `status.json` schema 1 with state succeeded/failed/killed/canceled, otherwise the issue is rejected (unfinished runs are not awaited). |
