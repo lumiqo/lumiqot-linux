@@ -29,7 +29,16 @@ func registerWorkerWebhook(args []string) error {
 	if flags.NArg() != 0 || !filepath.IsAbs(*secret) || *installation <= 0 {
 		return fmt.Errorf("%w: supply --secret-file and --installation", errUsage)
 	}
-	raw, err := readWorkerWebhookFile(*secret, 4096)
+	if err := saveWorkerWebhook(*secret, *installation); err != nil {
+		return err
+	}
+	// The Gateway route is fixed. Report the Worker settings saved by this command.
+	_, err := fmt.Fprintln(os.Stdout, `{"ok":true,"state":"saved"}`)
+	return err
+}
+
+func saveWorkerWebhook(secret string, installation int64) error {
+	raw, err := readWorkerWebhookFile(secret, 4096)
 	key := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
 	if err != nil || len(key) < 32 || strings.ContainsAny(key, "\r\n\x00") {
 		return errors.New("unreadable, insecure or invalid GitHub webhook secret file")
@@ -39,17 +48,11 @@ func registerWorkerWebhook(args []string) error {
 		return err
 	}
 	settings := workerWebhookSettings{
-		SecretFile:    *secret,
+		SecretFile:    secret,
 		Events:        []string{"issues", "issue_comment", "repository", "installation", "installation_repositories", "push", "label"},
-		Installations: []int64{*installation},
+		Installations: []int64{installation},
 	}
-	if err := ensureWorkerWebhookSettings(filepath.Join(home, ".config", "lumiqot", "github-webhook.json"), settings); err != nil {
-		return err
-	}
-
-	// The Gateway route is fixed. Report the Worker settings saved by this command.
-	_, err = fmt.Fprintln(os.Stdout, `{"ok":true,"state":"saved"}`)
-	return err
+	return ensureWorkerWebhookSettings(filepath.Join(home, ".config", "lumiqot", "github-webhook.json"), settings)
 }
 
 func readWorkerWebhookFile(name string, max int64) ([]byte, error) {

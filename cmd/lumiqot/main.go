@@ -17,7 +17,7 @@ const usage = `Usage:
   lumiqot status --quota          Print the latest Worker quota as JSON ({} if missing)
   lumiqot status --refresh-quota  Update cached quota and agent instructions silently
   lumiqot github-cli set-account-type LOGIN {personal|work|ai}
-  lumiqot version
+` + githubAppUsage + `  lumiqot version
   lumiqot codex-bridge
 ` + shortcutUsage + workflowUsage + `  lumiqot ollama {status|install|cancel}
   lumiqot ollama {pull|delete|test} MODEL
@@ -88,6 +88,8 @@ func run(args []string) error {
 			return errUsage
 		}
 		return collectStatus(os.Stdout, &githubCLIAccount{Login: args[2], AccountType: args[3]})
+	case len(args) > 0 && args[0] == "github-app":
+		return githubAppCommand(args[1:], os.Stdin, os.Stdout)
 	case slices.Equal(args, []string{"codex-bridge"}):
 		return codexBridge()
 	case slices.Equal(args, []string{"service", "--help"}), slices.Equal(args, []string{"lifecycle", "--help"}):

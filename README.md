@@ -584,6 +584,28 @@ saved execution options. Labels on repositories are retained.
 Use these commands or Desktop for live changes. If you edit the file directly,
 restart Worker before using the live controls again.
 
+## GitHub App
+
+Desktop manages the Worker's GitHub App through these commands. They run as the
+Lumiqot user and return one JSON object.
+
+```sh
+lumiqot github-app save < credentials.json   # app_id, app_slug, private_key_pem
+lumiqot github-app token                     # App JWT, valid for nine minutes
+lumiqot github-app preview INSTALLATION      # previewId and the repository report
+lumiqot github-app apply PREVIEW             # or: discard PREVIEW
+lumiqot github-app webhook APP INSTALLATION  # managed secret and Worker settings
+lumiqot github-app disconnect
+```
+
+A preview leaves the active settings unchanged and becomes invalid when the
+credentials or `state_dir` change. `apply` keeps Profiles and repository settings
+and restarts an enabled Worker after its jobs finish. If the jobs take too long,
+the settings are saved and Worker continues; restart it later. `disconnect` stops
+Worker and removes the credentials and the App from the Worker settings. The token
+and the webhook secret are credentials. Run `apply` and `disconnect` outside the
+managed services, like the lifecycle commands.
+
 ## Service management and lifecycle protocol 2
 
 Run these commands as the service user (`lumiqo`) in its systemd user
