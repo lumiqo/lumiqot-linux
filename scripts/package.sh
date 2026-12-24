@@ -260,8 +260,7 @@ for arch in amd64 arm64; do
     copy_module_licenses ./cmd/lumiqot "$package/licenses/lumiqot"
     (
         cd "$build_dir/worker"
-        go build -trimpath -buildvcs=false -ldflags="-s -w" \
-            -o "$package/libexec/lumiqot/lumiqo-worker" ./cmd/lumiqo-worker
+        bash scripts/build.sh "$package/libexec/lumiqot/lumiqo-worker"
         copy_module_licenses ./cmd/lumiqo-worker "$package/licenses"
         # Worker launches this stdio MCP from its own directory for Pi results.
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
