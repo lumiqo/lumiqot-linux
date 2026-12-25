@@ -12,6 +12,7 @@ Environment=PATH=/opt/lumiqo/environment/current/bin:%h/.local/bin:/usr/local/bi
 ExecCondition=/opt/lumiqo/distribution/current/bin/lumiqot service check-enabled worker
 ExecStartPre=/usr/bin/rm -f -- %t/lumiqot-worker/webhook.sock
 ExecStart=/opt/lumiqo/distribution/current/bin/lumiqot run-worker -mode poll "-config=%h/.config/lumiqot/worker.json" "-control-socket=%t/lumiqot/control.sock" "-drain-marker=%t/lumiqot/drained" "-webhook-socket=%t/lumiqot-worker/webhook.sock"
+Delegate=yes
 KillMode=mixed
 SendSIGKILL=no
 TimeoutStopSec=infinity
