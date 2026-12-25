@@ -357,7 +357,13 @@ func workerRequest(ctx context.Context, method, action string, body io.Reader, r
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		return fmt.Errorf("Worker %s: %s: %s", action, response.Status, strings.TrimSpace(string(body)))
+		message := strings.TrimSpace(string(body))
+		// Structured errors keep the plain message for the command line.
+		var structured struct{ Error, Message string }
+		if json.Unmarshal(body, &structured) == nil && structured.Error != "" && structured.Message != "" {
+			message = structured.Message
+		}
+		return fmt.Errorf("Worker %s: %s: %s", action, response.Status, message)
 	}
 	return json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(result)
 }
