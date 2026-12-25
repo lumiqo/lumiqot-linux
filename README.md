@@ -570,7 +570,8 @@ lumiqot profile remove coding
 
 A docker profile can run an Agent Plugin image built with `apc` instead of an
 `image`, for example `{"harness":"claude","runtime":"docker","plugin":{"image":"apc/github.com/lumiqo/callform-blender:…"}}`.
-Worker pins the image ID. When the plugin asks for directories in your home
+Managed startup links `apc` into `~/.local/bin` (also available as
+`lumiqot apc`). Worker pins the image ID. When the plugin asks for directories in your home
 directory, Worker lists them and refuses the change; trust the plugin, then
 repeat the command with `--approve`, for example
 `lumiqot profile update --approve claude-blender < profile.json`.
