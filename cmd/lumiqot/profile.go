@@ -53,6 +53,19 @@ func profileCommand(args []string, in io.Reader, out io.Writer) error {
 		args = []string{args[0], args[2]}
 	}
 	timeout := 5 * time.Second
+	if len(args) >= 1 && args[0] == "status" {
+		if len(args) > 2 || len(args) == 2 && args[1] != "--json" {
+			return errUsage
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		var status json.RawMessage
+		if err := workerRequest(ctx, http.MethodGet, "profiles/status", nil, &status); err != nil {
+			return fmt.Errorf("profile: %w", err)
+		}
+		return writeRawJSON(out, status)
+	}
+	validate := len(args) == 2 && args[0] == "validate"
 	if len(args) == 2 {
 		method = http.MethodPost
 		req := map[string]any{"action": args[0], "name": args[1]}
@@ -60,7 +73,7 @@ func profileCommand(args []string, in io.Reader, out io.Writer) error {
 			req["approve"] = true
 		}
 		switch args[0] {
-		case "add", "update":
+		case "add", "update", "validate":
 			// Worker inspects the plugin image of the Profile.
 			timeout = time.Minute
 			data, err := io.ReadAll(io.LimitReader(in, 65537))
@@ -85,9 +98,16 @@ func profileCommand(args []string, in io.Reader, out io.Writer) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
+	if validate {
+		var result json.RawMessage
+		if err := workerRequest(ctx, method, "profiles", body, &result); err != nil {
+			return profileError(err)
+		}
+		return writeRawJSON(out, result)
+	}
 	var profiles map[string]json.RawMessage
 	if err := workerRequest(ctx, method, "profiles", body, &profiles); err != nil {
-		return fmt.Errorf("profile: %w", err)
+		return profileError(err)
 	}
 	if method == http.MethodPost {
 		if err := refreshWorkerCache(true); err != nil {
@@ -95,4 +115,45 @@ func profileCommand(args []string, in io.Reader, out io.Writer) error {
 		}
 	}
 	return json.NewEncoder(out).Encode(profiles)
+}
+
+func writeRawJSON(out io.Writer, data json.RawMessage) error {
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, data); err != nil {
+		return err
+	}
+	compact.WriteByte('\n')
+	_, err := out.Write(compact.Bytes())
+	return err
+}
+
+// exitCodeError ends the process with a distinct status. Message is printed to
+// stderr as is (empty: nothing).
+type exitCodeError struct {
+	Code    int
+	Message string
+}
+
+func (e *exitCodeError) Error() string { return fmt.Sprintf("exit status %d: %s", e.Code, e.Message) }
+
+const (
+	exitNeedsApproval = 3
+	exitPluginInUse   = 4
+)
+
+// profileError reports a refused Profile change. A request for approval of an
+// Agent Plugin is the Worker's JSON object on stderr with exit status 3, so a
+// caller can ask the user and retry with --approve.
+func profileError(err error) error {
+	var refused *workerHTTPError
+	if errors.As(err, &refused) {
+		var body struct {
+			Error string `json:"error"`
+		}
+		var compact bytes.Buffer
+		if json.Unmarshal(refused.Body, &body) == nil && body.Error == "needs_approval" && json.Compact(&compact, refused.Body) == nil {
+			return &exitCodeError{Code: exitNeedsApproval, Message: compact.String()}
+		}
+	}
+	return fmt.Errorf("profile: %w", err)
 }

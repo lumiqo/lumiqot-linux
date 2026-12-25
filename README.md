@@ -576,6 +576,43 @@ directory, Worker lists them and refuses the change; trust the plugin, then
 repeat the command with `--approve`, for example
 `lumiqot profile update --approve claude-blender < profile.json`.
 
+`lumiqot profile status --json` prints Worker's per-Profile `running` job count,
+`active` and `inactive_reason`. `lumiqot profile validate NAME < profile.json`
+runs the checks of add/update (including plugin inspection and approval) without
+saving. When a plugin needs approval, `add`, `update` and `validate` print
+Worker's `{"error":"needs_approval","image":…,"id":…,"mounts":[…],"message":…}`
+object on stderr and exit with status 3, so a caller can ask the user and rerun
+with `--approve`. Other refusals are plain errors with status 1.
+
+## Agent Plugins
+
+`lumiqot apc` remains a passthrough to the bundled `apc`. `lumiqot plugin` adds
+what a UI needs:
+
+```sh
+lumiqot plugin list --json                  # apc list --json --host plus Worker usage
+lumiqot plugin install [--version REF] [--update] github.com/owner/repo
+lumiqot plugin status [--json]              # idle|running|succeeded|failed|cancelled
+lumiqot plugin cancel
+lumiqot plugin inspect [--version REF] github.com/owner/repo --json
+lumiqot plugin remove [--dry-run] [--force] [--keep-latest] IMAGE|ID|IDENTITY --json
+```
+
+`list` adds `profiles` and `issues` (from Worker's `GET /plugins`) to each image,
+and `usageKnown`, which is `false` when Worker is unreachable or reports Issues
+whose image it cannot determine; empty lists then do not mean unused.
+`install` runs `apc install --json` in a transient user service
+(`lumiqot-plugin-install.service`), so it keeps running when the caller
+disconnects; one installation runs at a time. `status` reports the state, the
+last 50 lines of apc's stderr as `log`, `status` (latest line or error) and the
+final `apc install --json` object as `result`. A job whose service vanished is
+reported as `failed`. `cancel` stops the service with apc and its children.
+`remove` refuses images that Worker reports in use and prints
+`{"error":"plugin_in_use","message":…,"images":[{image,id,profiles,issues}]}` on stderr with
+exit status 4. It also refuses (`worker_unreachable`, `usage_unknown`, same
+status) when Worker cannot say what is in use, unless `--force` is given. On
+success it prints `apc remove --json` output.
+
 Each command prints the current profile map as JSON. For Pi, supply a provider,
 for example `{"harness":"pi","provider":"anthropic"}`. Claude Code profiles
 use `{"harness":"claude"}` with an optional `model` and an `effort` of `low`,

@@ -311,6 +311,14 @@ for arch in amd64 arm64; do
     (
         cd "$build_dir/apc"
         go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/apc" .
+        # lumiqot plugin needs list --json --host, inspect and remove.
+        apc_help=$("$package/libexec/lumiqot/apc" 2>&1) || true
+        for apc_command in "apc list [--json] [--host" "apc remove" "apc inspect"; do
+            if [[ $apc_help != *"$apc_command"* ]]; then
+                echo "apc source $apc_ref does not support '$apc_command', which lumiqot plugin requires" >&2
+                exit 1
+            fi
+        done
         copy_module_licenses . "$package/licenses/apc"
     )
     (

@@ -21,7 +21,14 @@ const usage = `Usage:
   lumiqot codex-bridge
 ` + shortcutUsage + workflowUsage + `  lumiqot ollama {status|install|cancel}
   lumiqot ollama {pull|delete|test} MODEL
+  lumiqot plugin list --json
+  lumiqot plugin install [--version REF] [--update] IDENTITY
+  lumiqot plugin {status [--json]|cancel}
+  lumiqot plugin inspect [--version REF] IDENTITY --json
+  lumiqot plugin remove [--dry-run] [--force] [--keep-latest] (IMAGE|ID|IDENTITY) --json
   lumiqot profile list
+  lumiqot profile status --json
+  lumiqot profile validate NAME < profile.json
   lumiqot profile {add|update} [--approve] NAME < profile.json
   lumiqot profile {enable|disable|remove} NAME
   lumiqot worker fetch-all [--config FILE]
@@ -58,6 +65,14 @@ Use --json with status or service list.
 
 func main() {
 	if err := run(os.Args[1:]); err != nil && !errors.Is(err, flag.ErrHelp) {
+		var exit *exitCodeError
+		if errors.As(err, &exit) {
+			// The message was already written in its machine-readable form.
+			if exit.Message != "" {
+				fmt.Fprintln(os.Stderr, exit.Message)
+			}
+			os.Exit(exit.Code)
+		}
 		fmt.Fprintln(os.Stderr, "lumiqot:", err)
 		if errors.Is(err, errUsage) {
 			os.Exit(2)
@@ -102,6 +117,8 @@ func run(args []string) error {
 		return shortcutCommand(args[1:])
 	case len(args) > 0 && args[0] == "ollama":
 		return ollamaCommand(args[1:])
+	case len(args) > 0 && args[0] == "plugin":
+		return pluginCommand(args[1:], os.Stdin, os.Stdout)
 	case len(args) > 0 && args[0] == "closed":
 		path, err := installedCLIPath("../libexec/lumiqot/lumiqot-closed")
 		if err != nil {

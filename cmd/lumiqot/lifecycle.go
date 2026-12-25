@@ -336,6 +336,20 @@ func controlWorker(ctx context.Context, method, action string) (workerControl, e
 	return state, err
 }
 
+// workerHTTPError is a non-200 answer of Worker. Body keeps the raw response so
+// callers can forward structured errors.
+type workerHTTPError struct {
+	Action  string
+	Code    int
+	Status  string
+	Message string
+	Body    []byte
+}
+
+func (e *workerHTTPError) Error() string {
+	return fmt.Sprintf("Worker %s: %s: %s", e.Action, e.Status, e.Message)
+}
+
 func workerRequest(ctx context.Context, method, action string, body io.Reader, result any) error {
 	runtime := os.Getenv("XDG_RUNTIME_DIR")
 	if !filepath.IsAbs(runtime) {
@@ -363,7 +377,7 @@ func workerRequest(ctx context.Context, method, action string, body io.Reader, r
 		if json.Unmarshal(body, &structured) == nil && structured.Error != "" && structured.Message != "" {
 			message = structured.Message
 		}
-		return fmt.Errorf("Worker %s: %s: %s", action, response.Status, message)
+		return &workerHTTPError{Action: action, Code: response.StatusCode, Status: response.Status, Message: message, Body: body}
 	}
 	return json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(result)
 }
