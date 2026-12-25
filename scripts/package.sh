@@ -190,6 +190,24 @@ for linkdex_option in "sync" "install" "--member" "--target" "--require-tracked"
     fi
 done
 
+# lumiqot plugin needs apc list --json --host, inspect and remove. Check a host
+# build: the packaged arm64 binary cannot run on an amd64 build host.
+apc_check="$build_dir/apc-check"
+if ! (
+    cd "$build_dir/apc"
+    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$apc_check" .
+); then
+    echo "apc source $apc_ref does not build" >&2
+    exit 1
+fi
+apc_help=$("$apc_check" 2>&1) || true
+for apc_command in "apc list [--json] [--host" "apc remove" "apc inspect"; do
+    if [[ $apc_help != *"$apc_command"* ]]; then
+        echo "apc source $apc_ref does not support '$apc_command', which lumiqot plugin requires" >&2
+        exit 1
+    fi
+done
+
 # Agents run workflow-results-check from the Workflow SDK to check a child
 # Issue's output before publication. Refuse an SDK source without the command
 # or without the options and environment the SDK's Issue instructions rely on.
@@ -311,14 +329,6 @@ for arch in amd64 arm64; do
     (
         cd "$build_dir/apc"
         go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/apc" .
-        # lumiqot plugin needs list --json --host, inspect and remove.
-        apc_help=$("$package/libexec/lumiqot/apc" 2>&1) || true
-        for apc_command in "apc list [--json] [--host" "apc remove" "apc inspect"; do
-            if [[ $apc_help != *"$apc_command"* ]]; then
-                echo "apc source $apc_ref does not support '$apc_command', which lumiqot plugin requires" >&2
-                exit 1
-            fi
-        done
         copy_module_licenses . "$package/licenses/apc"
     )
     (
