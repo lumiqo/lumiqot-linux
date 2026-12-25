@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -31,7 +31,9 @@ omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63
 from a `lumiqot-host` checkout beside the Workflow SDK.
 Omit trailing Testdex, Runner and Artifactdex pairs in that order to use HEAD
 of the corresponding sibling repositories beside `linkdex`. Pass an explicit commit for
-reproducible releases. The existing fallback pins still apply when omitting
+reproducible releases. `apc`, which Worker runs for profiles with an agent plugin,
+comes from `agent-plugin-composer` beside `linkdex` at HEAD; set `LUMIQOT_APC_REPO`
+and `LUMIQOT_APC_REF` to choose another checkout or commit. The existing fallback pins still apply when omitting
 Agent Trail, ghm, Issuedex and the Taskdex/Sessiondex pair in reverse order.
 Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`. The gh/gt launchers and git hooks come from [agent-trail](https://github.com/lumiqo/agent-trail).
 The script archives the dependency commits, builds for Linux amd64 and arm64,
