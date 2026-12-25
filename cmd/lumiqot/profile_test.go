@@ -62,16 +62,20 @@ func TestProfileSocket(t *testing.T) {
 			var q struct {
 				Action, Name string
 				Profile      map[string]string
+				Approve      *bool
 			}
-			if err := json.NewDecoder(r.Body).Decode(&q); err != nil || q.Name != "local" || q.Action != "add" || q.Profile["provider"] != "ollama" {
+			if err := json.NewDecoder(r.Body).Decode(&q); err != nil || q.Name != "local" || q.Action != "add" && q.Action != "update" || q.Profile["provider"] != "ollama" {
 				t.Error(err, q)
+			}
+			if (q.Action == "update") != (q.Approve != nil && *q.Approve) {
+				t.Error("approve is sent only when requested", q.Action, q.Approve)
 			}
 		}
 		w.Write([]byte(`{"local":{"provider":"ollama"}}`))
 	})}
 	go server.Serve(l)
 	defer server.Close()
-	for _, args := range [][]string{{"list"}, {"add", "local"}} {
+	for _, args := range [][]string{{"list"}, {"add", "local"}, {"update", "--approve", "local"}} {
 		var out bytes.Buffer
 		if err := profileCommand(args, strings.NewReader(`{"provider":"ollama"}`), &out); err != nil || !strings.Contains(out.String(), "ollama") {
 			t.Fatal(out.String(), err)

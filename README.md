@@ -31,7 +31,7 @@ omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63
 from a `lumiqot-host` checkout beside the Workflow SDK.
 Omit trailing Testdex, Runner and Artifactdex pairs in that order to use HEAD
 of the corresponding sibling repositories beside `linkdex`. Pass an explicit commit for
-reproducible releases. `apc`, which Worker runs for profiles with an agent plugin,
+reproducible releases. `apc`, which builds the Agent Plugin images of Worker profiles,
 comes from `agent-plugin-composer` beside `linkdex` at HEAD; set `LUMIQOT_APC_REPO`
 and `LUMIQOT_APC_REF` to choose another checkout or commit. The existing fallback pins still apply when omitting
 Agent Trail, ghm, Issuedex and the Taskdex/Sessiondex pair in reverse order.
@@ -567,6 +567,13 @@ lumiqot profile disable coding
 lumiqot profile enable coding
 lumiqot profile remove coding
 ```
+
+A docker profile can run an Agent Plugin image built with `apc` instead of an
+`image`, for example `{"harness":"claude","runtime":"docker","plugin":{"image":"apc/github.com/lumiqo/callform-blender:…"}}`.
+Worker pins the image ID. When the plugin asks for directories in your home
+directory, Worker lists them and refuses the change; trust the plugin, then
+repeat the command with `--approve`, for example
+`lumiqot profile update --approve claude-blender < profile.json`.
 
 Each command prints the current profile map as JSON. For Pi, supply a provider,
 for example `{"harness":"pi","provider":"anthropic"}`. Claude Code profiles

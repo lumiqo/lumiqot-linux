@@ -22,7 +22,7 @@ const usage = `Usage:
 ` + shortcutUsage + workflowUsage + `  lumiqot ollama {status|install|cancel}
   lumiqot ollama {pull|delete|test} MODEL
   lumiqot profile list
-  lumiqot profile {add|update} NAME < profile.json
+  lumiqot profile {add|update} [--approve] NAME < profile.json
   lumiqot profile {enable|disable|remove} NAME
   lumiqot worker fetch-all [--config FILE]
   lumiqot worker push-all [--config FILE] [--dry-run]

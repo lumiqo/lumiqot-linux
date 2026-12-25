@@ -47,11 +47,22 @@ func ensureWorkerConfig() error {
 func profileCommand(args []string, in io.Reader, out io.Writer) error {
 	var body io.Reader
 	method := http.MethodGet
+	// --approve accepts what an Agent Plugin may access on this computer.
+	approve := len(args) == 3 && args[1] == "--approve" && (args[0] == "add" || args[0] == "update")
+	if approve {
+		args = []string{args[0], args[2]}
+	}
+	timeout := 5 * time.Second
 	if len(args) == 2 {
 		method = http.MethodPost
 		req := map[string]any{"action": args[0], "name": args[1]}
+		if approve {
+			req["approve"] = true
+		}
 		switch args[0] {
 		case "add", "update":
+			// Worker inspects the plugin image of the Profile.
+			timeout = time.Minute
 			data, err := io.ReadAll(io.LimitReader(in, 65537))
 			if err != nil {
 				return err
@@ -72,7 +83,7 @@ func profileCommand(args []string, in io.Reader, out io.Writer) error {
 	} else if len(args) != 1 || args[0] != "list" {
 		return errUsage
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	var profiles map[string]json.RawMessage
 	if err := workerRequest(ctx, method, "profiles", body, &profiles); err != nil {
