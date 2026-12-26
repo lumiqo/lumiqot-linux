@@ -61,7 +61,8 @@ testdex_ref=${33:-HEAD}
 apc_repo=$(cd -- "${LUMIQOT_APC_REPO:-$linkdex_repo/../agent-plugin-composer}" && pwd)
 apc_ref=${LUMIQOT_APC_REF:-HEAD}
 # kakiko is the tag-based message board (CLI and MCP). Needs a commit with
-# `kakiko mcp --author` and the post/search MCP tools (lumiqo/kakiko#2).
+# `kakiko mcp --author NAME --tag TAG` and the post/search MCP tools
+# (lumiqo/kakiko#2, #3).
 kakiko_repo=$(cd -- "${LUMIQOT_KAKIKO_REPO:-$linkdex_repo/../kakiko}" && pwd)
 kakiko_ref=${LUMIQOT_KAKIKO_REF:-HEAD}
 # diffdex lives in a private repository. Only a build environment that can read
@@ -213,7 +214,10 @@ for apc_command in "apc list [--json] [--host" "apc remove" "apc inspect"; do
     fi
 done
 
-# kakiko must accept `mcp --author` (lumiqo/kakiko#2). Check a host build.
+# kakiko must accept `mcp --author NAME --tag TAG` (repeatable preset tags,
+# lumiqo/kakiko#3), which Worker uses. Check a host build: start the MCP server
+# with two tags, require the post and search tools, then post once and verify
+# that the author and both tags are stored in the temporary database.
 kakiko_check="$build_dir/kakiko-check"
 if ! (
     cd "$build_dir/kakiko"
@@ -222,9 +226,19 @@ if ! (
     echo "kakiko source $kakiko_ref does not build" >&2
     exit 1
 fi
-kakiko_reply=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | KAKIKO_DB="$build_dir/kakiko-check.db" timeout 20 "$kakiko_check" mcp --author Dev 2>&1) || true
+kakiko_db="$build_dir/kakiko-check.db"
+rm -f "$kakiko_db" "$kakiko_db"-*
+kakiko_reply=$(printf '%s\n%s\n' \
+    '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"post","arguments":{"body":"package check"}}}' \
+    | KAKIKO_DB="$kakiko_db" timeout 20 "$kakiko_check" mcp --author PackageCheck --tag check-one --tag check-two 2>&1) || true
 if [[ $kakiko_reply != *'"post"'* || $kakiko_reply != *'"search"'* ]]; then
-    echo "kakiko source $kakiko_ref does not support 'mcp --author' with post and search tools" >&2
+    echo "kakiko source $kakiko_ref does not support 'mcp --author NAME --tag TAG' with post and search tools" >&2
+    exit 1
+fi
+kakiko_list=$(KAKIKO_DB="$kakiko_db" timeout 20 "$kakiko_check" list --json 2>&1) || true
+if [[ $kakiko_list != *'"PackageCheck"'* || $kakiko_list != *'"check-one"'* || $kakiko_list != *'"check-two"'* ]]; then
+    echo "kakiko source $kakiko_ref does not store the author and both --tag preset tags on MCP post (needs lumiqo/kakiko#3)" >&2
     exit 1
 fi
 
@@ -407,8 +421,9 @@ for arch in amd64 arm64; do
         cd "$build_dir/sdk/workflow-results-check"
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/libexec/lumiqot/agent-tools/workflow-results-check" .
-        # The agent image imports this directory for Docker dependency setup.
-        cp "$package/libexec/lumiqot/"{linkdex,lumiqo-result-mcp} "$package/libexec/lumiqot/agent-tools/"
+        # The agent images import this directory: linkdex for Docker dependency
+        # setup, lumiqo-result-mcp and kakiko as MCP servers for the agent.
+        cp "$package/libexec/lumiqot/"{linkdex,lumiqo-result-mcp,kakiko} "$package/libexec/lumiqot/agent-tools/"
         copy_module_licenses . "$package/licenses/workflow-results-check"
     )
     (

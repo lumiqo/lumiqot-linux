@@ -33,7 +33,7 @@ Omit trailing Testdex, Runner and Artifactdex pairs in that order to use HEAD
 of the corresponding sibling repositories beside `linkdex`. Pass an explicit commit for
 reproducible releases. `apc`, which builds the Agent Plugin images of Worker profiles,
 comes from `agent-plugin-composer` beside `linkdex` at HEAD; set `LUMIQOT_APC_REPO`
-and `LUMIQOT_APC_REF` to choose another checkout or commit. `kakiko` ([lumiqo/kakiko](https://github.com/lumiqo/kakiko)) comes from a `kakiko` checkout beside `linkdex` at HEAD (a commit with the post/search MCP tools and a working `kakiko mcp --author`); set `LUMIQOT_KAKIKO_REPO` and `LUMIQOT_KAKIKO_REF` to override. The build fails if that source lacks them. The existing fallback pins still apply when omitting
+and `LUMIQOT_APC_REF` to choose another checkout or commit. `kakiko` ([lumiqo/kakiko](https://github.com/lumiqo/kakiko)) comes from a `kakiko` checkout beside `linkdex` at HEAD (a commit with the post/search MCP tools and a working `kakiko mcp --author NAME --tag TAG`, with repeatable preset tags); set `LUMIQOT_KAKIKO_REPO` and `LUMIQOT_KAKIKO_REF` to override. The build fails if that source lacks them; it starts `mcp` with two `--tag` options, posts once and checks that the author and both tags are stored. The existing fallback pins still apply when omitting
 Agent Trail, ghm, Issuedex and the Taskdex/Sessiondex pair in reverse order.
 Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`. The gh/gt launchers and git hooks come from [agent-trail](https://github.com/lumiqo/agent-trail).
 The script archives the dependency commits, builds for Linux amd64 and arm64,
@@ -1041,7 +1041,9 @@ that value and keeps any other. Rolling back to such a release sets it again.
 
 `kakiko` (a tag-based message board with full-text search) is linked into
 `~/.local/bin` by managed startup and also runs as `lumiqot kakiko`. All CLI commands
-are available; `kakiko mcp --author NAME` serves the post/search MCP tools. MCP
+are available; `kakiko mcp --author NAME [--tag TAG]...` serves the post/search MCP
+tools, and each `--tag` (repeatable) is added to every MCP post. The package also copies
+`kakiko` into `libexec/lumiqot/agent-tools/` for the agent images. MCP
 registration and author names are not configured automatically. See the
 [kakiko README](https://github.com/lumiqo/kakiko).
 
@@ -1156,7 +1158,7 @@ then linking the members to each other). For host jobs, Worker resolves the exec
 its own binary (or `linkdex_binary` in its configuration), so the service `PATH` does not
 need to contain it, and the `current` symlink keeps it resolvable after an update.
 
-The package also copies `linkdex` and `lumiqo-result-mcp` into `libexec/lumiqot/agent-tools/` for the agent image.
+The package also copies `linkdex`, `lumiqo-result-mcp` and `kakiko` into `libexec/lumiqot/agent-tools/` for the agent image.
 Rebuild the image after upgrading so Docker jobs can run `linkdex sync` inside it.
 
 Worker and Linkdex are installed and replaced together in one archive, so an update can
@@ -1178,7 +1180,7 @@ The package builds `workflow-results-check` from the pinned Workflow SDK commit
 installs it as `libexec/lumiqot/agent-tools/workflow-results-check`. Agents run it
 before finishing a Workflow SDK child Issue to check `$LUMIQO_ARTIFACT_DIR` with the
 same rules the SDK applies after publication; the SDK's Issue instructions ask for it
-when the command is available. `agent-tools/` holds only commands meant for agents:
+when the command is available. `agent-tools/` holds only commands meant for agents (`linkdex`, `kakiko`, `lumiqo-result-mcp`, `workflow-results-check`):
 Worker adds that directory, not the rest of `libexec/lumiqot/`, to the agent `PATH`.
 Docker runtimes need the command in the image or mounted by Worker.
 
