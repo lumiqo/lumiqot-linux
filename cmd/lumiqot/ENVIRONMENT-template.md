@@ -117,7 +117,7 @@ or updating runtimes.
 ## Automatic environment updates
 
 - The bundled Updater timer checks daily, with up to 30 minutes of randomized
-  delay. Missed runs are caught up after the host/WSL next starts. Local timer
+  delay. Missed runs are caught up after the host{{ if not .nonWsl }}/WSL{{ end }} next starts. Local timer
   overrides can change this schedule.
 - When the timer is active, Updater updates Manager if needed, then runs
   `reconcile --apply`. Worker does not need to be enabled.

@@ -540,3 +540,40 @@ func TestGeneratedHeaderIsRemovedButOwnershipKept(t *testing.T) {
 		t.Fatal("hand-edited output was overwritten")
 	}
 }
+
+func TestTemplatesWSLWording(t *testing.T) {
+	templates := map[string][]byte{"CLAUDE": defaultClaudeTemplate, "CODEX": defaultCodexTemplate, "PI": defaultPiTemplate, "WELCOME": defaultWelcomeTemplate, "ENVIRONMENT": defaultEnvironmentTemplate}
+	for name, source := range templates {
+		for _, nonWSL := range []bool{false, true} {
+			parsed, err := template.New(name).Funcs(template.FuncMap{
+				"skillText": func(s string) string { return s },
+				"skillPath": func(s string) string { return s },
+			}).Option("missingkey=error").Parse(string(source))
+			if err != nil {
+				t.Fatal(err)
+			}
+			data := map[string]any{"nonWsl": nonWSL, "home": "/home/x", "components": map[string]any{}, "environment": map[string]any{}}
+			var out strings.Builder
+			if err := parsed.Execute(&out, data); err != nil {
+				t.Logf("%s nonWSL=%v: %v", name, nonWSL, err)
+				continue
+			}
+			text := out.String()
+			if name != "ENVIRONMENT" {
+				want := "Ubuntu environment running under WSL2."
+				if nonWSL {
+					want = "Ubuntu environment."
+				}
+				if !strings.Contains(text, want) {
+					t.Errorf("%s nonWSL=%v missing %q", name, nonWSL, want)
+				}
+			}
+			if nonWSL && strings.Contains(text, "WSL") {
+				t.Errorf("%s non-WSL output mentions WSL", name)
+			}
+			if !nonWSL && name == "ENVIRONMENT" && !strings.Contains(text, "host/WSL next starts") {
+				t.Errorf("ENVIRONMENT WSL output changed")
+			}
+		}
+	}
+}

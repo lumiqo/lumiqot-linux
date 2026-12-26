@@ -32,6 +32,8 @@ type statusHistory struct {
 	DocsError         string          `json:"docsError,omitempty"`
 	EnvironmentError  string          `json:"environmentError,omitempty"`
 	ChangedComponents []string        `json:"changedComponents"`
+	// NonWSL selects non-WSL wording in templates; WSL keeps the original text.
+	NonWSL bool `json:"nonWsl"`
 }
 
 func collectStatus(out io.Writer, change *githubCLIAccount) error {
@@ -119,6 +121,7 @@ func collectStatus(out io.Writer, change *githubCLIAccount) error {
 		SchemaVersion:     1,
 		statusSnapshot:    statusSnapshot{CollectedAt: time.Now().UTC(), Components: components},
 		ChangedComponents: []string{},
+		NonWSL:            !isWSL(),
 	}
 	data, err := os.ReadFile(name)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

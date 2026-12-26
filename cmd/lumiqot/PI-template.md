@@ -2,7 +2,7 @@
 
 # Lumiqot
 
-- This is an AI-dedicated Ubuntu environment running under WSL2.
+- This is an AI-dedicated Ubuntu environment{{ if not .nonWsl }} running under WSL2{{ end }}.
 - The `lumiqo` user account and its home directory are dedicated to AI agents.
 - Passwordless sudo is available.
 - You may install software and dependencies as needed without asking for permission.

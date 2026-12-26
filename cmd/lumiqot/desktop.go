@@ -19,7 +19,7 @@ func desktopConnection(out io.Writer) error {
 	defer cancel()
 	addr, err := desktopAddress(ctx)
 	if err != nil {
-		return fmt.Errorf("discover WSL IPv4 address: %w", err)
+		return fmt.Errorf("discover host IPv4 address: %w", err)
 	}
 	token, err := desktopToken(ctx)
 	if err != nil {
@@ -32,15 +32,77 @@ func desktopConnection(out io.Writer) error {
 	})
 }
 
-// Use the WSL interface, avoiding container bridges and VPN default routes.
+// runIP runs ip(8); tests replace it.
+var runIP = func(ctx context.Context, args ...string) ([]byte, error) {
+	return exec.CommandContext(ctx, "ip", args...).Output()
+}
+
+// desktopAddress picks the IPv4 address Desktop connects to, avoiding
+// container bridges and VPN default routes. WSL uses eth0; elsewhere the
+// interface of the best default route is used.
 func desktopAddress(ctx context.Context) (string, error) {
-	data, err := exec.CommandContext(ctx, "ip", "-j", "-4", "addr", "show", "dev", "eth0", "scope", "global").Output()
+	dev := "eth0"
+	if !isWSL() {
+		routes, err := runIP(ctx, "-j", "-4", "route", "show", "default")
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if err != nil {
+			return "", fmt.Errorf("ip route show default: %w", err)
+		}
+		if dev, err = defaultRouteDevice(routes); err != nil {
+			return "", err
+		}
+	}
+	data, err := runIP(ctx, "-j", "-4", "addr", "show", "dev", dev, "scope", "global")
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
 	if err != nil {
-		return "", fmt.Errorf("ip addr show dev eth0: %w", err)
+		return "", fmt.Errorf("ip addr show dev %s: %w", dev, err)
 	}
+	return firstGlobalIPv4(data, dev)
+}
+
+// virtualDevicePrefixes name container bridges, veth pairs and VPN tunnels.
+var virtualDevicePrefixes = []string{"docker", "br-", "veth", "virbr", "cni", "flannel", "podman", "lxc", "lxd", "tun", "tap", "wg", "tailscale", "zt", "ppp", "vpn", "utun", "nordlynx"}
+
+func virtualDevice(name string) bool {
+	for _, prefix := range virtualDevicePrefixes {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// defaultRouteDevice returns the device of the lowest-metric default route
+// that does not go through a container bridge or VPN.
+func defaultRouteDevice(data []byte) (string, error) {
+	var routes []struct {
+		Dev    string `json:"dev"`
+		Metric int    `json:"metric"`
+	}
+	if err := json.Unmarshal(data, &routes); err != nil {
+		return "", fmt.Errorf("decode ip route output: %w", err)
+	}
+	best, found := "", false
+	bestMetric := 0
+	for _, r := range routes {
+		if r.Dev == "" || virtualDevice(r.Dev) {
+			continue
+		}
+		if !found || r.Metric < bestMetric {
+			best, bestMetric, found = r.Dev, r.Metric, true
+		}
+	}
+	if !found {
+		return "", errors.New("no default route through a physical interface")
+	}
+	return best, nil
+}
+
+func firstGlobalIPv4(data []byte, dev string) (string, error) {
 	var interfaces []struct {
 		Addresses []struct{ Local string } `json:"addr_info"`
 	}
@@ -54,7 +116,17 @@ func desktopAddress(ctx context.Context) (string, error) {
 			}
 		}
 	}
-	return "", errors.New("no global IPv4 address on eth0")
+	return "", fmt.Errorf("no global IPv4 address on %s", dev)
+}
+
+// isWSL reports whether Lumiqot runs under Windows Subsystem for Linux.
+// Tests replace it.
+var isWSL = func() bool {
+	if os.Getenv("WSL_DISTRO_NAME") != "" || os.Getenv("WSL_INTEROP") != "" {
+		return true
+	}
+	data, err := os.ReadFile("/proc/sys/kernel/osrelease")
+	return err == nil && strings.Contains(strings.ToLower(string(data)), "microsoft")
 }
 
 const desktopKeyName = "desktop-local"

@@ -875,8 +875,10 @@ On success stdout contains one JSON object, for example
 
 Use `url` as the Host API base URL, send `host` as the HTTP Host header,
 and use `apiKey` as the bearer token. Keep stdout private. The command
-reads the first global IPv4 address on WSL's `eth0` with `ip` on each
-invocation. It does not cache the address or check Gateway readiness.
+reads the first global IPv4 address with `ip` on each
+invocation: on WSL from `eth0`, elsewhere from the interface of the
+lowest-metric default route, skipping container bridges and VPN tunnels.
+It does not cache the address or check Gateway readiness.
 Failures exit nonzero with diagnostics on stderr.
 
 On first use the CLI runs `lumiqot gateway api-key issue --name desktop-local`

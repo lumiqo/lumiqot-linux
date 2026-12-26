@@ -119,7 +119,7 @@ func statusNetwork(ctx context.Context) any {
 	if err != nil || len(bytes.TrimSpace(route)) == 0 {
 		route, err = statusCommand(ctx, 4, "ip", "-6", "route", "show", "default")
 		if err != nil || len(bytes.TrimSpace(route)) == 0 {
-			return map[string]string{"state": "Offline", "detail": "WSL にインターネット向けの既定経路がありません。"}
+			return map[string]string{"state": "Offline", "detail": networkOfflineDetail(!isWSL())}
 		}
 	}
 	var failures []string
@@ -591,4 +591,11 @@ func statusTunnelTool(ctx context.Context, tool string) (any, error) {
 		return nil, errors.New("tunnel CLI status unavailable")
 	}
 	return report.Tool, nil
+}
+
+func networkOfflineDetail(nonWSL bool) string {
+	if nonWSL {
+		return "インターネット向けの既定経路がありません。"
+	}
+	return "WSL にインターネット向けの既定経路がありません。"
 }
