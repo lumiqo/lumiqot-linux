@@ -435,12 +435,19 @@ ss -H -tuln | awk -v bridges="$bridges" '
     { print "  " $1 " " $5 }' | sort -u
 
 host=$(hostname)
+# Web Studio runs without Gateway and is reached through an SSH port forward.
+studio_access=$(lumiqo_run /usr/local/bin/lumiqot studio --host "$host" 2>/dev/null || true)
+echo
+echo "Lumiqot ${PACKAGE_VERSION} is installed."
+if [[ -n $studio_access ]]; then
+    printf '\n%s\n' "$studio_access"
+fi
 cat <<EOF
 
-Lumiqot ${PACKAGE_VERSION} is installed.
 Next steps:
   - Open a shell as the service user:  sudo -iu lumiqo   (or: ssh lumiqo@${host})
   - Check the services:                lumiqot lifecycle status
+  - Show the Web Studio instructions:  lumiqot studio
   - Check the environment:             sudo $MANAGER_ROOT/current/lumiqo-manager doctor
   - Sign in to your tools (as lumiqo): $MANAGER_ROOT/current/lumiqo-manager auth
   - Run this installer again to update to a newer bundle.

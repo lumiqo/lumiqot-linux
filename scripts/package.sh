@@ -2,8 +2,8 @@
 set -euo pipefail
 export GOWORK=off
 
-if [[ ( $# != 15 && $# != 17 && $# != 21 && $# != 23 && $# != 25 && $# != 27 && $# != 29 && $# != 31 && $# != 33 && $# != 35 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT ISOLATOR_REPO ISOLATOR_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT [ISSUEDEX_REPO ISSUEDEX_COMMIT [GHM_REPO GHM_COMMIT [AGENT_TRAIL_REPO AGENT_TRAIL_COMMIT [ARTIFACTDEX_REPO ARTIFACTDEX_COMMIT [RUNNER_REPO RUNNER_COMMIT [TESTDEX_REPO TESTDEX_COMMIT [DIFFDEX_REPO DIFFDEX_COMMIT]]]]]]]]]" >&2
+if [[ ( $# != 15 && $# != 17 && $# != 21 && $# != 23 && $# != 25 && $# != 27 && $# != 29 && $# != 31 && $# != 33 && $# != 35 && $# != 37 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT ISOLATOR_REPO ISOLATOR_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT [ISSUEDEX_REPO ISSUEDEX_COMMIT [GHM_REPO GHM_COMMIT [AGENT_TRAIL_REPO AGENT_TRAIL_COMMIT [ARTIFACTDEX_REPO ARTIFACTDEX_COMMIT [RUNNER_REPO RUNNER_COMMIT [TESTDEX_REPO TESTDEX_COMMIT [DIFFDEX_REPO DIFFDEX_COMMIT [DESKTOP_REPO DESKTOP_COMMIT]]]]]]]]]]" >&2
     exit 2
 fi
 version=$1
@@ -76,6 +76,11 @@ if [[ $# -ge 35 ]]; then
 elif [[ -d "$linkdex_repo/../diffdex/.git" ]]; then
     diffdex_repo=$(cd -- "$linkdex_repo/../diffdex" && pwd)
 fi
+# Web Studio (lumiqot-desktop, a private repository) is built with Node.js and
+# npm into one server file plus static files, and ships as libexec/lumiqot/studio.
+# Only the build output is packaged, never the source.
+desktop_repo=$(cd -- "${36:-$linkdex_repo/../lumiqot-desktop}" && pwd)
+desktop_ref=${37:-HEAD}
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
@@ -84,7 +89,7 @@ build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
 mkdir -p "$build_dir/apc" "$build_dir/kakiko" "$build_dir/testdex" "$build_dir/artifactdex" "$build_dir/taskdex" "$build_dir/sessiondex" "$build_dir/issuedex" "$build_dir/ghm" "$build_dir/agent-trail"
 mkdir -p "$build_dir/worker" "$build_dir/gateway" \
-    "$build_dir/remote" "$build_dir/closed" "$build_dir/isolator" "$build_dir/runner" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
+    "$build_dir/remote" "$build_dir/closed" "$build_dir/isolator" "$build_dir/runner" "$build_dir/desktop" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
 copy_source() {
     local repo=$1 ref=$2 destination=$3 commit
     if [[ $ref == WORKTREE ]]; then
@@ -138,6 +143,7 @@ copy_source "$issuedex_repo" "$issuedex_ref" "$build_dir/issuedex"
 copy_source "$ghm_repo" "$ghm_ref" "$build_dir/ghm"
 copy_source "$agent_trail_repo" "$agent_trail_ref" "$build_dir/agent-trail"
 copy_source "$host_repo" "$host_ref" "$build_dir/host"
+copy_source "$desktop_repo" "$desktop_ref" "$build_dir/desktop"
 copy_source "$sdk_repo" "$sdk_ref" "$build_dir/sdk"
 
 if [[ ! -f "$build_dir/worker/cmd/lumiqo-result-mcp/main.go" ]]; then
@@ -306,6 +312,56 @@ copy_module_licenses() (
     done < "$build_dir/modules"
 )
 
+# Build Web Studio once: the output is plain JavaScript and static files for
+# both architectures. Node.js runs on the target from the Manager's environment.
+studio_dir="$build_dir/studio"
+if ! (
+    cd "$build_dir/desktop"
+    ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci --include=dev --no-audit --no-fund --loglevel=error
+    npm run build:web
+    node --check web-dist/server.cjs
+); then
+    echo "Desktop source $desktop_ref does not build Web Studio (npm run build:web)" >&2
+    exit 1
+fi
+mkdir -p "$studio_dir"
+cp -- "$build_dir/desktop/web-dist/server.cjs" "$studio_dir/server.cjs"
+cp -R -- "$build_dir/desktop/web-dist/public" "$studio_dir/public"
+if [[ ! -f $studio_dir/public/studio-web.html ]]; then
+    echo "Desktop source $desktop_ref: the Web Studio build has no page" >&2
+    exit 1
+fi
+# Source maps would expose the private sources; never ship them.
+if [[ -n $(find "$studio_dir" -name '*.map' -print -quit) ]] ||
+    grep -rIl 'sourceMappingURL=' "$studio_dir" >/dev/null 2>&1; then
+    echo "Desktop source $desktop_ref: the Web Studio build contains source maps" >&2
+    exit 1
+fi
+# Licenses of the npm packages esbuild bundled into server.cjs. The browser
+# bundle carries its own list in public/THIRD-PARTY-LICENSES.md.
+studio_licenses="$build_dir/studio-licenses"
+mkdir -p "$studio_licenses"
+if [[ ! -f $studio_dir/public/THIRD-PARTY-LICENSES.md ]]; then
+    echo "Desktop source $desktop_ref: the Web Studio build has no THIRD-PARTY-LICENSES.md" >&2
+    exit 1
+fi
+grep -o '^// node_modules/.*' "$studio_dir/server.cjs" |
+    sed -E 's#^// node_modules/((@[^/]+/)?[^/ ]+)/.*#\1#' | sort -u > "$build_dir/studio-modules"
+if [[ ! -s $build_dir/studio-modules ]]; then
+    echo "Desktop source $desktop_ref: found no bundled npm packages in server.cjs" >&2
+    exit 1
+fi
+while IFS= read -r module; do
+    module_dir="$build_dir/desktop/node_modules/$module"
+    mkdir -p "$studio_licenses/$module"
+    if ! compgen -G "$module_dir/LICEN[CS]E*" >/dev/null && ! compgen -G "$module_dir/COPYING*" >/dev/null; then
+        echo "Desktop source $desktop_ref: npm package $module has no license file" >&2
+        exit 1
+    fi
+    cp -- "$module_dir"/LICEN[CS]E* "$module_dir"/COPYING* "$module_dir"/NOTICE* "$studio_licenses/$module/" 2>/dev/null || true
+    cp -- "$module_dir/package.json" "$studio_licenses/$module/package.json"
+done < "$build_dir/studio-modules"
+
 for arch in amd64 arm64; do
     name="lumiqot-linux-${version}-linux-${arch}"
     package="$build_dir/$name"
@@ -435,6 +491,10 @@ for arch in amd64 arm64; do
             bash thumbnails/package.sh "$arch" "$package/libexec/lumiqot/thumbnails"
         fi
     )
+    mkdir -p "$package/libexec/lumiqot/studio" "$package/licenses/studio"
+    cp -- "$studio_dir/server.cjs" "$package/libexec/lumiqot/studio/server.cjs"
+    cp -R -- "$studio_dir/public" "$package/libexec/lumiqot/studio/public"
+    cp -R -- "$studio_licenses/." "$package/licenses/studio/"
     cp cmd/lumiqot/services.json "$package/services.json"
     mkdir -p "$package/share/lumiqot"
     cp cmd/lumiqot/CODEX-template.md cmd/lumiqot/PI-template.md cmd/lumiqot/CLAUDE-template.md \

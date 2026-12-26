@@ -1,0 +1,21 @@
+# Managed by the Lumiqot Linux package. Do not edit: it is replaced on every update.
+[Unit]
+Description=Lumiqot Web Studio
+ConditionPathExists=/opt/lumiqo/distribution/current/libexec/lumiqot/studio/server.cjs
+
+[Service]
+Type=exec
+UMask=0077
+WorkingDirectory=%h
+Environment=HOME=%h
+Environment=PATH=/opt/lumiqo/environment/current/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+RuntimeDirectory=lumiqot-studio
+RuntimeDirectoryMode=0700
+ExecCondition=/opt/lumiqo/distribution/current/bin/lumiqot service check-enabled studio
+ExecStart=/opt/lumiqo/environment/current/bin/node /opt/lumiqo/distribution/current/libexec/lumiqot/studio/server.cjs
+TimeoutStopSec=30s
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=default.target

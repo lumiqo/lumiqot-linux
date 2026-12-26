@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), kakiko, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), kakiko, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, Web Studio (the browser build of `lumiqot-desktop`), and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -19,8 +19,19 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/agent-trail AGENT_TRAIL_COMMIT \
     /path/to/artifactdex ARTIFACTDEX_COMMIT \
     /path/to/lumiqo-runner RUNNER_COMMIT \
-    /path/to/testdex TESTDEX_COMMIT
+    /path/to/testdex TESTDEX_COMMIT \
+    /path/to/diffdex DIFFDEX_COMMIT \
+    /path/to/lumiqot-desktop DESKTOP_COMMIT
 ```
+
+Web Studio comes from `lumiqot-desktop`, a private repository. The pair is the last two
+arguments (`DESKTOP_REPO DESKTOP_COMMIT`, after the optional Diffdex pair); omitted, the build uses `HEAD`
+of a `lumiqot-desktop` checkout beside `linkdex`. The build runs `npm ci` and `npm run build:web` in
+that checkout's snapshot and ships only the output under `libexec/lumiqot/studio/` (`server.cjs` and
+`public/`), so no source of `lumiqot-desktop` is committed here or packaged. The build fails if the output
+contains a source map. `licenses/studio/` holds the licenses of the npm packages bundled into
+`server.cjs`, and `public/THIRD-PARTY-LICENSES.md` those of the browser bundle. The output is plain
+JavaScript, built once for both architectures; it runs on the Node.js of the Manager's environment.
 
 Build on Linux with Go 1.27 or newer, Python 3.11 or newer (only for the
 archive step), Git, and tar. Taskdex, Testdex, Issuedex and Diffdex are built from
@@ -101,6 +112,21 @@ already installed identical bundle is not reinstalled.
 `lumiqo` user; existing keys are never removed, and `openssh-server` is installed if it is
 missing. Without the option, the installer offers the `authorized_keys` of the user who ran
 `sudo`; `--yes` accepts that offer.
+
+**Web Studio.** The installer ends with the command that opens Web Studio from your computer, with the
+real UID and host name of the machine, for example
+
+```sh
+ssh -N -L 8080:/run/user/1000/lumiqot-studio/local.sock lumiqo@my-host
+# then open http://localhost:8080/pwa/studio/
+```
+
+Keep the `ssh` command running and open the URL in a browser on your computer. Web Studio runs as the
+`studio` service next to Host and does not depend on Gateway, so it opens with Gateway stopped, and it
+starts again after a reboot. Show the instructions again at any time with `lumiqot studio` (options:
+`--host NAME` for the name or address you reach the machine by, `--port PORT` for the local port,
+`--user NAME`). The forward only reaches the private `local.sock`; see
+[WEB.md](https://github.com/lumiqo/lumiqot-desktop/blob/main/WEB.md) for what it allows.
 
 ## Docker closed network
 
@@ -711,7 +737,7 @@ managed services, like the lifecycle commands.
 ## Service management and lifecycle protocol 2
 
 Run these commands as the service user (`lumiqo`) in its systemd user
-session. Worker, Remote, Host, Sessiondex, and Hooks start automatically on first install and on updates without saved preferences. Explicit preferences survive updates.
+session. Worker, Remote, Host, Sessiondex, Hooks, and Studio start automatically on first install and on updates without saved preferences. Explicit preferences survive updates.
 Remote's MCP socket is private to the service user. Bash execution requires
 systemd with cgroup v2 and passwordless sudo for that user. PDF extraction uses
 `pdftotext` from `poppler-utils`. Stopping or updating Remote stops active jobs.
@@ -764,9 +790,9 @@ keep Gateway stopped.
 Use `service list` to compare saved preferences with current state and health.
 With `--json`, the result is an object keyed by service name.
 
-All nine services support `status`, `start`, `stop`, `restart`, `enable`, and
+All ten services support `status`, `start`, `stop`, `restart`, `enable`, and
 `disable`. The package manifest and bulk `lifecycle` commands cover only
-`worker`, `remote`, `host`, `sessiondex`, `gateway`, and `hooks`.
+`worker`, `remote`, `host`, `sessiondex`, `gateway`, `hooks`, and `studio`.
 
 | Additional service | Managed resource | Readiness check |
 | --- | --- | --- |
@@ -798,7 +824,7 @@ container. Disable sets `no` and stops it. Docker remembers a manual stop under
 `unless-stopped`. Worker setup can start the container again independently.
 Browser access remains separately configurable through `gitea web`.
 
-For the six package services, the following rules apply.
+For the seven package services, the following rules apply.
 
 `service start`, `stop`, and `restart` leave saved preferences and boot settings
 unchanged. A disabled service can run until stopped, but its boot guard blocks
@@ -833,6 +859,9 @@ or `lifecycle restart` restores the saved preferences. Use `service enable` or
 | `lumiqot service enable hooks` | 60 seconds | Save the enabled preference and start running event hooks. |
 | `lumiqot service disable hooks` | 120 seconds | Save the disabled preference and stop Hooks and its running commands. |
 | `lumiqot service status hooks --json` | 8 seconds | Report Hooks intent, actual state, and health. |
+| `lumiqot service enable studio` | 60 seconds | Save the enabled preference and wait for both Web Studio sockets. |
+| `lumiqot service disable studio` | 120 seconds | Save the disabled preference and stop Web Studio. |
+| `lumiqot service status studio --json` | 8 seconds | Report Web Studio intent, actual state, and health. |
 | `lumiqot lifecycle drain` | 900 seconds | Close Worker admission and wait for active jobs. Gateway drain returns immediately and leaves traffic flowing until stop. |
 | `lumiqot lifecycle stop` | 120 seconds | Drain and temporarily stop managed services. |
 | `lumiqot lifecycle start` | 60 seconds | Start and resume enabled services and converge disabled services to stopped. |
@@ -1291,3 +1320,49 @@ Check `journalctl --user -u lumiqot-index.service` and
 [Taskdex](https://github.com/lumiqo/taskdex#readme) and
 [Testdex](https://github.com/lumiqo/testdex#readme) documentation.
 
+
+## Web Studio
+
+Web Studio (the browser version of Lumiqot Studio, built from `lumiqot-desktop`) is the `studio` service.
+It is enabled by default and handled like the other package services: `lumiqot service
+{status,start,stop,restart,enable,disable} studio`, `lumiqot lifecycle` (including the stop before an
+update or rollback, and the saved preference), `lumiqot service list`, `lumiqot lifecycle status --json`
+(`services.studio`), and the user journal (`journalctl --user -u lumiqot-studio`). `services.json` lists
+it without Gateway endpoints.
+
+The unit `~/.config/systemd/user/lumiqot-studio.service` starts
+`/opt/lumiqo/environment/current/bin/node` (the Node.js that the Manager provisions) with
+`/opt/lumiqo/distribution/current/libexec/lumiqot/studio/server.cjs`. The server creates two sockets in
+`$XDG_RUNTIME_DIR/lumiqot-studio/`, both private to the user:
+
+| Socket | Used by |
+| --- | --- |
+| `local.sock` | SSH port forward (`lumiqot studio`); no Gateway or login in front of it |
+| `http.sock` | `lumiqot-pwa`, which puts the Gateway login in front of Studio |
+
+It reaches Host through `lumiqot-host.sock`, so it keeps working with Gateway stopped. The service is
+ready when the running server file belongs to the active package and both sockets accept connections.
+The unit only starts while the active package contains `studio/server.cjs`: after a rollback to a
+package without Web Studio the service stays stopped and `service status` shows it. Starting it still
+requires the saved preference, like every other package service.
+
+### Moving from a manual installation
+
+Earlier, Web Studio was installed by hand (WEB.md of `lumiqot-desktop`): a user unit
+`~/.config/systemd/user/lumiqot-studio.service` running `node ~/.local/share/lumiqot-studio/server.cjs`.
+That unit has the same name and the same sockets as the packaged one, so an update migrates it instead
+of leaving two services that fight over them. When the `studio` service starts and finds a unit
+that does not begin with the line `# Managed by the Lumiqot Linux package.` (or a
+`lumiqot-studio.service.d` directory), it
+
+1. stops the manual service and disarms its boot start,
+2. copies the unit file (and drop-ins) to
+   `~/.local/state/lumiqot/studio-migration/<UTC time>/` and removes them from the unit directory,
+3. writes the packaged unit, starts it, and says so on standard error (visible in the update log).
+
+`~/.local/share/lumiqot-studio` is **not** touched and no longer used; remove it when you no longer
+need it. A packaged Studio that is already installed is never migrated again. To go back to the manual
+installation, run `lumiqot service disable studio`, copy the saved unit back and run
+`systemctl --user daemon-reload && systemctl --user enable --now lumiqot-studio.service`. The
+`deploy:studio` task of `lumiqot-project+local` no longer deploys Studio (it still deploys `lumiqot-pwa`);
+deploy Studio with the package (`deploy:linux`, or `bundle:build` and `install.sh`).

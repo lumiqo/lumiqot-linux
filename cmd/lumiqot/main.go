@@ -53,12 +53,12 @@ const usage = `Usage:
   lumiqot kakiko [ARGS...]
   lumiqot linkdex COMMAND [OPTIONS...]
   lumiqot desktop connection --json
-  lumiqot gateway --help
+` + studioUsage + `  lumiqot gateway --help
   lumiqot gateway COMMAND [ARGS...]
   lumiqot gateway worker-webhook register --secret-file FILE --installation ID
   lumiqot lifecycle {drain|stop|start|restart|status} [--timeout SECONDS] [--json]
 ` + hooksUsage + issueUsage + indexUsage + giteaWebUsage + urlUsage + `
-Services: worker, remote, host, sessiondex, gateway, hooks (all enabled by default)
+Services: worker, remote, host, sessiondex, gateway, hooks, studio (all enabled by default)
 Service enable and disable save intent. Service start, stop, restart and lifecycle commands preserve intent.
 Additional services: ollama, gitea, nats (excluded from lifecycle commands).
 Use --json with status or service list.
@@ -140,6 +140,8 @@ func run(args []string) error {
 		return execCLI(path, path, args[1:], os.Environ())
 	case slices.Equal(args, []string{"desktop", "connection", "--json"}):
 		return desktopConnection(os.Stdout)
+	case len(args) > 0 && args[0] == "studio":
+		return studioCommand(args[1:])
 	case len(args) > 0 && args[0] == "gateway":
 		return gatewayCLI(args[1:])
 	case len(args) > 0 && args[0] == "hooks":
