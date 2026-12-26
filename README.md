@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), kakiko, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -33,7 +33,7 @@ Omit trailing Testdex, Runner and Artifactdex pairs in that order to use HEAD
 of the corresponding sibling repositories beside `linkdex`. Pass an explicit commit for
 reproducible releases. `apc`, which builds the Agent Plugin images of Worker profiles,
 comes from `agent-plugin-composer` beside `linkdex` at HEAD; set `LUMIQOT_APC_REPO`
-and `LUMIQOT_APC_REF` to choose another checkout or commit. The existing fallback pins still apply when omitting
+and `LUMIQOT_APC_REF` to choose another checkout or commit. `kakiko` ([lumiqo/kakiko](https://github.com/lumiqo/kakiko)) comes from a `kakiko` checkout beside `linkdex` at HEAD (a commit with the post/search MCP tools and a working `kakiko mcp --author`); set `LUMIQOT_KAKIKO_REPO` and `LUMIQOT_KAKIKO_REF` to override. The build fails if that source lacks them. The existing fallback pins still apply when omitting
 Agent Trail, ghm, Issuedex and the Taskdex/Sessiondex pair in reverse order.
 Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`. The gh/gt launchers and git hooks come from [agent-trail](https://github.com/lumiqo/agent-trail).
 The script archives the dependency commits, builds for Linux amd64 and arm64,
@@ -1036,6 +1036,14 @@ older Git, startup prints a warning and commits are not recorded. To opt out, se
 Earlier releases set the global `core.hooksPath` to
 `/opt/lumiqo/distribution/current/libexec/lumiqot/agent-trail-hooks`. Startup removes
 that value and keeps any other. Rolling back to such a release sets it again.
+
+### kakiko
+
+`kakiko` (a tag-based message board with full-text search) is linked into
+`~/.local/bin` by managed startup and also runs as `lumiqot kakiko`. All CLI commands
+are available; `kakiko mcp --author NAME` serves the post/search MCP tools. MCP
+registration and author names are not configured automatically. See the
+[kakiko README](https://github.com/lumiqo/kakiko).
 
 ### ghm
 
