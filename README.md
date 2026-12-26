@@ -242,6 +242,7 @@ skill is stored at `~/.local/share/lumiqot/skills/lumiqot-docs` and registered
 under `~/.agents/skills/lumiqot-docs`. The [Worker manual](skills/lumiqot-docs/references/worker.md)
 covers issue submission, progress, and `/ai` directives; other references cover
 Python workflows, artifacts, JetStream, and [event hooks](skills/lumiqot-docs/references/hooks.md).
+`lumiqot issue wait` and `lumiqot issue create --wait` block until Worker finishes an issue turn; run them as background commands (see [Wait for an issue turn](skills/lumiqot-docs/references/hooks.md#wait-for-an-issue-turn)).
 
 All files are Go text templates, including files without substitutions. The
 available fields are `.Home` and `.Worker` (`Discovery`, `Repositories`,

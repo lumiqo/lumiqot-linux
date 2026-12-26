@@ -12,6 +12,7 @@
 - Prefer `uv` for Python dependencies and `mise` for language runtime management.
 - Consult `~/.local/share/lumiqot/docs/ENVIRONMENT.md` before installing software globally or modifying shared environment settings, or when checking available tools and versions.
 - Use `gh` for GitHub and `gt` for the private internal Gitea server. `gt` is a `gh`-like Gitea CLI, not the Graphite CLI.
+- To file an issue for Worker and wait for it to finish, run `lumiqot issue create --wait ...` (same arguments as `gh`/`gt issue create`) as a background Bash command; wait for an existing issue with `lumiqot issue wait ISSUE...`. Exit status 0 means done, 2 means Worker needs a reply, 3 failed, 4 timed out.
 {{- with .components }}
 {{- if and .githubCli (eq .githubCli.state "available") .githubCli.value }}
 {{- with .githubCli.value }}

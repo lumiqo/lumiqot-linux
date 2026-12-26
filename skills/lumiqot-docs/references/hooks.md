@@ -72,3 +72,11 @@ systemctl --user status lumiqot-hooks   # shows the NATS connection state
 ```
 
 Service health does not depend on NATS. If hooks do not run, check `hooks list`, the journal, the connection state, and `lumiqot service status nats`, in that order.
+
+## Wait for an issue turn
+
+`lumiqot issue wait ISSUE... [--any] [--timeout DURATION] [--since TIME] [--json]` blocks until Worker publishes `issue.turn_finished` for each issue (all of them, or the first with `--any`). ISSUE is an issue URL (GitHub or the `gt` host), `OWNER/REPO#N`, or `OWNER.gitea/REPO#N`. Each event is printed as one JSON line on stdout and a summary on stderr. `--since` takes an RFC 3339 time or a duration ago; `--timeout` defaults to 6h.
+
+`lumiqot issue create --wait [--timeout DURATION] ARGS...` runs `gh issue create` or `gt issue create` from PATH with the arguments unchanged (so agent-trail records the issue), then waits for the printed issue URL. `-R OWNER.gitea/REPO` or a `gt` host URL selects `gt` (passed as `-R OWNER/REPO`); otherwise `gh`; without `-R` the `origin` remote decides. Run it as a background Bash command to be notified when the turn ends.
+
+Exit status: 0 `implemented`/`answered`; 2 `pending`/`implemented_pending`/`stopped` (reply needed); 3 `failed`/`abandoned`/`invalid`; 4 timeout; 5 unknown result; 1 other errors. With several issues the worst status wins (order 0, 2, 4, 3, 5, 1).
