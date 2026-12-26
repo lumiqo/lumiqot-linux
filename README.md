@@ -48,6 +48,60 @@ under `libexec/lumiqot/thumbnails`. Provision Node.js, FFmpeg, poppler-utils, Bl
 and the matching Chromium headless shell separately on the target as described in
 the Host README. The legacy fallback Host revision predates thumbnails.
 
+## Install on a dedicated Ubuntu machine (`install.sh`)
+
+`install.sh` installs Lumiqot on a plain Ubuntu 24.04 machine (bare metal or a
+VM, amd64 or arm64). The machine should be dedicated to Lumiqot. The installer creates a
+`lumiqo` user with passwordless sudo (full root access) and installs Docker Engine, the
+Manager, the Lumiqot services and their tools. It is not for the managed WSL and Lima
+environments (`/etc/lumiqo/winapp-managed`, `/etc/lumiqo/desktop-managed`), where it
+refuses to run.
+
+Until releases ship Gateway, install from a development bundle, which holds the Manager,
+the Linux package for both architectures, `install.sh` and `SHA256SUMS` (see
+`deploy/build-bundle` in the `lumiqot-project+local` companion). Copy the bundle directory
+to the machine and run:
+
+```sh
+sudo ./install.sh --check  --bundle ./bundle       # checks only
+sudo ./install.sh --bundle ./bundle                # install or update, after a confirmation
+sudo ./install.sh --bundle ./bundle --yes --authorized-key ~/key.pub
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--bundle DIR` | Install from a development bundle. |
+| `--source release` | Install the published release. Not supported yet; it reports an error. |
+| `--check` | Run all checks and change nothing. |
+| `--yes` | Skip the confirmation (and accept the default SSH key choice below). |
+| `--authorized-key FILE` | Add the public keys in `FILE` to `~lumiqo/.ssh/authorized_keys`. |
+
+**Checks.** Before anything changes, the installer lists every problem at once and exits
+with status 1: not root, a managed or WSL environment, not Ubuntu 24.04, no systemd, an
+unsupported architecture, less than 15 GiB free, no outbound access (apt mirror, GitHub, npm,
+Docker and Node.js hosts on port 443), a conflicting Docker (`docker.io`, `docker-compose`,
+`podman-docker`, Ubuntu `containerd`/`runc`, Snap Docker, Docker Desktop), or a bundle file whose
+SHA-256 differs from `SHA256SUMS`. Remove the conflicting Docker first, for example with
+`sudo apt-get remove docker.io` and reboot.
+
+**Steps.** After the confirmation the installer logs to `/var/log/lumiqot-install.log`,
+installs `ca-certificates`, `curl` and `sudo`, creates the user, installs the Manager under
+`/opt/lumiqo/manager`, runs `lumiqo-manager reconcile --apply --environment-only`,
+installs the package with `lumiqo-manager install --archive-version ... --archive-sha256 ...`,
+initializes Gateway with its bundled routes, and shows the service state and the next steps.
+It does not install the Updater, so the build is never replaced by a release. No port is
+opened for the LAN: Gateway listens on the loopback interface only, and SSH is installed only
+when you give it keys.
+
+**Run it again.** Every step is repeatable. If the command fails or is interrupted, run it
+again with the same arguments to continue. With a newer bundle it updates the installation. An
+already installed identical bundle is not reinstalled.
+
+**SSH.** With `--authorized-key FILE`, the keys in `FILE` (public keys only) are added to the
+`lumiqo` user; existing keys are never removed, and `openssh-server` is installed if it is
+missing. Without the option, the installer offers the `authorized_keys` of the user who ran
+`sudo`; `--yes` accepts that offer.
+
 ## Docker closed network
 
 The Linux package installs the standalone `lumiqot-closed` executable under
