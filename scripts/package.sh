@@ -22,36 +22,19 @@ linkdex_repo=$(cd -- "${12}" && pwd)
 linkdex_ref=${13}
 sdk_repo=$(cd -- "${14}" && pwd)
 sdk_ref=${15}
-# Older deploy-linux callers supply only the seven required dependency pairs.
-if [[ $# -ge 17 ]]; then
-    host_repo=$(cd -- "${16}" && pwd)
-    host_ref=${17}
-else
-    host_repo=$(cd -- "$sdk_repo/../lumiqot-host" && pwd)
-    host_ref=79171cff76b20d86da36a3ee8c987b9780e63a6e
-fi
-if [[ $# -ge 21 ]]; then
-    taskdex_repo=$(cd -- "${18}" && pwd)
-    taskdex_ref=${19}
-    sessiondex_repo=$(cd -- "${20}" && pwd)
-    sessiondex_ref=${21}
-else
-    taskdex_repo="$linkdex_repo/../taskdex"
-    taskdex_ref=4f13488e6a2c9c9f49ce48e4e4db8dc9e471a63d
-    sessiondex_repo="$linkdex_repo/../sessiondex"
-    sessiondex_ref=891a0fadb350f31536333dee9239d845640a4144
-fi
-if [[ $# -ge 23 ]]; then
-    issuedex_repo=$(cd -- "${22}" && pwd)
-    issuedex_ref=${23}
-else
-    issuedex_repo="$linkdex_repo/../issuedex"
-    issuedex_ref=34faa53b0a6028ff532759d1f22d8039116b963b
-fi
+# Omitted sources come from HEAD of the checkouts beside the Workflow SDK or linkdex.
+host_repo=$(cd -- "${16:-$sdk_repo/../lumiqot-host}" && pwd)
+host_ref=${17:-HEAD}
+taskdex_repo=$(cd -- "${18:-$linkdex_repo/../taskdex}" && pwd)
+taskdex_ref=${19:-HEAD}
+sessiondex_repo=$(cd -- "${20:-$linkdex_repo/../sessiondex}" && pwd)
+sessiondex_ref=${21:-HEAD}
+issuedex_repo=$(cd -- "${22:-$linkdex_repo/../issuedex}" && pwd)
+issuedex_ref=${23:-HEAD}
 ghm_repo=$(cd -- "${24:-$linkdex_repo/../lumiqo-ghm}" && pwd)
-ghm_ref=${25:-80c2e7ec4fbf53301bb5d27afe157cb8707a708f}
+ghm_ref=${25:-HEAD}
 agent_trail_repo=$(cd -- "${26:-$linkdex_repo/../agent-trail}" && pwd)
-agent_trail_ref=${27:-a11bc46765bd121f115516abb630524cab4cc376}
+agent_trail_ref=${27:-HEAD}
 artifactdex_repo=$(cd -- "${28:-$linkdex_repo/../artifactdex}" && pwd)
 artifactdex_ref=${29:-HEAD}
 runner_repo=$(cd -- "${30:-$linkdex_repo/../lumiqo-runner}" && pwd)

@@ -31,7 +31,7 @@ build machine's architecture. `LUMIQOT_PACKAGE_ARCHES=amd64` builds only that
 architecture. To exercise
 the Taskdex upgrade test, set `LUMIQOT_TEST_TASKDEX_OLD` and
 `LUMIQOT_TEST_TASKDEX_NEW` to absolute paths to executables built from the
-previous pin (`9a45fe54`) and the selected source before running `go test ./...`.
+older revision (`9a45fe54`) and the selected source before running `go test ./...`.
 
 Web Studio comes from `lumiqot-desktop`, a private repository. The pair is the last two
 arguments (`DESKTOP_REPO DESKTOP_COMMIT`, after the optional Diffdex pair); omitted, the build uses `HEAD`
@@ -46,19 +46,16 @@ Build on Linux with Go 1.27 or newer, Python 3.11 or newer (only for the
 archive step), Git, and tar. Taskdex, Testdex, Issuedex and Diffdex are built from
 the given revisions as static Go binaries, like the other Go CLIs, and need no
 Python or PyYAML at run time.
-Use a Host commit with Unix socket support. For older deploy-linux callers that
-omit the Host pair, the build uses commit `79171cff76b20d86da36a3ee8c987b9780e63a6e`
-from a `lumiqot-host` checkout beside the Workflow SDK.
-Omit trailing Testdex, Runner and Artifactdex pairs in that order to use HEAD
-of the corresponding sibling repositories beside `linkdex`. Pass an explicit commit for
+Use a Host commit with Unix socket support.
+Trailing pairs after the Workflow SDK can be omitted. The build then uses HEAD of the
+corresponding local checkout beside `linkdex` (for Host, beside the Workflow SDK) without
+fetching it, so update those checkouts first. Pass an explicit commit for
 reproducible releases. `apc`, which builds the Agent Plugin images of Worker profiles,
 comes from `agent-plugin-composer` beside `linkdex` at HEAD; set `LUMIQOT_APC_REPO`
 and `LUMIQOT_APC_REF` to choose another checkout or commit. `kakiko` ([lumiqo/kakiko](https://github.com/lumiqo/kakiko)) comes from a `kakiko` checkout beside `linkdex` at HEAD (a commit with the post/search MCP tools and a working `kakiko mcp --author NAME --tag TAG`, with repeatable preset tags); set `LUMIQOT_KAKIKO_REPO` and `LUMIQOT_KAKIKO_REF` to override.
 The package builds `adopt` from HEAD of the `adopt` checkout beside `linkdex`.
 Set `LUMIQOT_ADOPT_REPO` and `LUMIQOT_ADOPT_REF` to override the checkout and revision.
-The existing fallback pins still apply when omitting
-Agent Trail, ghm, Issuedex and the Taskdex/Sessiondex pair in reverse order.
-Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`. The gh/gt launchers and git hooks come from [agent-trail](https://github.com/lumiqo/agent-trail).
+Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` or a later compatible commit with `serve` and `/health`. The gh/gt launchers and git hooks come from [agent-trail](https://github.com/lumiqo/agent-trail).
 The script archives the dependency commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
@@ -69,7 +66,7 @@ When selecting a Host revision with thumbnail support, build with Node.js 24 and
 and allow access to the locked npm dependencies. The archive includes the renderer
 under `libexec/lumiqot/thumbnails`. Provision Node.js, FFmpeg, poppler-utils, Blender
 and the matching Chromium headless shell separately on the target as described in
-the Host README. The legacy fallback Host revision predates thumbnails.
+the Host README.
 
 ## Install on a dedicated Ubuntu machine (`install.sh`)
 
