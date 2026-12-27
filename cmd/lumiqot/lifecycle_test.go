@@ -82,3 +82,21 @@ esac
 		t.Fatalf("unexpected stop sequence: %q %v", data, err)
 	}
 }
+
+func TestDrainGivesUpOnSilentWorker(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	systemctl := filepath.Join(dir, "systemctl")
+	if err := os.WriteFile(systemctl, []byte("#!/bin/sh\nprintf 'LoadState=loaded\\nActiveState=active\\nMainPID=0\\n'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	oldSystemctl, oldLimit := userSystemctl, workerSilenceLimit
+	userSystemctl, workerSilenceLimit = systemctl, 300*time.Millisecond
+	t.Cleanup(func() { userSystemctl, workerSilenceLimit = oldSystemctl, oldLimit })
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	err := drainWorker(ctx)
+	if err == nil || ctx.Err() != nil || !strings.Contains(err.Error(), "did not answer") {
+		t.Fatalf("drain = %v", err)
+	}
+}

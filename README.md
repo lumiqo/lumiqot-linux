@@ -25,17 +25,20 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
 ```
 
 Packaging does not check that the selected sources are compatible with each
-other. Use compatible sources, also when overriding the defaults. To exercise
+other. Use compatible sources, also when overriding the defaults. Before
+publishing a release, run `scripts/check-package.sh` on the archive for the
+build machine's architecture. `LUMIQOT_PACKAGE_ARCHES=amd64` builds only that
+architecture. To exercise
 the Taskdex upgrade test, set `LUMIQOT_TEST_TASKDEX_OLD` and
 `LUMIQOT_TEST_TASKDEX_NEW` to absolute paths to executables built from the
 previous pin (`9a45fe54`) and the selected source before running `go test ./...`.
 
 Web Studio comes from `lumiqot-desktop`, a private repository. The pair is the last two
 arguments (`DESKTOP_REPO DESKTOP_COMMIT`, after the optional Diffdex pair); omitted, the build uses `HEAD`
-of a `lumiqot-desktop` checkout beside `linkdex`. The build runs `npm ci` and `npm run build:web` in
+of a `lumiqot-desktop` checkout beside `linkdex`. The build runs `npm ci` and `npm run bundle:web` in
 that checkout's snapshot and ships only the output under `libexec/lumiqot/studio/` (`server.cjs` and
-`public/`), so no source of `lumiqot-desktop` is committed here or packaged. The build fails if the output
-contains a source map. `licenses/studio/` holds the licenses of the npm packages bundled into
+`public/`), so no source of `lumiqot-desktop` is committed here or packaged. Source maps are
+removed from the output. `licenses/studio/` holds the licenses of the npm packages bundled into
 `server.cjs`, and `public/THIRD-PARTY-LICENSES.md` those of the browser bundle. The output is plain
 JavaScript, built once for both architectures; it runs on the Node.js of the Manager's environment.
 
@@ -183,7 +186,7 @@ authentication independently.
 ## Git LFS
 
 On installation and updates, Manager provisions the Ubuntu `git-lfs` package.
-Activation verifies that `git-lfs` runs on the managed user's PATH. The system
+Activation does not verify it. The system
 binary is available to direct Git commands in standard login shells, Remote
 Bash, and managed AI sessions. Worker-managed repositories use the standard
 PATH-based Git LFS filters. [Filter migration and standalone Worker fallback](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/GITEA.md#gt-と通常の-git)
@@ -1296,7 +1299,7 @@ Worker adds that directory, not the rest of `libexec/lumiqot/`, to the agent `PA
 Docker runtimes need the command in the image or mounted by Worker.
 
 `scripts/package.sh` takes the SDK repository and commit after the Linkdex pair and
-refuses to produce a release when that source lacks the command.
+fails to build when that source lacks the command.
 `lumiqot-project` deployment scripts that call it must pass them.
 
 ## Heads indexes

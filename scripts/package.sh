@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# デプロイの中で、検査やテスト、チェック、プロセス起動以外の動作確認などを追加しない
 set -euo pipefail
 export GOWORK=off
 
@@ -127,42 +128,6 @@ copy_source "$host_repo" "$host_ref" "$build_dir/host"
 copy_source "$desktop_repo" "$desktop_ref" "$build_dir/desktop"
 copy_source "$sdk_repo" "$sdk_ref" "$build_dir/sdk"
 
-if [[ ! -f "$build_dir/worker/cmd/lumiqo-result-mcp/main.go" ]]; then
-    echo "Worker source $worker_ref does not provide the lumiqo-result-mcp command" >&2
-    exit 1
-fi
-
-# Agents run workflow-results-check from the Workflow SDK to check a child
-# Issue's output before publication.
-if [[ ! -f "$build_dir/sdk/workflow-results-check/go.mod" ]]; then
-    echo "Workflow SDK source $sdk_ref does not provide workflow-results-check" >&2
-    exit 1
-fi
-
-# Check that the pinned Gateway can validate explicit upstream routes.
-check_dir="$build_dir/check"
-mkdir -p "$check_dir/libexec/lumiqot"
-cat > "$check_dir/gateway.yaml" <<EOF
-version: 1
-routes:
-  - path: /remote-mcp
-    upstream: unix//run/user/1000/lumiqot-remote/mcp.sock
-    rewrite: /mcp
-    auth: bearer
-EOF
-if ! (
-    cd "$build_dir/gateway"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$check_dir/libexec/lumiqot/lumiqo-gateway" . &&
-        "$check_dir/libexec/lumiqot/lumiqo-gateway" drain -config "$check_dir/gateway.yaml" &&
-        XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/libexec/lumiqot/lumiqo-gateway" validate -config "$check_dir/gateway.yaml" &&
-        XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/libexec/lumiqot/lumiqo-gateway" init --bundled-routes -config "$check_dir/bundled-routes.yaml" &&
-        XDG_RUNTIME_DIR=/run/user/1000 "$check_dir/libexec/lumiqot/lumiqo-gateway" validate -config "$check_dir/bundled-routes.yaml" &&
-        grep -qx '  - path_prefix: /lumiqot/host' "$check_dir/bundled-routes.yaml"
-); then
-    echo "Gateway source $gateway_ref does not support the managed drain command or bundled Bearer Remote and Host route setup" >&2
-    exit 1
-fi
-
 copy_module_licenses() (
     target=$1
     license_root=$2
@@ -183,28 +148,18 @@ copy_module_licenses() (
 # Build Web Studio once: the output is plain JavaScript and static files for
 # both architectures. Node.js runs on the target from the Manager's environment.
 studio_dir="$build_dir/studio"
-if ! (
+(
     cd "$build_dir/desktop"
     ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci --include=dev --no-audit --no-fund --loglevel=error
-    npm run build:web
-    node --check web-dist/server.cjs
-); then
-    echo "Desktop source $desktop_ref does not build Web Studio (npm run build:web)" >&2
-    exit 1
-fi
+    npm run bundle:web
+)
 mkdir -p "$studio_dir"
 cp -- "$build_dir/desktop/web-dist/server.cjs" "$studio_dir/server.cjs"
 cp -R -- "$build_dir/desktop/web-dist/public" "$studio_dir/public"
-if [[ ! -f $studio_dir/public/studio-web.html ]]; then
-    echo "Desktop source $desktop_ref: the Web Studio build has no page" >&2
-    exit 1
-fi
 # Source maps would expose the private sources; never ship them.
-if [[ -n $(find "$studio_dir" -name '*.map' -print -quit) ]] ||
-    grep -rIl 'sourceMappingURL=' "$studio_dir" >/dev/null 2>&1; then
-    echo "Desktop source $desktop_ref: the Web Studio build contains source maps" >&2
-    exit 1
-fi
+find "$studio_dir" -name '*.map' -delete
+find "$studio_dir" -type f \( -name '*.js' -o -name '*.cjs' -o -name '*.css' \) \
+    -exec sed -i -E 's@/[/*][#\@] sourceMappingURL=[^[:space:]]*( \*/)?@@' {} +
 # Licenses of the npm packages esbuild bundled into server.cjs. The browser
 # bundle carries its own list in public/THIRD-PARTY-LICENSES.md.
 studio_licenses="$build_dir/studio-licenses"
@@ -215,10 +170,13 @@ while IFS= read -r module; do
     module_dir="$build_dir/desktop/node_modules/$module"
     mkdir -p "$studio_licenses/$module"
     cp -- "$module_dir"/LICEN[CS]E* "$module_dir"/COPYING* "$module_dir"/NOTICE* "$studio_licenses/$module/" 2>/dev/null || true
-    cp -- "$module_dir/package.json" "$studio_licenses/$module/package.json"
+    cp -- "$module_dir/package.json" "$studio_licenses/$module/package.json" || true
 done < "$build_dir/studio-modules"
 
-for arch in amd64 arm64; do
+# LUMIQOT_PACKAGE_ARCHES limits a build to the architectures it needs.
+read -ra arches <<< "${LUMIQOT_PACKAGE_ARCHES:-amd64 arm64}"
+archives=()
+for arch in "${arches[@]}"; do
     name="lumiqot-linux-${version}-linux-${arch}"
     package="$build_dir/$name"
     mkdir -p "$package/bin" "$package/libexec/lumiqot"
@@ -365,8 +323,8 @@ for arch in amd64 arm64; do
         cp -- "/usr/share/doc/golang-${go_root##*/go-}-go/copyright" "$package/licenses/go/"
     fi
     python3 scripts/archive.py "$package" "$version" "$arch" "$output/$name.tar.gz"
+    archives+=("$name.tar.gz")
 done
 
 cd "$output"
-sha256sum "lumiqot-linux-${version}-linux-amd64.tar.gz" \
-    "lumiqot-linux-${version}-linux-arm64.tar.gz" > "lumiqot-linux-${version}-SHA256SUMS"
+sha256sum "${archives[@]}" > "lumiqot-linux-${version}-SHA256SUMS"

@@ -1,3 +1,5 @@
+// デプロイの中で、検査やテスト、チェック、プロセス起動以外の動作確認などを追加しない
+
 package main
 
 import (
@@ -89,40 +91,7 @@ func lifecycle(args []string) error {
 		// Manager activates a new distribution by running lifecycle start as its user.
 		managed := os.Getenv("LUMIQOT_MANAGER_TRANSACTION") == "1"
 		if action == "start" && managed {
-			if err := exec.CommandContext(ctx, "git-lfs", "version").Run(); err != nil {
-				return fmt.Errorf("git-lfs must run on the managed user's PATH: %w", err)
-			}
-			if err := gitidentity.SeedGlobal(ctx); err != nil {
-				return err
-			}
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return err
-			}
-			if err := removeLegacyGitLauncher(home); err != nil {
-				return err
-			}
-			if err := linkHostTools(home, packageRoot); err != nil {
-				return err
-			}
-			if err := enableIndexMaintenance(ctx, home, packageRoot); err != nil {
-				return err
-			}
-			if err := enableAgentTrailHooks(ctx, packageRoot); err != nil {
-				return err
-			}
-			if err := enableAgentTrailRecording(home); err != nil {
-				return err
-			}
-			if err := installAgentsFiles(home); err != nil {
-				return err
-			}
-			if err := installEnvironmentTemplate(home); err != nil {
-				return err
-			}
-			if err := syncBundledSkills(home, packageRoot, true); err != nil {
-				return fmt.Errorf("register bundled skills: %w", err)
-			}
+			prepareManagedStart(ctx)
 		}
 		var result error
 		for _, s := range services {
@@ -156,18 +125,39 @@ func lifecycle(args []string) error {
 		}
 		if result == nil && action == "stop" && managed {
 			home, err := os.UserHomeDir()
+			if err == nil {
+				err = errors.Join(syncBundledSkills(home, packageRoot, false), disableIndexMaintenance(ctx))
+			}
 			if err != nil {
-				return err
-			}
-			if err := syncBundledSkills(home, packageRoot, false); err != nil {
-				return fmt.Errorf("unregister bundled skills: %w", err)
-			}
-			if err := disableIndexMaintenance(ctx); err != nil {
-				return fmt.Errorf("unregister index maintenance: %w", err)
+				fmt.Fprintln(os.Stderr, "warning: unregister host integration:", err)
 			}
 		}
 		return result
 	})
+}
+
+// prepareManagedStart sets up host integration that the services do not need to
+// run. A failed step is reported and must not undo the activation.
+func prepareManagedStart(ctx context.Context) {
+	warn := func(step string, err error) {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "warning: %s: %v\n", step, err)
+		}
+	}
+	warn("seed the Git identity", gitidentity.SeedGlobal(ctx))
+	warn("enable agent-trail hooks", enableAgentTrailHooks(ctx, packageRoot))
+	home, err := os.UserHomeDir()
+	if err != nil {
+		warn("find the home directory", err)
+		return
+	}
+	warn("remove the former Git launcher", removeLegacyGitLauncher(home))
+	warn("link host tools", linkHostTools(home, packageRoot))
+	warn("enable index maintenance", enableIndexMaintenance(ctx, home, packageRoot))
+	warn("enable agent-trail recording", enableAgentTrailRecording(home))
+	warn("install agent instructions", installAgentsFiles(home))
+	warn("install the environment template", installEnvironmentTemplate(home))
+	warn("register bundled skills", syncBundledSkills(home, packageRoot, true))
 }
 
 func mutate(args []string, seconds int, operation func(context.Context) error) error {
@@ -464,9 +454,14 @@ func waitFor(ctx context.Context, check func() (bool, error)) error {
 	}
 }
 
+// workerSilenceLimit ends a drain early when Worker is running but does not
+// answer, since waiting for its jobs would then only use up the deadline.
+var workerSilenceLimit = 5 * time.Minute
+
 func drainWorker(ctx context.Context) error {
 	var lastControlErr error
 	armed := false
+	lastAnswer := time.Now()
 	err := waitFor(ctx, func() (bool, error) {
 		state, err := workerState(ctx)
 		if err != nil {
@@ -481,6 +476,11 @@ func drainWorker(ctx context.Context) error {
 				control, lastControlErr = controlWorker(ctx, http.MethodGet, "status")
 			} else {
 				control, lastControlErr = controlWorker(ctx, http.MethodPost, "drain")
+			}
+			if lastControlErr == nil {
+				lastAnswer = time.Now()
+			} else if time.Since(lastAnswer) >= workerSilenceLimit {
+				return false, fmt.Errorf("Worker did not answer for %s", workerSilenceLimit)
 			}
 			armed = lastControlErr == nil && control.Draining
 			return armed && control.Active == 0, nil
