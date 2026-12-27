@@ -64,6 +64,10 @@ apc_ref=${LUMIQOT_APC_REF:-HEAD}
 # kakiko is the tag-based message board (CLI and MCP).
 kakiko_repo=$(cd -- "${LUMIQOT_KAKIKO_REPO:-$linkdex_repo/../kakiko}" && pwd)
 kakiko_ref=${LUMIQOT_KAKIKO_REF:-HEAD}
+
+# Proposal approval is human-only. Keep adopt out of agent-tools.
+adopt_repo=$(cd -- "${LUMIQOT_ADOPT_REPO:-$linkdex_repo/../adopt}" && pwd)
+adopt_ref=${LUMIQOT_ADOPT_REF:-HEAD}
 # diffdex lives in a private repository. Only a build environment that can read
 # it supplies the checkout (or has it next to linkdex); without one the release
 # is built without diffdex and lumiqot skips its hooks and index maintenance.
@@ -86,7 +90,7 @@ mkdir -p -- "$output"
 output=$(realpath -- "$output")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
-mkdir -p "$build_dir/apc" "$build_dir/kakiko" "$build_dir/testdex" "$build_dir/artifactdex" "$build_dir/taskdex" "$build_dir/sessiondex" "$build_dir/issuedex" "$build_dir/ghm" "$build_dir/agent-trail"
+mkdir -p "$build_dir/apc" "$build_dir/kakiko" "$build_dir/adopt" "$build_dir/testdex" "$build_dir/artifactdex" "$build_dir/taskdex" "$build_dir/sessiondex" "$build_dir/issuedex" "$build_dir/ghm" "$build_dir/agent-trail"
 mkdir -p "$build_dir/worker" "$build_dir/gateway" \
     "$build_dir/remote" "$build_dir/closed" "$build_dir/isolator" "$build_dir/runner" "$build_dir/desktop" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
 copy_source() {
@@ -111,6 +115,7 @@ copy_source "$runner_repo" "$runner_ref" "$build_dir/runner"
 copy_source "$linkdex_repo" "$linkdex_ref" "$build_dir/linkdex"
 copy_source "$apc_repo" "$apc_ref" "$build_dir/apc"
 copy_source "$kakiko_repo" "$kakiko_ref" "$build_dir/kakiko"
+copy_source "$adopt_repo" "$adopt_ref" "$build_dir/adopt"
 copy_source "$artifactdex_repo" "$artifactdex_ref" "$build_dir/artifactdex"
 copy_source "$taskdex_repo" "$taskdex_ref" "$build_dir/taskdex"
 copy_source "$testdex_repo" "$testdex_ref" "$build_dir/testdex"
@@ -239,6 +244,11 @@ for arch in "${arches[@]}"; do
         cd "$build_dir/kakiko"
         go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/kakiko" .
         copy_module_licenses . "$package/licenses/kakiko"
+    )
+    (
+        cd "$build_dir/adopt"
+        go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/adopt" .
+        copy_module_licenses . "$package/licenses/adopt"
     )
     (
         cd "$build_dir/artifactdex"

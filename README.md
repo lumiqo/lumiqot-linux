@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), kakiko, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, Web Studio (the browser build of `lumiqot-desktop`), and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), kakiko, adopt, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, Web Studio (the browser build of `lumiqot-desktop`), and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -53,7 +53,10 @@ Omit trailing Testdex, Runner and Artifactdex pairs in that order to use HEAD
 of the corresponding sibling repositories beside `linkdex`. Pass an explicit commit for
 reproducible releases. `apc`, which builds the Agent Plugin images of Worker profiles,
 comes from `agent-plugin-composer` beside `linkdex` at HEAD; set `LUMIQOT_APC_REPO`
-and `LUMIQOT_APC_REF` to choose another checkout or commit. `kakiko` ([lumiqo/kakiko](https://github.com/lumiqo/kakiko)) comes from a `kakiko` checkout beside `linkdex` at HEAD (a commit with the post/search MCP tools and a working `kakiko mcp --author NAME --tag TAG`, with repeatable preset tags); set `LUMIQOT_KAKIKO_REPO` and `LUMIQOT_KAKIKO_REF` to override. The existing fallback pins still apply when omitting
+and `LUMIQOT_APC_REF` to choose another checkout or commit. `kakiko` ([lumiqo/kakiko](https://github.com/lumiqo/kakiko)) comes from a `kakiko` checkout beside `linkdex` at HEAD (a commit with the post/search MCP tools and a working `kakiko mcp --author NAME --tag TAG`, with repeatable preset tags); set `LUMIQOT_KAKIKO_REPO` and `LUMIQOT_KAKIKO_REF` to override.
+The package builds `adopt` from HEAD of the `adopt` checkout beside `linkdex`.
+Set `LUMIQOT_ADOPT_REPO` and `LUMIQOT_ADOPT_REF` to override the checkout and revision.
+The existing fallback pins still apply when omitting
 Agent Trail, ghm, Issuedex and the Taskdex/Sessiondex pair in reverse order.
 Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`. The gh/gt launchers and git hooks come from [agent-trail](https://github.com/lumiqo/agent-trail).
 The script archives the dependency commits, builds for Linux amd64 and arm64,
@@ -1153,6 +1156,18 @@ older Git, startup prints a warning and commits are not recorded. To opt out, se
 Earlier releases set the global `core.hooksPath` to
 `/opt/lumiqo/distribution/current/libexec/lumiqot/agent-trail-hooks`. Startup removes
 that value and keeps any other. Rolling back to such a release sets it again.
+
+### adopt
+
+Managed startup links `adopt` into `~/.local/bin` so Studio and Desktop can
+offer **Approve** on proposals. Running `lumiqot adopt <proposal-issue-url>`
+files the issues described in the proposal and marks the proposal complete.
+Use `--dry-run` to preview the issues. Approval is a human decision, so the
+package excludes `adopt` from `agent-tools/`.
+
+Configure the `allow_repos` allowlist in `~/.config/lumiqot/adopt.json` and
+authenticate `gh` for GitHub or `gt` for Gitea as needed. See the
+[adopt README](https://github.com/lumiqo/adopt#readme) for details.
 
 ### kakiko
 
