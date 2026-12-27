@@ -24,10 +24,8 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/lumiqot-desktop DESKTOP_COMMIT
 ```
 
-Packaging checks the selected Worker's help for `-mode archived-repositories`
-and the GitHub mirror flag `-include-archived`. It also checks query help for
-`--include-archived` in Artifactdex, Taskdex, Testdex, Issuedex and any bundled
-Diffdex. Use compatible sources even when overriding the defaults. To exercise
+Packaging does not check that the selected sources are compatible with each
+other. Use compatible sources, also when overriding the defaults. To exercise
 the Taskdex upgrade test, set `LUMIQOT_TEST_TASKDEX_OLD` and
 `LUMIQOT_TEST_TASKDEX_NEW` to absolute paths to executables built from the
 previous pin (`9a45fe54`) and the selected source before running `go test ./...`.
@@ -52,7 +50,7 @@ Omit trailing Testdex, Runner and Artifactdex pairs in that order to use HEAD
 of the corresponding sibling repositories beside `linkdex`. Pass an explicit commit for
 reproducible releases. `apc`, which builds the Agent Plugin images of Worker profiles,
 comes from `agent-plugin-composer` beside `linkdex` at HEAD; set `LUMIQOT_APC_REPO`
-and `LUMIQOT_APC_REF` to choose another checkout or commit. `kakiko` ([lumiqo/kakiko](https://github.com/lumiqo/kakiko)) comes from a `kakiko` checkout beside `linkdex` at HEAD (a commit with the post/search MCP tools and a working `kakiko mcp --author NAME --tag TAG`, with repeatable preset tags); set `LUMIQOT_KAKIKO_REPO` and `LUMIQOT_KAKIKO_REF` to override. The build fails if that source lacks them; it starts `mcp` with two `--tag` options, posts once and checks that the author and both tags are stored. The existing fallback pins still apply when omitting
+and `LUMIQOT_APC_REF` to choose another checkout or commit. `kakiko` ([lumiqo/kakiko](https://github.com/lumiqo/kakiko)) comes from a `kakiko` checkout beside `linkdex` at HEAD (a commit with the post/search MCP tools and a working `kakiko mcp --author NAME --tag TAG`, with repeatable preset tags); set `LUMIQOT_KAKIKO_REPO` and `LUMIQOT_KAKIKO_REF` to override. The existing fallback pins still apply when omitting
 Agent Trail, ghm, Issuedex and the Taskdex/Sessiondex pair in reverse order.
 Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` (the fallback) or a compatible commit with `serve` and `/health`. The gh/gt launchers and git hooks come from [agent-trail](https://github.com/lumiqo/agent-trail).
 The script archives the dependency commits, builds for Linux amd64 and arm64,
@@ -1279,12 +1277,8 @@ The package also copies `linkdex`, `lumiqo-result-mcp` and `kakiko` into `libexe
 Rebuild the image after upgrading so Docker jobs can run `linkdex sync` inside it.
 
 Worker and Linkdex are installed and replaced together in one archive, so an update can
-never leave a Worker that expects `sync` with an older Linkdex. `scripts/package.sh` also
-enforces compatibility at build time: it builds the pinned Linkdex source and refuses to
-produce a release unless its help lists `install`, `sync` and the options Worker passes
-(`--member`, `--target`, `--require-tracked`, `--porcelain`, `--timeout`, `--skip-lang`).
-It does not run Worker against Linkdex; that is covered by the Worker's tests with a real
-Linkdex build.
+never leave a Worker that expects `sync` with an older Linkdex. `scripts/package.sh` does
+not check their compatibility; that is covered by the Worker's tests with a real Linkdex build.
 
 `package.sh` takes two more arguments (Linkdex repository and commit), after the Isolator
 pair. `lumiqot-project` deployment scripts that call it must pass them; `deploy-linux`
@@ -1302,8 +1296,7 @@ Worker adds that directory, not the rest of `libexec/lumiqot/`, to the agent `PA
 Docker runtimes need the command in the image or mounted by Worker.
 
 `scripts/package.sh` takes the SDK repository and commit after the Linkdex pair and
-refuses to produce a release when that source lacks the command or its `--json`,
-`--definition`, `--no-definition` options and `LUMIQO_ARTIFACT_*` defaults.
+refuses to produce a release when that source lacks the command.
 `lumiqot-project` deployment scripts that call it must pass them.
 
 ## Heads indexes
@@ -1333,8 +1326,7 @@ Managed lifecycle start links the CLIs into `~/.local/bin` and:
   only when the release contains it. Its source is a private repository, so
   `scripts/package.sh` takes optional `DIFFDEX_REPO DIFFDEX_COMMIT` after the Testdex pair
   (or uses a `diffdex` checkout next to Linkdex) and is run only by a build environment with
-  read access. It builds the static `diffdex` binary (plus its module and own license files)
-  after checking `index rebuild|reconcile|update --event`; source and
+  read access. It builds the static `diffdex` binary (plus its module and own license files); source and
   credentials never enter the archive or logs. A build without the checkout still succeeds
   and omits Diffdex: no `~/.local/bin/diffdex` link, no hooks, no maintenance, and the other
   CLIs are unaffected. Updating to a release that contains it installs hooks and builds

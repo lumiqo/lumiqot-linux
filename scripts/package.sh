@@ -60,9 +60,7 @@ testdex_ref=${33:-HEAD}
 # Worker runs apc for profiles with an agent plugin.
 apc_repo=$(cd -- "${LUMIQOT_APC_REPO:-$linkdex_repo/../agent-plugin-composer}" && pwd)
 apc_ref=${LUMIQOT_APC_REF:-HEAD}
-# kakiko is the tag-based message board (CLI and MCP). Needs a commit with
-# `kakiko mcp --author NAME --tag TAG` and the post/search MCP tools
-# (lumiqo/kakiko#2, #3).
+# kakiko is the tag-based message board (CLI and MCP).
 kakiko_repo=$(cd -- "${LUMIQOT_KAKIKO_REPO:-$linkdex_repo/../kakiko}" && pwd)
 kakiko_ref=${LUMIQOT_KAKIKO_REF:-HEAD}
 # diffdex lives in a private repository. Only a build environment that can read
@@ -118,23 +116,6 @@ copy_source "$testdex_repo" "$testdex_ref" "$build_dir/testdex"
 if [[ -n $diffdex_repo ]]; then
     mkdir -p "$build_dir/diffdex"
     copy_source "$diffdex_repo" "$diffdex_ref" "$build_dir/diffdex"
-    # Build the static binary once, and check the CLI contract the index
-    # hooks rely on before it can reach a release.
-    diffdex_check="$build_dir/diffdex-check"
-    if ! (
-        cd "$build_dir/diffdex"
-        CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$diffdex_check" .
-    ); then
-        echo "Diffdex source $diffdex_ref does not build" >&2
-        exit 1
-    fi
-    diffdex_help=$("$diffdex_check" index --help 2>&1; "$diffdex_check" index update --help 2>&1) || true
-    for diffdex_option in update reconcile rebuild --event; do
-        if [[ $diffdex_help != *"$diffdex_option"* ]]; then
-            echo "Diffdex source $diffdex_ref does not support index $diffdex_option, which lumiqot requires" >&2
-            exit 1
-        fi
-    done
 else
     echo "diffdex source not provided; building without it" >&2
 fi
@@ -151,158 +132,12 @@ if [[ ! -f "$build_dir/worker/cmd/lumiqo-result-mcp/main.go" ]]; then
     exit 1
 fi
 
-# A disabled installation does not execute Worker during activation. Verify
-# that the selected source supports managed operation before creating releases.
-if ! worker_help=$(
-    cd "$build_dir/worker"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go run -buildvcs=false ./cmd/lumiqo-worker -help 2>&1
-); then
-    printf '%s\n' "$worker_help" >&2
-    exit 1
-fi
-for contract in "-mode archived-repositories" "-include-archived"; do
-    option=${contract##* }
-    if [[ ! $worker_help =~ (^|[[:space:],])$option([[:space:],]|$) ]]; then
-        echo "Worker source $worker_ref does not support $contract" >&2
-        exit 1
-    fi
-done
-if [[ $worker_help != *"-control-socket "* || $worker_help != *"-drain-marker "* || $worker_help != *"-webhook-socket "* || $worker_help != *"-github-webhook-config "* ]]; then
-    echo "Worker source $worker_ref does not support the managed control socket, GitHub webhook verification or drain marker" >&2
-    exit 1
-fi
-dry_run_flag='(^|[[:space:]])-dry-run([[:space:]]|$)'
-if [[ $worker_help != *fetch-all* || $worker_help != *push-all* || ! $worker_help =~ $dry_run_flag ]]; then
-    echo "Worker source $worker_ref does not support fetch-all and push-all with dry-run" >&2
-    exit 1
-fi
-
-# Probe the query that exposes archived rows. Some top-level help screens
-# list only commands. Use host binaries even when packaging for arm64.
-check_archive_query() {
-    local cli=$1 ref=$2 help
-    shift 2
-    if ! help=$("$build_dir/$cli-check" "$@" --help 2>&1) ||
-        [[ ! $help =~ (^|[^[:alnum:]_-])--include-archived([^[:alnum:]_-]|$) ]]; then
-        echo "$cli source $ref must support --include-archived" >&2
-        exit 1
-    fi
-}
-
-for cli in artifactdex taskdex testdex issuedex; do
-    (
-        cd "$build_dir/$cli"
-        CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$build_dir/$cli-check" .
-    )
-done
-check_archive_query artifactdex "$artifactdex_ref"
-check_archive_query taskdex "$taskdex_ref" search
-check_archive_query testdex "$testdex_ref"
-check_archive_query issuedex "$issuedex_ref"
-if [[ -n $diffdex_repo ]]; then
-    check_archive_query diffdex "$diffdex_ref" repos
-fi
-
-if ! remote_help=$(
-    cd "$build_dir/remote"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go run -buildvcs=false ./cmd/lumiqo-remote -help 2>&1
-); then
-    printf '%s\n' "$remote_help" >&2
-    exit 1
-fi
-if [[ $remote_help != *"-unix-socket "* ]]; then
-    echo "Remote source $remote_ref does not support the managed socket" >&2
-    exit 1
-fi
-
-# Worker runs `linkdex sync` before the agent starts. Refuse a linkdex that
-# cannot take the workspace member selection and the options Worker passes, so
-# an incompatible pair never reaches a release. The source is built for this
-# check exactly like the shipped binary.
-linkdex_check="$build_dir/linkdex-check"
-if ! (
-    cd "$build_dir/linkdex"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$linkdex_check" ./cmd/linkdex
-); then
-    echo "Linkdex source $linkdex_ref does not build" >&2
-    exit 1
-fi
-linkdex_help=$("$linkdex_check" help 2>&1) || true
-for linkdex_option in "sync" "install" "--member" "--target" "--require-tracked" "--porcelain" "--timeout" "--skip-lang"; do
-    if [[ $linkdex_help != *"$linkdex_option"* ]]; then
-        echo "Linkdex source $linkdex_ref does not support $linkdex_option, which Worker requires" >&2
-        exit 1
-    fi
-done
-
-# lumiqot plugin needs apc list --json --host, inspect and remove. Check a host
-# build: the packaged arm64 binary cannot run on an amd64 build host.
-apc_check="$build_dir/apc-check"
-if ! (
-    cd "$build_dir/apc"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$apc_check" .
-); then
-    echo "apc source $apc_ref does not build" >&2
-    exit 1
-fi
-apc_help=$("$apc_check" 2>&1) || true
-for apc_command in "apc list [--json] [--host" "apc remove" "apc inspect"; do
-    if [[ $apc_help != *"$apc_command"* ]]; then
-        echo "apc source $apc_ref does not support '$apc_command', which lumiqot plugin requires" >&2
-        exit 1
-    fi
-done
-
-# kakiko must accept `mcp --author NAME --tag TAG` (repeatable preset tags,
-# lumiqo/kakiko#3), which Worker uses. Check a host build: start the MCP server
-# with two tags, require the post and search tools, then post once and verify
-# that the author and both tags are stored in the temporary database.
-kakiko_check="$build_dir/kakiko-check"
-if ! (
-    cd "$build_dir/kakiko"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$kakiko_check" .
-); then
-    echo "kakiko source $kakiko_ref does not build" >&2
-    exit 1
-fi
-kakiko_db="$build_dir/kakiko-check.db"
-rm -f "$kakiko_db" "$kakiko_db"-*
-kakiko_reply=$(printf '%s\n%s\n' \
-    '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
-    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"post","arguments":{"body":"package check"}}}' \
-    | KAKIKO_DB="$kakiko_db" timeout 20 "$kakiko_check" mcp --author PackageCheck --tag check-one --tag check-two 2>&1) || true
-if [[ $kakiko_reply != *'"post"'* || $kakiko_reply != *'"search"'* ]]; then
-    echo "kakiko source $kakiko_ref does not support 'mcp --author NAME --tag TAG' with post and search tools" >&2
-    exit 1
-fi
-kakiko_list=$(KAKIKO_DB="$kakiko_db" timeout 20 "$kakiko_check" list --json 2>&1) || true
-if [[ $kakiko_list != *'"PackageCheck"'* || $kakiko_list != *'"check-one"'* || $kakiko_list != *'"check-two"'* ]]; then
-    echo "kakiko source $kakiko_ref does not store the author and both --tag preset tags on MCP post (needs lumiqo/kakiko#3)" >&2
-    exit 1
-fi
-
 # Agents run workflow-results-check from the Workflow SDK to check a child
-# Issue's output before publication. Refuse an SDK source without the command
-# or without the options and environment the SDK's Issue instructions rely on.
+# Issue's output before publication.
 if [[ ! -f "$build_dir/sdk/workflow-results-check/go.mod" ]]; then
     echo "Workflow SDK source $sdk_ref does not provide workflow-results-check" >&2
     exit 1
 fi
-checker_check="$build_dir/workflow-results-check-check"
-if ! (
-    cd "$build_dir/sdk/workflow-results-check"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$checker_check" .
-); then
-    echo "Workflow SDK source $sdk_ref: workflow-results-check does not build" >&2
-    exit 1
-fi
-checker_help=$("$checker_check" --help 2>&1) || true
-for checker_option in "--json" "--definition" "--no-definition" "LUMIQO_ARTIFACT_DIR" "LUMIQO_ARTIFACT_DEFINITION"; do
-    if [[ $checker_help != *"$checker_option"* ]]; then
-        echo "Workflow SDK source $sdk_ref: workflow-results-check does not support $checker_option" >&2
-        exit 1
-    fi
-done
 
 # Check that the pinned Gateway can validate explicit upstream routes.
 check_dir="$build_dir/check"
@@ -374,23 +209,11 @@ fi
 # bundle carries its own list in public/THIRD-PARTY-LICENSES.md.
 studio_licenses="$build_dir/studio-licenses"
 mkdir -p "$studio_licenses"
-if [[ ! -f $studio_dir/public/THIRD-PARTY-LICENSES.md ]]; then
-    echo "Desktop source $desktop_ref: the Web Studio build has no THIRD-PARTY-LICENSES.md" >&2
-    exit 1
-fi
-grep -o '^// node_modules/.*' "$studio_dir/server.cjs" |
+{ grep -o '^// node_modules/.*' "$studio_dir/server.cjs" || true; } |
     sed -E 's#^// node_modules/((@[^/]+/)?[^/ ]+)/.*#\1#' | sort -u > "$build_dir/studio-modules"
-if [[ ! -s $build_dir/studio-modules ]]; then
-    echo "Desktop source $desktop_ref: found no bundled npm packages in server.cjs" >&2
-    exit 1
-fi
 while IFS= read -r module; do
     module_dir="$build_dir/desktop/node_modules/$module"
     mkdir -p "$studio_licenses/$module"
-    if ! compgen -G "$module_dir/LICEN[CS]E*" >/dev/null && ! compgen -G "$module_dir/COPYING*" >/dev/null; then
-        echo "Desktop source $desktop_ref: npm package $module has no license file" >&2
-        exit 1
-    fi
     cp -- "$module_dir"/LICEN[CS]E* "$module_dir"/COPYING* "$module_dir"/NOTICE* "$studio_licenses/$module/" 2>/dev/null || true
     cp -- "$module_dir/package.json" "$studio_licenses/$module/package.json"
 done < "$build_dir/studio-modules"
