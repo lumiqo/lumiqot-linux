@@ -61,6 +61,8 @@ Managed lifecycle start registers `lumiqot-artifactdex-index`, `lumiqot-taskdex-
 
 Hooks only apply single events. `lumiqot-index.timer` runs `lumiqot index maintain` out of band, a minute after each start and every 30 minutes after that. It runs `index rebuild` for a CLI the first time and whenever the CLI executable changed, and `index reconcile` otherwise, which repairs missed events. Nothing is written while heads hold no checkouts, and a CLI without `index` support, or diffdex in a release built without it, is skipped, so an index is never replaced by an empty one. A repository whose Git LFS content is not yet expanded is retried on the next run. Stamps live in `${XDG_STATE_HOME:-~/.local/state}/lumiqot/index/`; `lumiqot index maintain --rebuild` forces a rebuild. Heads and index locations follow `heads_path` in `worker.json` and each CLI's environment variables. After artifactdex's first successful build, the former per-minute `lumiqot-artifactdex.timer` scan is removed.
 
+For `repository.removed` with `reason: archived`, the index hooks keep collected rows and hide them from default queries. Managed hooks and maintenance use the bundled Worker and its configuration for archive lookups. If an event was missed, run `lumiqot index maintain`. Rebuilds after a CLI upgrade or with `--rebuild` carry archived rows forward from the existing index. Keep the database when troubleshooting because absent heads cannot be rescanned.
+
 Heads are read-only. LFS files in them are hard links shared with the Worker's caches, so never write to or chmod them. Read analysis output through the CLIs, and edit in `~/repos`.
 
 ## Operation

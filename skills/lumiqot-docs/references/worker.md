@@ -21,6 +21,20 @@ Managed Gitea is disabled in this environment.
 
 Attach exactly one label matching a configured Profile name, including case. Check `lumiqot profile list` before submitting. The examples below assume a Profile named `codex`. The Profile selects the harness and provider. Worker saves the execution settings at acceptance. Changing labels later does not switch providers.
 
+## Archived repositories
+
+Worker reports archive status offline with `-mode archived-repositories`. The following queries include archived repositories that are hidden by default. Issuedex requires `--state` or `--since`. Including a repository in search results does not enable task or test execution on an archived checkout.
+
+```sh
+lumiqot artifactdex list --include-archived
+lumiqot taskdex search --include-archived
+lumiqot testdex list --include-archived
+lumiqot diffdex repos --include-archived  # when bundled
+lumiqot issuedex --state all --include-archived
+```
+
+The bundled `ghm` automatically passes `-include-archived` to Worker's GitHub mirror. Its launcher uses the bundled Worker and `~/.config/lumiqot/worker.json` unless overridden by `GHM_WORKER` and `GHM_CONFIG`.
+
 ## Submitting issues and checking progress
 
 Describe the goal, scope, and completion criteria in the body. Put execution settings on separate top-level lines. Save the contents of this example as `issue.md`:

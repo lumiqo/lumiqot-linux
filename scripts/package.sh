@@ -36,7 +36,7 @@ if [[ $# -ge 21 ]]; then
     sessiondex_ref=${21}
 else
     taskdex_repo="$linkdex_repo/../taskdex"
-    taskdex_ref=9a45fe54a6707c2dd205a18cda8a232e7bd16cd0
+    taskdex_ref=4f13488e6a2c9c9f49ce48e4e4db8dc9e471a63d
     sessiondex_repo="$linkdex_repo/../sessiondex"
     sessiondex_ref=891a0fadb350f31536333dee9239d845640a4144
 fi
@@ -45,10 +45,10 @@ if [[ $# -ge 23 ]]; then
     issuedex_ref=${23}
 else
     issuedex_repo="$linkdex_repo/../issuedex"
-    issuedex_ref=fa822a9029e6d9063dfc570898d0eb653a2b3c7a
+    issuedex_ref=34faa53b0a6028ff532759d1f22d8039116b963b
 fi
 ghm_repo=$(cd -- "${24:-$linkdex_repo/../lumiqo-ghm}" && pwd)
-ghm_ref=${25:-e7a7e71db99cc367fcbf635522514d6235ce6973}
+ghm_ref=${25:-80c2e7ec4fbf53301bb5d27afe157cb8707a708f}
 agent_trail_repo=$(cd -- "${26:-$linkdex_repo/../agent-trail}" && pwd)
 agent_trail_ref=${27:-a11bc46765bd121f115516abb630524cab4cc376}
 artifactdex_repo=$(cd -- "${28:-$linkdex_repo/../artifactdex}" && pwd)
@@ -160,6 +160,13 @@ if ! worker_help=$(
     printf '%s\n' "$worker_help" >&2
     exit 1
 fi
+for contract in "-mode archived-repositories" "-include-archived"; do
+    option=${contract##* }
+    if [[ ! $worker_help =~ (^|[[:space:],])$option([[:space:],]|$) ]]; then
+        echo "Worker source $worker_ref does not support $contract" >&2
+        exit 1
+    fi
+done
 if [[ $worker_help != *"-control-socket "* || $worker_help != *"-drain-marker "* || $worker_help != *"-webhook-socket "* || $worker_help != *"-github-webhook-config "* ]]; then
     echo "Worker source $worker_ref does not support the managed control socket, GitHub webhook verification or drain marker" >&2
     exit 1
@@ -168,6 +175,32 @@ dry_run_flag='(^|[[:space:]])-dry-run([[:space:]]|$)'
 if [[ $worker_help != *fetch-all* || $worker_help != *push-all* || ! $worker_help =~ $dry_run_flag ]]; then
     echo "Worker source $worker_ref does not support fetch-all and push-all with dry-run" >&2
     exit 1
+fi
+
+# Probe the query that exposes archived rows. Some top-level help screens
+# list only commands. Use host binaries even when packaging for arm64.
+check_archive_query() {
+    local cli=$1 ref=$2 help
+    shift 2
+    if ! help=$("$build_dir/$cli-check" "$@" --help 2>&1) ||
+        [[ ! $help =~ (^|[^[:alnum:]_-])--include-archived([^[:alnum:]_-]|$) ]]; then
+        echo "$cli source $ref must support --include-archived" >&2
+        exit 1
+    fi
+}
+
+for cli in artifactdex taskdex testdex issuedex; do
+    (
+        cd "$build_dir/$cli"
+        CGO_ENABLED=0 GOOS=linux GOARCH="$(go env GOHOSTARCH)" go build -buildvcs=false -o "$build_dir/$cli-check" .
+    )
+done
+check_archive_query artifactdex "$artifactdex_ref"
+check_archive_query taskdex "$taskdex_ref" search
+check_archive_query testdex "$testdex_ref"
+check_archive_query issuedex "$issuedex_ref"
+if [[ -n $diffdex_repo ]]; then
+    check_archive_query diffdex "$diffdex_ref" repos
 fi
 
 if ! remote_help=$(

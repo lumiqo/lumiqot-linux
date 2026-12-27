@@ -24,6 +24,14 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/lumiqot-desktop DESKTOP_COMMIT
 ```
 
+Packaging checks the selected Worker's help for `-mode archived-repositories`
+and the GitHub mirror flag `-include-archived`. It also checks query help for
+`--include-archived` in Artifactdex, Taskdex, Testdex, Issuedex and any bundled
+Diffdex. Use compatible sources even when overriding the defaults. To exercise
+the Taskdex upgrade test, set `LUMIQOT_TEST_TASKDEX_OLD` and
+`LUMIQOT_TEST_TASKDEX_NEW` to absolute paths to executables built from the
+previous pin (`9a45fe54`) and the selected source before running `go test ./...`.
+
 Web Studio comes from `lumiqot-desktop`, a private repository. The pair is the last two
 arguments (`DESKTOP_REPO DESKTOP_COMMIT`, after the optional Diffdex pair); omitted, the build uses `HEAD`
 of a `lumiqot-desktop` checkout beside `linkdex`. The build runs `npm ci` and `npm run build:web` in
@@ -1059,7 +1067,7 @@ long jobs into a systemd user unit. It uses the bundled Worker and Linkdex for
 `ask`, which also requires `pi`. A running `start` job keeps the binary it was
 started with when the package is updated.
 
-## Taskdex, Testdex, Sessiondex, Issuedex, and ghm
+## Bundled dex CLIs and ghm
 
 Run the bundled tools from any directory with the same arguments and environment
 as their standalone commands. Taskdex, Testdex, Issuedex and Sessiondex are static binaries and need no
@@ -1080,6 +1088,26 @@ lumiqot issuedex --peek --json
 
 Managed startup creates `~/.local/bin/testdex` if the path is free. If you
 already have a standalone installation, use `lumiqot testdex` to select the bundled version.
+
+### Archived repositories
+
+These queries hide archived repositories by default. Add `--include-archived`
+to see retained data. Issuedex accepts the flag with `--state` or `--since`.
+
+```sh
+lumiqot artifactdex list --include-archived
+lumiqot taskdex search --include-archived
+lumiqot testdex list --include-archived
+lumiqot diffdex repos --include-archived  # when bundled
+lumiqot issuedex --state all --include-archived
+```
+
+When Worker emits `repository.removed` with `reason: archived`, the heads
+indexes retain collected rows even after the checkout disappears. The managed
+hooks and index service use the bundled Worker and its configuration to read
+archive status offline. Normal maintenance repairs missed events. CLI upgrades
+and forced rebuilds preserve archived rows from the existing index, so keep
+the index when upgrading. Missing checkouts cannot supply lost rows.
 
 ### agent-trail gh/gt/mise/just launchers and git hooks
 
@@ -1138,6 +1166,7 @@ registration and author names are not configured automatically. See the
 ### ghm
 
 Run `ghm issue list` or `lumiqot ghm issue list` to query the local GitHub mirror.
+ghm automatically includes archived repositories in mirror queries.
 The launcher defaults to the bundled Worker and `~/.config/lumiqot/worker.json`.
 Set `GHM_WORKER` or `GHM_CONFIG` to override them. Set `GHM_USER` for `@me`
 and for `ghm repo list` without an owner. See the [ghm guide](https://github.com/lumiqo/lumiqo-ghm).

@@ -61,11 +61,26 @@ func indexHookName(dex string) string { return "lumiqot-" + dex + "-index" }
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-func indexHookScript(cliDir, dex string) []byte {
+// The CLIs use different overrides for the same offline Worker query.
+func indexWorkerEnv(cliDir, dex, config string) []string {
+	workerKey, configKey := "GHM_WORKER", "GHM_CONFIG"
+	if dex != "artifactdex" {
+		workerKey = strings.ToUpper(dex) + "_WORKER"
+		configKey = workerKey + "_CONFIG"
+	}
+	return []string{workerKey + "=" + filepath.Join(cliDir, "lumiqo-worker"), configKey + "=" + config}
+}
+
+func indexHookScript(cliDir, dex, config string) []byte {
+	var exports strings.Builder
+	for _, entry := range indexWorkerEnv(cliDir, dex, config) {
+		key, value, _ := strings.Cut(entry, "=")
+		fmt.Fprintf(&exports, "export %s=%s\n", key, shellQuote(value))
+	}
 	return []byte("#!/bin/sh\n" + indexHookMarker + ": installed by lumiqot lifecycle start; it is replaced and removed automatically.\n" +
 		"# Add your own hook under a different name instead of editing this file.\n" +
 		"# The event JSON stays on stdin; a nonzero exit makes the hooks service retry.\n" +
-		"exec " + shellQuote(filepath.Join(cliDir, dex)) + " index update --event\n")
+		exports.String() + "exec " + shellQuote(filepath.Join(cliDir, dex)) + " index update --event\n")
 }
 
 func isManagedIndexHook(path string) (bool, error) {
@@ -95,7 +110,7 @@ func installIndexHooks(root, cliDir string, warn io.Writer) error {
 		}
 		for _, dex := range indexDexes {
 			path := filepath.Join(dir, indexHookName(dex))
-			want := indexHookScript(cliDir, dex)
+			want := indexHookScript(cliDir, dex, filepath.Join(filepath.Dir(root), "worker.json"))
 			managed, err := isManagedIndexHook(path)
 			if indexOptional(dex) && !cliInstalled(cliDir, dex) {
 				// An older release without the CLI must not leave a hook that fails forever.
@@ -272,19 +287,23 @@ func fileDigest(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// indexHeadsPath resolves the heads directory like the CLIs do: heads_path of
-// the Worker configuration, the heads directory next to state_dir, then
-// ~/.local/share/lumiqot/heads.
-func indexHeadsPath(home string) string {
+func indexWorkerConfig(home string) string {
 	config := os.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(config) {
 		config = filepath.Join(home, ".config")
 	}
+	return filepath.Join(config, "lumiqot", "worker.json")
+}
+
+// indexHeadsPath resolves the heads directory like the CLIs do: heads_path of
+// the Worker configuration, the heads directory next to state_dir, then
+// ~/.local/share/lumiqot/heads.
+func indexHeadsPath(home string) string {
 	var settings struct {
 		HeadsPath string `json:"heads_path"`
 		StateDir  string `json:"state_dir"`
 	}
-	if data, err := os.ReadFile(filepath.Join(config, "lumiqot", "worker.json")); err == nil {
+	if data, err := os.ReadFile(indexWorkerConfig(home)); err == nil {
 		_ = json.Unmarshal(data, &settings)
 	}
 	switch {
@@ -365,6 +384,7 @@ func (m indexMaintainer) run(ctx context.Context, timeout time.Duration, cli str
 	cmd := exec.CommandContext(ctx, cli, args...)
 	cmd.Stdout, cmd.Stderr = m.out, m.out
 	cmd.Dir = m.home
+	cmd.Env = append(cmd.Environ(), indexWorkerEnv(m.cliDir, filepath.Base(cli), indexWorkerConfig(m.home))...)
 	cmd.WaitDelay = 10 * time.Second
 	return cmd.Run()
 }

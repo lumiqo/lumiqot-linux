@@ -5,7 +5,7 @@ Description=Build and repair the heads indexes of Artifactdex, Taskdex, Testdex 
 Type=oneshot
 WorkingDirectory=%h
 Environment=HOME=%h
-Environment=PATH=/opt/lumiqo/environment/current/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PATH=/opt/lumiqo/distribution/current/libexec/lumiqot:/opt/lumiqo/environment/current/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=3h
