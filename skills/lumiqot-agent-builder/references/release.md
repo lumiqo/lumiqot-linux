@@ -61,4 +61,4 @@ lumiqot plugin remove --dry-run IMAGE --json
 lumiqot plugin remove IMAGE --json
 ```
 
-Close the test Issues before removing the `-dev` Profile. When deleting temporary repositories, also look for the `<repo>+local` siblings that Worker may have created for them. `lumiqot plugin remove` refuses images that Profiles or unfinished Issues use; do not override that with `--force`. Keep the previous release image until the new one has proved itself, since updating the Profile back to it is the rollback.
+Close the test Issues before removing the `-dev` Profile. Deleting a temporary repository leaves the `+local` sibling that Worker created for it. On the managed Gitea it is stored under another owner and name, such as `OWNER.local/gitea.REPO.local`. Report what remains and delete it only with the user's agreement. `lumiqot plugin remove` refuses images that Profiles or unfinished Issues use; do not override that with `--force`. Keep the previous release image until the new one has proved itself, since updating the Profile back to it is the rollback.
