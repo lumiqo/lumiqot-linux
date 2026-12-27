@@ -324,6 +324,8 @@ covers issue submission, progress, and `/ai` directives; other references cover
 Python workflows, artifacts, JetStream, and [event hooks](skills/lumiqot-docs/references/hooks.md).
 `lumiqot issue wait` and `lumiqot issue create --wait` block until Worker finishes an issue turn; run them as background commands (see [Wait for an issue turn](skills/lumiqot-docs/references/hooks.md#wait-for-an-issue-turn)).
 
+[skills/lumiqot-agent-builder](skills/lumiqot-agent-builder/SKILL.md) guides agents through creating a Worker agent: finding existing Agent Plugins, building one with `apc`, trying it locally and registering its Profile. It is linked from the package as is, without rendering.
+
 All files are Go text templates, including files without substitutions. The
 available fields are `.Home` and `.Worker` (`Discovery`, `Repositories`,
 `GiteaEnabled`, `GiteaURL`, `PersistentLocal`).
