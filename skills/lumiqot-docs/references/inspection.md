@@ -92,7 +92,7 @@ Do not copy just `jobs.db` while it is live; its WAL may contain recent changes.
 Standard evidence location: `<state_dir>/artifacts/<job_id>/<attempt>/`. Use the recorded `attempt`, workspace and recovery paths. Artifacts may include:
 
 - `changes.patch`: uncommitted source changes. Inspect size and diff summary; an empty patch does not prove no work was done.
-- `worktree.tar`, `workspace.tar`: archived files, including material absent from a tracked diff. Inspect their member lists before extracting, and extract only into a separate scratch directory when needed.
+- `workspace.tar`: the whole workspace, including ignored files. Saved only for interrupted runs whose outcome is unknown. Inspect its member list before extracting, and extract only into a separate scratch directory when needed.
 - `workspace.json` and per-member archives/patches, including `+local` persistent-local members.
 - Candidate/published SHAs and job refs in the managed Git repositories. Committed changes may be present here even when the patch is empty.
 
