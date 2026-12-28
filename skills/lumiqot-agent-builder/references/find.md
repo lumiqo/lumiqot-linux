@@ -20,7 +20,7 @@ If an image fits, only a new Profile is needed, perhaps with another model or ef
 Search the Worker's read-only checkouts when they exist, otherwise the user's clones:
 
 ```sh
-root=~/.local/share/lumiqot/heads
+root=~/.local/heads
 find "$root" -path '*/.git' -prune -o -path '*/.lumiqo/apc.yaml' -print
 find "$root" -path '*/.git' -prune -o -name SKILL.md -print
 ```

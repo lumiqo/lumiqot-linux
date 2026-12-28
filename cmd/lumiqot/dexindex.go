@@ -295,9 +295,7 @@ func indexWorkerConfig(home string) string {
 	return filepath.Join(config, "lumiqot", "worker.json")
 }
 
-// indexHeadsPath resolves the heads directory like the CLIs do: heads_path of
-// the Worker configuration, the heads directory next to state_dir, then
-// ~/.local/share/lumiqot/heads.
+// indexHeadsPath uses ~/.local/heads unless heads_path or a custom state_dir is set.
 func indexHeadsPath(home string) string {
 	var settings struct {
 		HeadsPath string `json:"heads_path"`
@@ -306,13 +304,14 @@ func indexHeadsPath(home string) string {
 	if data, err := os.ReadFile(indexWorkerConfig(home)); err == nil {
 		_ = json.Unmarshal(data, &settings)
 	}
-	switch {
-	case filepath.IsAbs(settings.HeadsPath):
+	if filepath.IsAbs(settings.HeadsPath) {
 		return settings.HeadsPath
-	case filepath.IsAbs(settings.StateDir):
-		return filepath.Join(filepath.Dir(settings.StateDir), "heads")
 	}
-	return filepath.Join(home, ".local", "share", "lumiqot", "heads")
+	state := filepath.Clean(settings.StateDir)
+	if filepath.IsAbs(state) && state != filepath.Join(home, ".local/share/lumiqot/worker") {
+		return filepath.Join(filepath.Dir(state), "heads")
+	}
+	return filepath.Join(home, ".local", "heads")
 }
 
 // headsHaveCheckouts reports whether the Worker has populated heads with at

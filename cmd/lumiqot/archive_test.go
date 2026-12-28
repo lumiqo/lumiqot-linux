@@ -58,7 +58,7 @@ func TestTaskdexArchiveUpgrade(t *testing.T) {
 		t.Skip("requires LUMIQOT_TEST_TASKDEX_OLD and LUMIQOT_TEST_TASKDEX_NEW")
 	}
 	home := t.TempDir()
-	heads := filepath.Join(home, ".local/share/lumiqot/heads")
+	heads := filepath.Join(home, ".local/heads")
 	bin := filepath.Join(home, "bin")
 	config := filepath.Join(home, ".config/lumiqot/worker.json")
 	cli := filepath.Join(bin, "taskdex")

@@ -131,7 +131,7 @@ func TestIndexMaintenanceLifecycle(t *testing.T) {
 			retire: func(context.Context) error { retired++; return nil }}
 	}
 	run := func(rebuild bool) error { return newMaintainer().maintain(t.Context(), rebuild) }
-	heads := filepath.Join(home, ".local", "share", "lumiqot", "heads")
+	heads := filepath.Join(home, ".local", "heads")
 
 	// Before the Worker has synced heads nothing is written.
 	if err := run(false); err != nil || len(calls(t, log)) != 0 || retired != 0 {
@@ -205,7 +205,7 @@ func TestIndexMaintenanceDoesNotRetireOnFailure(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
 	fakeCLIs(t, work, "v1")
 	writeFile(t, filepath.Join(work, "artifactdex.fail"), "75", 0644)
-	writeFile(t, filepath.Join(home, ".local/share/lumiqot/heads/o/r/.git"), "", 0644)
+	writeFile(t, filepath.Join(home, ".local/heads/o/r/.git"), "", 0644)
 	retired := false
 	m := indexMaintainer{home: home, cliDir: filepath.Join(work, "cli"), out: &bytes.Buffer{},
 		retire: func(context.Context) error { retired = true; return nil }}
@@ -217,10 +217,14 @@ func TestIndexMaintenanceDoesNotRetireOnFailure(t *testing.T) {
 func TestIndexHeadsPath(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", "")
-	if got := indexHeadsPath(home); got != filepath.Join(home, ".local/share/lumiqot/heads") {
+	if got := indexHeadsPath(home); got != filepath.Join(home, ".local/heads") {
 		t.Fatal(got)
 	}
 	config := filepath.Join(home, ".config", "lumiqot", "worker.json")
+	writeFile(t, config, `{"state_dir":"`+home+`/.local/share/lumiqot/worker/../worker/"}`, 0600)
+	if got := indexHeadsPath(home); got != filepath.Join(home, ".local/heads") {
+		t.Fatal(got)
+	}
 	writeFile(t, config, `{"state_dir":"/data/worker"}`, 0600)
 	if got := indexHeadsPath(home); got != "/data/heads" {
 		t.Fatal(got)
@@ -322,7 +326,7 @@ func TestDiffdexIsOptional(t *testing.T) {
 	log := fakeCLIs(t, work, "v1")
 	cliDir := filepath.Join(work, "cli")
 	hook := filepath.Join(root, "repository.synced", indexHookName("diffdex"))
-	writeFile(t, filepath.Join(home, ".local/share/lumiqot/heads/o/r/.git"), "", 0644)
+	writeFile(t, filepath.Join(home, ".local/heads/o/r/.git"), "", 0644)
 	var out bytes.Buffer
 	m := indexMaintainer{home: home, cliDir: cliDir, out: &out}
 
@@ -411,7 +415,7 @@ func TestIndexMaintenanceKeepsIndexOnRepackagedArchive(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
 	log := fakeCLIs(t, work, "v1", true)
-	writeFile(t, filepath.Join(home, ".local/share/lumiqot/heads/o/r/.git"), "", 0644)
+	writeFile(t, filepath.Join(home, ".local/heads/o/r/.git"), "", 0644)
 	diffdex := filepath.Join(work, "cli", "diffdex")
 	m := indexMaintainer{home: home, cliDir: filepath.Join(work, "cli"), out: &bytes.Buffer{}}
 	stateDir := indexStateDir(home)
