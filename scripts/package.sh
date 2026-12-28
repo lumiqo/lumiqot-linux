@@ -176,10 +176,10 @@ for arch in "${arches[@]}"; do
         cd "$build_dir/worker"
         bash scripts/build.sh "$package/libexec/lumiqot/lumiqo-worker"
         copy_module_licenses ./cmd/lumiqo-worker "$package/licenses"
-        # Worker launches this stdio MCP from its own directory for Pi results.
+        # Pi and Claude use this relay to reach the Worker MCP Unix socket.
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
-            -o "$package/libexec/lumiqot/lumiqo-result-mcp" ./cmd/lumiqo-result-mcp
-        copy_module_licenses ./cmd/lumiqo-result-mcp "$package/licenses/result-mcp"
+            -o "$package/libexec/lumiqot/lumiqo-worker-mcp" ./cmd/lumiqo-worker-mcp
+        copy_module_licenses ./cmd/lumiqo-worker-mcp "$package/licenses/worker-mcp"
     )
     (
         cd "$build_dir/gateway"
@@ -285,8 +285,8 @@ for arch in "${arches[@]}"; do
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/libexec/lumiqot/agent-tools/workflow-results-check" .
         # The agent images import this directory: linkdex for Docker dependency
-        # setup, lumiqo-result-mcp and kakiko as MCP servers for the agent.
-        cp "$package/libexec/lumiqot/"{linkdex,lumiqo-result-mcp,kakiko} "$package/libexec/lumiqot/agent-tools/"
+        # setup, lumiqo-worker-mcp and kakiko as MCP servers for the agent.
+        cp "$package/libexec/lumiqot/"{linkdex,lumiqo-worker-mcp,kakiko} "$package/libexec/lumiqot/agent-tools/"
         copy_module_licenses . "$package/licenses/workflow-results-check"
     )
     (

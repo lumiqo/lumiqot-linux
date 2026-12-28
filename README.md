@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Result MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), kakiko, adopt, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, Web Studio (the browser build of `lumiqot-desktop`), and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Worker MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), kakiko, adopt, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, Web Studio (the browser build of `lumiqot-desktop`), and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -59,7 +59,7 @@ Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` or a later compatible 
 The script archives the dependency commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
 three assets together in the stable GitHub release for that exact tag. Manager installs the archive and owns
-the active symlink. The Worker source also provides `lumiqo-result-mcp`, a static stdio MCP server installed beside Worker under `libexec/lumiqot/`; Worker launches it for Pi result submission. Run the bundled Gateway with
+the active symlink. The Worker source also provides `lumiqo-worker-mcp`, a static stdio relay installed beside Worker under `libexec/lumiqot/`. Pi and Claude use it to reach the Worker MCP Unix socket. Run the bundled Gateway with
 `lumiqot gateway`. Gateway configuration is prepared separately from package installation.
 
 When selecting a Host revision with thumbnail support, build with Node.js 24 and npm
@@ -1288,7 +1288,7 @@ then linking the members to each other). For host jobs, Worker resolves the exec
 its own binary (or `linkdex_binary` in its configuration), so the service `PATH` does not
 need to contain it, and the `current` symlink keeps it resolvable after an update.
 
-The package also copies `linkdex`, `lumiqo-result-mcp` and `kakiko` into `libexec/lumiqot/agent-tools/` for the agent image.
+The package also copies `linkdex`, `lumiqo-worker-mcp` and `kakiko` into `libexec/lumiqot/agent-tools/` for the agent image.
 Rebuild the image after upgrading so Docker jobs can run `linkdex sync` inside it.
 
 Worker and Linkdex are installed and replaced together in one archive, so an update can
@@ -1306,7 +1306,7 @@ The package builds `workflow-results-check` from the pinned Workflow SDK commit
 installs it as `libexec/lumiqot/agent-tools/workflow-results-check`. Agents run it
 before finishing a Workflow SDK child Issue to check `$LUMIQO_ARTIFACT_DIR` with the
 same rules the SDK applies after publication; the SDK's Issue instructions ask for it
-when the command is available. `agent-tools/` holds only commands meant for agents (`linkdex`, `kakiko`, `lumiqo-result-mcp`, `workflow-results-check`):
+when the command is available. `agent-tools/` holds only commands meant for agents (`linkdex`, `kakiko`, `lumiqo-worker-mcp`, `workflow-results-check`):
 Worker adds that directory, not the rest of `libexec/lumiqot/`, to the agent `PATH`.
 Docker runtimes need the command in the image or mounted by Worker.
 
