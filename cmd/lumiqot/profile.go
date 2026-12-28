@@ -23,9 +23,27 @@ func ensureWorkerConfig() error {
 		return errors.New("worker requires an absolute HOME")
 	}
 	path := filepath.Join(home, ".config/lumiqot/worker.json")
-	if _, err = os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+	info, err := os.Lstat(path)
+	config := map[string]json.RawMessage{}
+	if err == nil {
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		config, err = readWorkerConfig(path)
+		if err != nil || config["heads_path"] != nil {
+			return nil
+		}
+	} else if errors.Is(err, os.ErrNotExist) {
+		config["state_dir"], _ = json.Marshal(filepath.Join(home, ".local/share/lumiqot/worker"))
+		config["profiles"] = json.RawMessage("{}")
+	} else {
 		return err
 	}
+	var state string
+	if raw := config["state_dir"]; raw != nil && (json.Unmarshal(raw, &state) != nil || !filepath.IsAbs(state)) {
+		return nil
+	}
+	config["heads_path"], _ = json.Marshal(defaultHeadsPath(home, state))
 	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
@@ -34,9 +52,19 @@ func ensureWorkerConfig() error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	err = json.NewEncoder(f).Encode(map[string]any{"state_dir": filepath.Join(home, ".local/share/lumiqot/worker"), "profiles": map[string]any{}})
+	err = json.NewEncoder(f).Encode(config)
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
+	}
+	if info != nil {
+		current, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		if !os.SameFile(info, current) || !info.ModTime().Equal(current.ModTime()) {
+			return errors.New("worker.json changed during setup")
+		}
+		return os.Rename(f.Name(), path)
 	}
 	if err = os.Link(f.Name(), path); errors.Is(err, os.ErrExist) {
 		return nil

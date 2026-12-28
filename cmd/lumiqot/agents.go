@@ -317,6 +317,13 @@ func updateAgents(home string, status statusHistory) error {
 			return err
 		}
 		templateData["home"] = home
+		if target.template == "REPOS-template.md" {
+			heads := filepath.Clean(configuredHeadsPath(home, filepath.Join(home, ".config/lumiqot/worker.json")))
+			if rest, ok := strings.CutPrefix(heads, filepath.Clean(home)+"/"); ok {
+				heads = "~/" + rest
+			}
+			templateData["headsPath"] = heads
+		}
 		templateData["userInstructions"] = user
 		templateData["reposUserInstructions"] = reposUser
 		if err := renderAgentTarget(home, target, templateData); err != nil {

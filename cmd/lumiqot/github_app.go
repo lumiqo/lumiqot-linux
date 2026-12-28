@@ -303,9 +303,11 @@ func (s githubAppStore) preview(installation int64) (any, error) {
 	if len(app.Repos) > 0 && app.Repos[0] == '[' {
 		set("repos", app.Repos)
 	}
-	if _, err := checkStateDir(config); err != nil {
+	state, err := checkStateDir(config)
+	if err != nil {
 		return nil, err
 	}
+	set("heads_path", defaultHeadsPath(s.home, state))
 	config["github"], err = json.Marshal(map[string]any{
 		"auth": "app", "app_id": app.ID, "app_slug": app.Slug, "installation_id": installation,
 		"private_key_file": s.path(app.keyName()), "workflows_write": app.WorkflowsWrite != nil && *app.WorkflowsWrite,

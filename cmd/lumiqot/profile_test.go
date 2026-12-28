@@ -23,10 +23,11 @@ func TestFirstWorkerConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cfg struct {
+		Heads    string         `json:"heads_path"`
 		State    string         `json:"state_dir"`
 		Profiles map[string]any `json:"profiles"`
 	}
-	if json.Unmarshal(b, &cfg) != nil || cfg.State != filepath.Join(home, ".local/share/lumiqot/worker") || cfg.Profiles == nil || len(cfg.Profiles) != 0 {
+	if json.Unmarshal(b, &cfg) != nil || cfg.Heads != filepath.Join(home, ".local/heads") || cfg.State != filepath.Join(home, ".local/share/lumiqot/worker") || cfg.Profiles == nil || len(cfg.Profiles) != 0 {
 		t.Fatal(string(b))
 	}
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0600 {
@@ -79,6 +80,41 @@ func TestProfileSocket(t *testing.T) {
 		var out bytes.Buffer
 		if err := profileCommand(args, strings.NewReader(`{"provider":"ollama"}`), &out); err != nil || !strings.Contains(out.String(), "ollama") {
 			t.Fatal(out.String(), err)
+		}
+	}
+}
+
+func TestWorkerHeadsDefaults(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if err := os.Mkdir(filepath.Join(home, "repos"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := indexWorkerConfig(home)
+	for _, tc := range []struct{ config, want, display string }{
+		{`{}`, home + "/.local/heads", "~/.local/heads"},
+		{`{"state_dir":"` + home + `/.local/share/lumiqot/./worker/"}`, home + "/.local/heads", "~/.local/heads"},
+		{`{"state_dir":"` + home + `/custom/state/"}`, home + "/custom/heads", "~/custom/heads"},
+		{`{"state_dir":"/data/state","heads_path":"/srv/checkouts"}`, "/srv/checkouts", "/srv/checkouts"},
+	} {
+		writeFile(t, path, tc.config, 0600)
+		if err := updateAgents(home, statusHistory{SchemaVersion: 1}); err != nil {
+			t.Fatal(err)
+		}
+		instructions, err := os.ReadFile(filepath.Join(home, "repos/AGENTS.md"))
+		if err != nil || !strings.Contains(string(instructions), tc.display+"/<owner>/<repo>") {
+			t.Fatalf("expected %s for %s, err %v", tc.display, tc.config, err)
+		}
+		if err := ensureWorkerConfig(); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := readWorkerConfig(path)
+		var got string
+		if err != nil || json.Unmarshal(cfg["heads_path"], &got) != nil || got != tc.want {
+			t.Fatalf("%s: heads_path = %q, want %q, err %v", tc.config, got, tc.want, err)
 		}
 	}
 }

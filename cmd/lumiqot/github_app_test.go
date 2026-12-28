@@ -136,7 +136,7 @@ func TestGitHubAppPreviewAndApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	config, err := readWorkerConfig(f.path("worker.json"))
-	if err != nil || string(config["repos"]) != `[{"name":"edited"}]` || string(config["future"]) != "12345678901234567890" ||
+	if err != nil || string(config["heads_path"]) != `"`+f.home+`/heads"` || string(config["repos"]) != `[{"name":"edited"}]` || string(config["future"]) != "12345678901234567890" ||
 		!strings.Contains(string(config["profiles"]), "30m") {
 		t.Fatalf("%s %v", config, err)
 	}

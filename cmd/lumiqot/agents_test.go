@@ -394,6 +394,7 @@ func TestUserInstructions(t *testing.T) {
 }
 
 func TestReposInstructions(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "")
 	home := t.TempDir()
 	t.Setenv("PI_CODING_AGENT_DIR", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
@@ -425,7 +426,7 @@ func TestReposInstructions(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := read(filepath.Join(repos, "AGENTS.md"))
-	if !strings.HasPrefix(base, "## Tools\n") || !strings.Contains(base, "`taskdex --root ~/repos`") ||
+	if !strings.Contains(base, "~/.local/heads/<owner>/<repo>") || !strings.HasPrefix(base, "## Tools\n") || !strings.Contains(base, "`taskdex --root ~/repos`") ||
 		strings.Contains(base, "`gt`") ||
 		strings.Contains(base, "Issue Worker") || !strings.HasSuffix(base, "shows a run's output.\n") {
 		t.Fatalf("AGENTS.md without REPOS-USER.md = %q", base)

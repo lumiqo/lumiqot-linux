@@ -297,17 +297,25 @@ func indexWorkerConfig(home string) string {
 
 // indexHeadsPath uses ~/.local/heads unless heads_path or a custom state_dir is set.
 func indexHeadsPath(home string) string {
+	return configuredHeadsPath(home, indexWorkerConfig(home))
+}
+
+func configuredHeadsPath(home, path string) string {
 	var settings struct {
 		HeadsPath string `json:"heads_path"`
 		StateDir  string `json:"state_dir"`
 	}
-	if data, err := os.ReadFile(indexWorkerConfig(home)); err == nil {
+	if data, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(data, &settings)
 	}
 	if filepath.IsAbs(settings.HeadsPath) {
 		return settings.HeadsPath
 	}
-	state := filepath.Clean(settings.StateDir)
+	return defaultHeadsPath(home, settings.StateDir)
+}
+
+func defaultHeadsPath(home, state string) string {
+	state = filepath.Clean(state)
 	if filepath.IsAbs(state) && state != filepath.Join(home, ".local/share/lumiqot/worker") {
 		return filepath.Join(filepath.Dir(state), "heads")
 	}

@@ -1319,6 +1319,11 @@ fails to build when that source lacks the command.
 Artifactdex, Taskdex and Testdex answer from SQLite indexes of the Worker's
 read-only heads (`<heads_path>/<owner>/<repo>`, Git LFS content expanded and
 shared with the Worker caches as hard links), not from working clones.
+The Worker uses `heads_path` in `worker.json` when set. Otherwise heads live
+in `~/.local/heads` when `state_dir` is omitted or resolves to the default
+`~/.local/share/lumiqot/worker`. A custom state directory uses a sibling
+directory named `heads`. Setup saves the computed absolute path in `heads_path`.
+
 Managed lifecycle start links the CLIs into `~/.local/bin` and:
 
 - registers `lumiqot-{artifactdex,taskdex,testdex}-index` under
