@@ -75,6 +75,14 @@ systemctl --user status lumiqot-hooks   # shows the NATS connection state
 
 Service health does not depend on NATS. If hooks do not run, check `hooks list`, the journal, the connection state, and `lumiqot service status nats`, in that order.
 
+## Read Worker issue status
+
+Use `lumiqot issue status --all --json` with Host exec for a single snapshot of open issues known to Worker. Use `lumiqot issue status --watch --jsonl` with Host stream for an initial snapshot followed by one JSON object per change. Both pass through the [Worker issue status contract](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/ISSUE_STATUS.md) on stdout. Keep stderr separate for diagnostics.
+
+Replace the list with each snapshot's `items`. Apply every `upsert` (replace the entire `item`) and `remove` (delete by `key`) in arrival order, keyed by `(provider, repository, issue_number)`. Multiple lines can share a revision and revisions can skip numbers. Compare revisions only within one epoch. Once watching, ignore late bulk responses. On disconnect, an incomplete line or a read error, start a new watch and resync from its snapshot. Close the output pipe or send SIGTERM to stop watching.
+
+An empty list has `items: []`. A nonzero exit means retrieval failed. If Worker reports an invalid mode or an uninitialized database, update Worker and start it normally once before retrying.
+
 ## Wait for an issue turn
 
 `lumiqot issue wait ISSUE... [--any] [--timeout DURATION] [--since TIME] [--json]` blocks until Worker publishes `issue.turn_finished` for each issue (all of them, or the first with `--any`). ISSUE is an issue URL (GitHub or the `gt` host), `OWNER/REPO#N`, or `OWNER.gitea/REPO#N`. Each event is printed as one JSON line on stdout and a summary on stderr. `--since` takes an RFC 3339 time or a duration ago; `--timeout` defaults to 6h.

@@ -19,7 +19,11 @@ import (
 	"github.com/lumiqo/lumiqot-linux/internal/issuewait"
 )
 
-const issueUsage = `  lumiqot issue wait ISSUE... [--any] [--timeout DURATION] [--since TIME] [--json]
+const issueStatusUsage = `  lumiqot issue status --all --json           Get one Worker issue snapshot
+  lumiqot issue status --watch --jsonl        Stream a snapshot and subsequent changes
+`
+
+const issueUsage = issueStatusUsage + `  lumiqot issue wait ISSUE... [--any] [--timeout DURATION] [--since TIME] [--json]
                                               Wait for Worker to finish a turn of each issue
   lumiqot issue create --wait [--timeout DURATION] GH_OR_GT_ISSUE_CREATE_ARGS...
                                               Create an issue with gh or gt, then wait for it
@@ -27,7 +31,10 @@ const issueUsage = `  lumiqot issue wait ISSUE... [--any] [--timeout DURATION] [
 
 const issueHelp = `Usage:
 ` + issueUsage + `
-ISSUE is an issue URL (GitHub or the gt host), OWNER/REPO#N or OWNER.gitea/REPO#N.
+Status requires a Worker with issue-status and issue-status-watch support.
+Watch emits one JSON object per line until disconnected or interrupted.
+
+For wait and create, ISSUE is an issue URL (GitHub or the gt host), OWNER/REPO#N or OWNER.gitea/REPO#N.
 Each turn_finished event is printed to stdout as one JSON line; a summary goes to stderr.
 --since takes an RFC 3339 time or a duration ago (default: now). --timeout defaults to 6h.
 Exit status: 0 implemented/answered; 2 pending/implemented_pending/stopped (reply needed);
@@ -56,6 +63,8 @@ func issueCommand(args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "status":
+		return issueStatus(args[1:])
 	case "wait":
 		return issueWait(args[1:])
 	case "create":
