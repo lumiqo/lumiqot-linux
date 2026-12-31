@@ -21,11 +21,8 @@ import (
 var studioUnitFile []byte
 
 const (
-	studioUnit = "lumiqot-studio.service"
-	// studioUnitMarker is the first line of the packaged unit. A unit file of
-	// the same name without it was installed by hand (WEB.md of lumiqot-desktop).
-	studioUnitMarker = "# Managed by the Lumiqot Linux package."
-	studioServer     = "../libexec/lumiqot/studio/server.cjs"
+	studioUnit   = "lumiqot-studio.service"
+	studioServer = "../libexec/lumiqot/studio/server.cjs"
 )
 
 const studioUsage = `  lumiqot studio [--host NAME] [--port PORT] [--user NAME]
@@ -82,59 +79,16 @@ func startStudio(ctx context.Context, armBoot bool) error {
 
 // migrateManualStudio hands the unit name and the sockets of a hand-installed
 // Web Studio (~/.config/systemd/user/lumiqot-studio.service running
-// ~/.local/share/lumiqot-studio) over to the package. The manual service is
-// stopped and disabled first so that it cannot keep the sockets, its unit file
-// and any drop-ins are kept under ~/.local/state/lumiqot/studio-migration, and
-// the bundled files in ~/.local/share/lumiqot-studio are left untouched.
+// ~/.local/share/lumiqot-studio, WEB.md of lumiqot-desktop) over to the package.
+// The bundled files in ~/.local/share/lumiqot-studio are left untouched.
 func migrateManualStudio(ctx context.Context, log io.Writer) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(userUnitDir(home), studioUnit)
-	dropIns := path + ".d"
-	existing, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		existing, err = nil, nil
-	}
-	if err != nil {
+	backup, err := retireManualUnit(ctx, home, "studio", studioUnit)
+	if err != nil || backup == "" {
 		return err
-	}
-	_, dropErr := os.Stat(dropIns)
-	if dropErr != nil && !errors.Is(dropErr, os.ErrNotExist) {
-		return dropErr
-	}
-	manual := existing != nil && !strings.HasPrefix(string(existing), studioUnitMarker)
-	hasDropIns := dropErr == nil
-	if !manual && !hasDropIns {
-		return nil
-	}
-	backup := filepath.Join(home, ".local/state/lumiqot/studio-migration", time.Now().UTC().Format("20060102T150405Z"))
-	if err := os.MkdirAll(backup, 0700); err != nil {
-		return err
-	}
-	if manual {
-		if err := os.WriteFile(filepath.Join(backup, studioUnit), existing, 0600); err != nil {
-			return err
-		}
-	}
-	if err := stopUnit(ctx, studioUnit); err != nil {
-		return err
-	}
-	if err := disableUnitBoot(ctx, studioUnit); err != nil {
-		return err
-	}
-	if hasDropIns {
-		if err := os.Rename(dropIns, filepath.Join(backup, studioUnit+".d")); err != nil {
-			return err
-		}
-	}
-	if manual {
-		// Remove the manual unit only after its copy is safe. registerUnit
-		// writes the packaged unit next.
-		if err := os.Remove(path); err != nil {
-			return err
-		}
 	}
 	fmt.Fprintf(log, "lumiqot: Web Studio is now managed by the Lumiqot package (service \"studio\").\n"+
 		"  The manually installed %s was stopped and replaced; a copy is in %s.\n"+

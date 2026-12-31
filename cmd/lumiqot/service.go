@@ -77,6 +77,14 @@ var services = manifestServices(map[string]managedService{
 		start:      startStudio,
 		disarmBoot: func(ctx context.Context) error { return disableUnitBoot(ctx, studioUnit) },
 	},
+	"pwa": {
+		name: "pwa", unit: pwaUnit, defaultEnabled: true,
+		status:     func(ctx context.Context) serviceStatus { return unitReport(ctx, pwaUnit, pwaReady) },
+		drain:      func(context.Context) error { return nil },
+		stop:       func(ctx context.Context) error { return stopUnit(ctx, pwaUnit) },
+		start:      startPWA,
+		disarmBoot: func(ctx context.Context) error { return disableUnitBoot(ctx, pwaUnit) },
+	},
 })
 
 func manifestServices(handlers map[string]managedService) []managedService {

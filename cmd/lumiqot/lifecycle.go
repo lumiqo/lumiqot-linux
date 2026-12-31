@@ -126,7 +126,7 @@ func lifecycle(args []string) error {
 		if result == nil && action == "stop" && managed {
 			home, err := os.UserHomeDir()
 			if err == nil {
-				err = errors.Join(syncBundledSkills(home, packageRoot, false), disableIndexMaintenance(ctx))
+				err = errors.Join(syncBundledSkills(home, packageRoot, false), disableIndexMaintenance(ctx), stopBoardSync(ctx))
 			}
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "warning: unregister host integration:", err)
@@ -154,6 +154,7 @@ func prepareManagedStart(ctx context.Context) {
 	warn("remove the former Git launcher", removeLegacyGitLauncher(home))
 	warn("link host tools", linkHostTools(home, packageRoot))
 	warn("enable index maintenance", enableIndexMaintenance(ctx, home, packageRoot))
+	warn("enable Board sync", convergeBoardSync(ctx))
 	warn("enable agent-trail recording", enableAgentTrailRecording(home))
 	warn("install agent instructions", installAgentsFiles(home))
 	warn("install the environment template", installEnvironmentTemplate(home))
@@ -729,7 +730,7 @@ func linkHostTools(home, root string) error {
 		}
 	}
 	// apc builds the Agent Plugin images of Worker profiles; kakiko is a message board.
-	names := []string{"artifactdex", "taskdex", "testdex", "issuedex", "sessiondex", "ghm", "gh", "gt", "apc", "kakiko", "adopt"}
+	names := []string{"artifactdex", "taskdex", "testdex", "issuedex", "sessiondex", "ghm", "gh", "gt", "apc", "kakiko", "adopt", "lumiqot-pwa"}
 	// diffdex comes from a private repository; releases built without access
 	// to it do not contain the CLI, so it is linked only when present.
 	if cliInstalled(filepath.Join(root, "current", "libexec", "lumiqot"), "diffdex") {

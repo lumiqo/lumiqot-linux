@@ -12,7 +12,7 @@ import (
 func TestStudioUnitIsPackaged(t *testing.T) {
 	unit := string(studioUnitFile)
 	for _, want := range []string{
-		studioUnitMarker,
+		packagedUnitMarker,
 		"ExecCondition=/opt/lumiqo/distribution/current/bin/lumiqot service check-enabled studio",
 		"ExecStart=/opt/lumiqo/environment/current/bin/node /opt/lumiqo/distribution/current/libexec/lumiqot/studio/server.cjs",
 		"RuntimeDirectory=lumiqot-studio",

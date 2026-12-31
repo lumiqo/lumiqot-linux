@@ -1,0 +1,11 @@
+[Unit]
+Description=Link Board references and sort new Board sessions
+
+[Service]
+Type=oneshot
+UMask=0077
+WorkingDirectory=%h
+Environment=HOME=%h
+Environment=PATH=/opt/lumiqo/environment/current/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/lumiqo/distribution/current/bin/lumiqot board sync
+TimeoutStartSec=20min

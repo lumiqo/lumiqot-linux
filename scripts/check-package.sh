@@ -19,6 +19,9 @@ if [[ -n $(find "$studio" -name '*.map' -print -quit) ]] || grep -rIl 'sourceMap
     exit 1
 fi
 
+"$root/package/bin/lumiqot" service manifest | cmp - "$root/package/services.json"
+[[ -x $root/package/libexec/lumiqot/lumiqot-pwa ]] || { echo "The PWA is missing" >&2; exit 1; }
+
 gateway="$root/package/libexec/lumiqot/lumiqo-gateway"
 export XDG_RUNTIME_DIR=/run/user/1000
 cat > "$root/gateway.yaml" <<EOF

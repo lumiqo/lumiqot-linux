@@ -36,6 +36,10 @@
     {
       "id": "studio",
       "endpoints": []
+    },
+    {
+      "id": "pwa",
+      "endpoints": []
     }
   ]
 }

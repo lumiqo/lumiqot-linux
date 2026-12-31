@@ -52,14 +52,15 @@ const usage = `Usage:
   lumiqot apc [ARGS...]
   lumiqot kakiko [ARGS...]
   lumiqot adopt [ARGS...]
+  lumiqot pwa COMMAND [OPTIONS...]
   lumiqot linkdex COMMAND [OPTIONS...]
   lumiqot desktop connection --json
 ` + studioUsage + `  lumiqot gateway --help
   lumiqot gateway COMMAND [ARGS...]
   lumiqot gateway worker-webhook register --secret-file FILE --installation ID
   lumiqot lifecycle {drain|stop|start|restart|status} [--timeout SECONDS] [--json]
-` + hooksUsage + issueUsage + indexUsage + giteaWebUsage + urlUsage + `
-Services: worker, remote, host, sessiondex, gateway, hooks, studio (all enabled by default)
+` + hooksUsage + issueUsage + indexUsage + boardUsage + giteaWebUsage + urlUsage + `
+Services: worker, remote, host, sessiondex, gateway, hooks, studio, pwa (all enabled by default)
 Service enable and disable save intent. Service start, stop, restart and lifecycle commands preserve intent.
 Additional services: ollama, gitea, nats (excluded from lifecycle commands).
 Use --json with status or service list.
@@ -139,6 +140,12 @@ func run(args []string) error {
 			return err
 		}
 		return execCLI(path, path, args[1:], os.Environ())
+	case len(args) > 0 && args[0] == "pwa":
+		path, err := installedCLIPath(pwaBinary)
+		if err != nil {
+			return err
+		}
+		return execCLI(path, path, args[1:], os.Environ())
 	case slices.Equal(args, []string{"desktop", "connection", "--json"}):
 		return desktopConnection(os.Stdout)
 	case len(args) > 0 && args[0] == "studio":
@@ -151,6 +158,8 @@ func run(args []string) error {
 		return issueCommand(args[1:])
 	case len(args) > 0 && args[0] == "index":
 		return indexCommand(args[1:])
+	case len(args) > 0 && args[0] == "board":
+		return boardCommand(args[1:])
 	case len(args) > 0 && args[0] == "gitea":
 		return giteaCommand(args[1:])
 	case len(args) > 0 && args[0] == "url":

@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Worker MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), kakiko, adopt, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, Web Studio (the browser build of `lumiqot-desktop`), and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Worker MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), kakiko, adopt, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, Web Studio (the browser build of `lumiqot-desktop`), the PWA (`lumiqot-pwa`), and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -55,6 +55,8 @@ comes from `agent-plugin-composer` beside `linkdex` at HEAD; set `LUMIQOT_APC_RE
 and `LUMIQOT_APC_REF` to choose another checkout or commit. `kakiko` ([lumiqo/kakiko](https://github.com/lumiqo/kakiko)) comes from a `kakiko` checkout beside `linkdex` at HEAD (a commit with the post/search MCP tools and a working `kakiko mcp --author NAME --tag TAG`, with repeatable preset tags); set `LUMIQOT_KAKIKO_REPO` and `LUMIQOT_KAKIKO_REF` to override.
 The package builds `adopt` from HEAD of the `adopt` checkout beside `linkdex`.
 Set `LUMIQOT_ADOPT_REPO` and `LUMIQOT_ADOPT_REF` to override the checkout and revision.
+The PWA comes from HEAD of the `lumiqot-pwa` checkout beside `linkdex` in the same way; `LUMIQOT_PWA_REPO`
+and `LUMIQOT_PWA_REF` override it. Its pages are built once with npm and embedded in the binary.
 Use Sessiondex `891a0fadb350f31536333dee9239d845640a4144` or a later compatible commit with `serve` and `/health`. The gh/gt launchers and git hooks come from [agent-trail](https://github.com/lumiqo/agent-trail).
 The script archives the dependency commits, builds for Linux amd64 and arm64,
 and generates two tarballs and a shared SHA256SUMS asset in `dist/`. Publish all
@@ -768,7 +770,7 @@ managed services, like the lifecycle commands.
 ## Service management and lifecycle protocol 2
 
 Run these commands as the service user (`lumiqo`) in its systemd user
-session. Worker, Remote, Host, Sessiondex, Hooks, and Studio start automatically on first install and on updates without saved preferences. Explicit preferences survive updates.
+session. Worker, Remote, Host, Sessiondex, Hooks, Studio, and PWA start automatically on first install and on updates without saved preferences. Explicit preferences survive updates.
 Remote's MCP socket is private to the service user. Bash execution requires
 systemd with cgroup v2 and passwordless sudo for that user. PDF extraction uses
 `pdftotext` from `poppler-utils`. Stopping or updating Remote stops active jobs.
@@ -821,9 +823,9 @@ keep Gateway stopped.
 Use `service list` to compare saved preferences with current state and health.
 With `--json`, the result is an object keyed by service name.
 
-All ten services support `status`, `start`, `stop`, `restart`, `enable`, and
+All eleven services support `status`, `start`, `stop`, `restart`, `enable`, and
 `disable`. The package manifest and bulk `lifecycle` commands cover only
-`worker`, `remote`, `host`, `sessiondex`, `gateway`, `hooks`, and `studio`.
+`worker`, `remote`, `host`, `sessiondex`, `gateway`, `hooks`, `studio`, and `pwa`.
 
 | Additional service | Managed resource | Readiness check |
 | --- | --- | --- |
@@ -855,7 +857,7 @@ container. Disable sets `no` and stops it. Docker remembers a manual stop under
 `unless-stopped`. Worker setup can start the container again independently.
 Browser access remains separately configurable through `gitea web`.
 
-For the seven package services, the following rules apply.
+For the eight package services, the following rules apply.
 
 `service start`, `stop`, and `restart` leave saved preferences and boot settings
 unchanged. A disabled service can run until stopped, but its boot guard blocks
@@ -893,6 +895,9 @@ or `lifecycle restart` restores the saved preferences. Use `service enable` or
 | `lumiqot service enable studio` | 60 seconds | Save the enabled preference and wait for both Web Studio sockets. |
 | `lumiqot service disable studio` | 120 seconds | Save the disabled preference and stop Web Studio. |
 | `lumiqot service status studio --json` | 8 seconds | Report Web Studio intent, actual state, and health. |
+| `lumiqot service enable pwa` | 60 seconds | Save the enabled preference and wait for the PWA socket. |
+| `lumiqot service disable pwa` | 120 seconds | Save the disabled preference and stop the PWA. |
+| `lumiqot service status pwa --json` | 8 seconds | Report PWA intent, actual state, and health. |
 | `lumiqot lifecycle drain` | 900 seconds | Close Worker admission and wait for active jobs. Gateway drain returns immediately and leaves traffic flowing until stop. |
 | `lumiqot lifecycle stop` | 120 seconds | Drain and temporarily stop managed services. |
 | `lumiqot lifecycle start` | 60 seconds | Start and resume enabled services and converge disabled services to stopped. |
@@ -1426,6 +1431,54 @@ that does not begin with the line `# Managed by the Lumiqot Linux package.` (or 
 `~/.local/share/lumiqot-studio` is **not** touched and no longer used; remove it when you no longer
 need it. A packaged Studio that is already installed is never migrated again. To go back to the manual
 installation, run `lumiqot service disable studio`, copy the saved unit back and run
-`systemctl --user daemon-reload && systemctl --user enable --now lumiqot-studio.service`. The
-`deploy:studio` task of `lumiqot-project+local` no longer deploys Studio (it still deploys `lumiqot-pwa`);
-deploy Studio with the package (`deploy:linux`, or `bundle:build` and `install.sh`).
+`systemctl --user daemon-reload && systemctl --user enable --now lumiqot-studio.service`. Studio is
+deployed with the package.
+
+## PWA
+
+`lumiqot-pwa` (the notification Inbox for phones, and the login-protected entry to Web Studio) is the
+`pwa` service. It is enabled by default and handled like the other package services. It listens on
+`$XDG_RUNTIME_DIR/lumiqot-pwa/http.sock` only. From the first start it collects Worker notifications in
+`~/.local/state/lumiqot-pwa/inbox.db`, but nothing is reachable from outside until you set the public
+origin and add a Gateway route:
+
+```sh
+lumiqot-pwa origin https://gateway.example.net     # saved in the database
+lumiqot service restart pwa
+lumiqot gateway route add --path-prefix /pwa --auth session \
+  --upstream "unix/$XDG_RUNTIME_DIR/lumiqot-pwa/http.sock"
+```
+
+The route needs a Gateway with `route_host` and HTTPS in front of it. See the
+[lumiqot-pwa README](https://github.com/lumiqo/lumiqot-pwa#readme) for login and phone setup.
+Managed startup links the command into `~/.local/bin`; it also runs as `lumiqot pwa`.
+
+A hand-installed PWA (a `lumiqot-pwa.service` without the line `# Managed by the Lumiqot Linux package.`)
+is migrated when the service starts: the unit and `~/.local/bin/lumiqot-pwa` move to
+`~/.local/state/lumiqot/pwa-migration/<UTC time>/`. The origin, keys, subscriptions and history stay in
+the database, so phones need no new subscription. To go back, run `lumiqot service disable pwa`, restore
+both files, and run `systemctl --user daemon-reload && systemctl --user enable --now lumiqot-pwa.service`.
+A rollback to a package without the PWA also leaves it stopped until you do this.
+
+## Board sync
+
+`lumiqot-board-sync.timer` runs `lumiqot board sync` every minute for the Board of Lumiqot Studio
+(`~/ui/board.json`). It does nothing until Studio has created a Board. Otherwise it
+
+- links the issues and commits that sessiondex knows for the sessions of open topics, every 5 minutes, and
+- 30 minutes after the last new session started, has Pi (`openai/gpt-6-luna:low`, on the host, at most
+  10 minutes) name the new topics, merge related ones and update the welcome text (`welcome_markdown`).
+
+The agent's whole instruction is [`internal/board/prompt.md`](internal/board/prompt.md). It edits a copy;
+the result replaces the Board only if it kept every reference and protected topic and nobody edited the
+Board meanwhile. A failed review is retried after 10 minutes. Pi must be logged in to OpenAI.
+
+`lumiqot board refresh` starts a full review right away in the background (Studio's **AI refresh** button),
+and `lumiqot board refresh --status` reports it. `lumiqot board disable` turns the timer off, also across
+updates; `lumiqot board enable` turns it on again. The timer is not part of `lumiqot service` or the
+lifecycle status. Logs: `journalctl --user -u lumiqot-board-sync.service`. Backups of the Board before the
+last change and review: `previous.json` and `before-review.json` in `~/.local/state/lumiqot-board-sync/`.
+
+This replaces the Python script that `lumiqot-desktop` installed as
+`~/.local/share/lumiqot-board/board_sync.py`. Activation overwrites its units. The script itself is left
+for older Desktop versions, which still call it, and can be removed once Desktop is updated.
