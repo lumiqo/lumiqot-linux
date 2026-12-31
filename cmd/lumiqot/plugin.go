@@ -45,6 +45,7 @@ const pluginUsageText = `Usage:
   lumiqot plugin install [--version REF] [--update] IDENTITY
   lumiqot plugin status [--json]
   lumiqot plugin cancel
+  lumiqot plugin chat list --json
   lumiqot plugin inspect [--version REF] IDENTITY --json
   lumiqot plugin remove [--dry-run] [--force] [--keep-latest] (IMAGE|ID|IDENTITY) --json
 `
@@ -66,6 +67,8 @@ func pluginCommand(args []string, in io.Reader, out io.Writer) error {
 		return pluginInstall(args[1:], out)
 	case "_run":
 		return runPluginJob(args[1:])
+	case "chat":
+		return chatPluginCommand(args[1:], out)
 	case "status":
 		if len(args) > 2 || len(args) == 2 && args[1] != "--json" {
 			return errUsage

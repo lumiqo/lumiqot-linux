@@ -707,6 +707,24 @@ exit status 4. It also refuses (`worker_unreachable`, `usage_unknown`, same
 status) when Worker cannot say what is in use, unless `--force` is given. On
 success it prints `apc remove --json` output.
 
+### Agent Plugins in Board Chat
+
+`lumiqot plugin chat list --json` lists compatible local images from `apc list`.
+Installing an image in `apc` is sufficient for Chat, including read/write access
+to the home directories declared by the plugin. Install only plugins you trust.
+Chat does not store separate approvals or change Worker Profile approval rules.
+At launch, the exact image ID must still be installed in `apc`; protected mount
+paths and symlinks are rejected.
+
+Chat launches Pi with the bundled `lumiqot-ai:latest` tools image (`linux/amd64`),
+mounts the selected directory below home, and makes the plugin's skills, commands,
+and MCP configuration available. The selected provider's Pi credentials/model
+configuration are copied into temporary state. OAuth refresh happens on the host;
+the refresh token is not passed into the container. The session uses the same
+provider and image on reopen. Containers have a one-hour lifetime. A local model
+endpoint must be reachable from the container (for example, via
+`host.docker.internal` when configured to listen on a reachable address).
+
 Each command prints the current profile map as JSON. For Pi, supply a provider,
 for example `{"harness":"pi","provider":"anthropic"}`. Claude Code profiles
 use `{"harness":"claude"}` with an optional `model` and an `effort` of `low`,
