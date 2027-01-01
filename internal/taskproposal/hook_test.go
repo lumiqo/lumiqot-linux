@@ -314,9 +314,32 @@ func TestSecretPatterns(t *testing.T) {
 		"token=hidden", "Authorization: Basic hidden", "Bearer hidden", "pass\x1b[0mword=hidden",
 		"-----BEGIN RSA PRIVATE KEY-----\nhidden\n-----END RSA PRIVATE KEY-----",
 		`{"access_token":"hidden"}`, "--api-key hidden", "https://user:hidden@host", "github_pat_hidden",
+		"DB_PASS=hidden", `{"pass": "hidden"}`, "login me password hidden", "Cookie: a=1; b=hidden",
 	} {
 		if strings.Contains(redact(s), "hidden") {
 			t.Error("credential leaked")
+		}
+	}
+	for _, s := range []string{
+		"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+		"q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=",
+		"0123456789abcdef0123456789abcdef01234567",
+	} {
+		if got := redact("value " + s); got != "value [REDACTED]" {
+			t.Errorf("opaque value kept: %q", got)
+		}
+	}
+}
+
+func TestRedactKeepsDiagnostics(t *testing.T) {
+	for _, s := range []string{
+		"SyntaxError: Unexpected token '}' at src/a.ts:12",
+		"--- PASS: TestFoo (0.01s)",
+		"/home/lumiqo/repos/lumiqo/lumiqot-desktop/src/issues/IssuesView.tsx:12:3 error TS2304",
+		"internal/taskproposal/testdata/fixtures/nested/hook_test.go:10: want 1, got 2",
+	} {
+		if got := redact(s); got != s {
+			t.Errorf("redact(%q) = %q", s, got)
 		}
 	}
 }

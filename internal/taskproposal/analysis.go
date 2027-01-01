@@ -29,11 +29,19 @@ const schema = `{
 type answer struct{ Class, Reason, Repo, Title, Evidence, Fix, Verify string }
 
 var (
-	ansi        = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\\x07\\n]*(?:\\x07|\x1b\\\\))")
-	credentials = regexp.MustCompile(`(?i)(?:[\w.-]*(?:token|password|passwd|passphrase|\bpass|pwd|secret|api[ _-]?key|access[ _-]?key|private[ _-]?key|authorization|cookie|credentials?)[\w.-]*["']?\s*(?:[:=]\s*|\s+)|(?:bearer|basic)\s+)[^\r\n]*`)
-	urlAuth     = regexp.MustCompile(`(://)[^/\s@]+@`)
-	token       = regexp.MustCompile(`(?i)\b(?:gh[pousr]_|github_pat_|glpat-|sk-|xox[baprs]-|AKIA|ASIA|eyJ)[a-z0-9._-]+|[a-zA-Z0-9+/=_-]{40,}`)
-	privateKey  = regexp.MustCompile(`(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?(?:-----END [^-]*PRIVATE KEY-----|$)`)
+	ansi = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\\x07\\n]*(?:\\x07|\x1b\\\\))")
+	// An assignment or header hides the rest of the line.
+	credentials = regexp.MustCompile(`(?i)(?:[\w.-]*(?:token|password|passwd|passphrase|pwd|secret|api[ _-]?key|access[ _-]?key|private[ _-]?key|authorization|cookie|credentials?)[\w.-]*["']?\s*[:=]|[\w.-]*pass["']?\s*=|["']pass["']\s*:)[^\r\n]*`)
+	// Without a separator only the next word is hidden, so that messages such
+	// as "Unexpected token '}' at a.ts:3" stay readable.
+	spaced  = regexp.MustCompile(`(?i)(--?[\w-]*(?:token|pass|pwd|secret|key|credential)[\w-]*\s+|\b(?:password|passwd|passphrase|secret|bearer|basic)\s+)\S+`)
+	urlAuth = regexp.MustCompile(`(://)[^/\s@]+@`)
+	token   = regexp.MustCompile(`(?i)\b(?:gh[pousr]_|github_pat_|glpat-|sk-|xox[baprs]-|AKIA|ASIA|eyJ)[a-z0-9._-]+`)
+	opaque  = regexp.MustCompile(`[a-zA-Z0-9+/=_-]{40,}`)
+	// Path segments are lower case, upper case or camel case words. A random
+	// base64 value of this length practically always breaks that pattern.
+	filePath   = regexp.MustCompile(`^(?:(?:[a-z0-9_-]*|[A-Z0-9_-]+|[a-zA-Z]?[a-z0-9]+(?:[A-Z][a-z0-9]+)*)/)+(?:[a-z0-9_-]*|[A-Z0-9_-]+|[a-zA-Z]?[a-z0-9]+(?:[A-Z][a-z0-9]+)*)$`)
+	privateKey = regexp.MustCompile(`(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?(?:-----END [^-]*PRIVATE KEY-----|$)`)
 )
 
 func redact(s string) string {
@@ -47,7 +55,14 @@ func redact(s string) string {
 	s = privateKey.ReplaceAllString(s, "[REDACTED]")
 	s = urlAuth.ReplaceAllString(s, "${1}[REDACTED]@")
 	s = credentials.ReplaceAllString(s, "[REDACTED]")
-	return token.ReplaceAllString(s, "[REDACTED]")
+	s = spaced.ReplaceAllString(s, "${1}[REDACTED]")
+	s = token.ReplaceAllString(s, "[REDACTED]")
+	return opaque.ReplaceAllStringFunc(s, func(v string) string {
+		if filePath.MatchString(v) {
+			return v
+		}
+		return "[REDACTED]"
+	})
 }
 
 func clean(s string) string { return strings.Join(strings.Fields(redact(s)), " ") }
