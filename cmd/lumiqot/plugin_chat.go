@@ -22,6 +22,7 @@ var chatImageID = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 var chatProviderID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 const chatSessionRoot = ".local/share/lumiqot/chat-plugin-sessions"
+const chatToolsImage = "lumiqot-ai:latest"
 
 // chatLifetime bounds a container. Its OAuth token cannot be refreshed inside,
 // so the Isolator requires one that outlives the container by 15 minutes, and
@@ -228,46 +229,75 @@ func chatMCP(p chatPlugin, state string) (int, error) {
 	return len(servers), os.WriteFile(filepath.Join(state, "mcp.json"), data, 0600)
 }
 
-func runChatPlugin(prep context.Context, p chatPlugin, cwd, file, provider string) error {
+// chatWorkspace resolves the work directory of a container chat.
+func chatWorkspace(cwd string) (string, error) {
 	home, err := chatHome()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !filepath.IsAbs(cwd) {
-		return errors.New("plugin workspace must be an absolute directory")
+		return "", errors.New("the work directory must be absolute")
 	}
-	cwd, err = filepath.EvalSymlinks(cwd)
-	if err != nil {
-		return err
+	if cwd, err = filepath.EvalSymlinks(cwd); err != nil {
+		return "", err
 	}
 	rel, err := filepath.Rel(home, cwd)
 	if err != nil || !chatRelative(rel) || strings.HasPrefix(rel, ".") {
-		return errors.New("choose a work directory below home (not home itself or a hidden directory) for an Agent Plugin")
+		return "", errors.New("choose a work directory below home (not home itself or a hidden directory)")
 	}
-	if err := p.protects(cwd); err != nil {
-		return err
-	}
-	root, err := chatDirectories(home, filepath.Join(chatSessionRoot, strings.TrimPrefix(p.ID, "sha256:")))
+	return cwd, nil
+}
+
+// chatSession is the directory of a stored container chat. Its settings are in
+// a file beside the directory, where the container cannot change them.
+type chatSession struct {
+	dir, settings string
+	file          string // empty for a new chat
+}
+
+// openChatSession creates a session directory below home/root, or checks that
+// file belongs to one.
+func openChatSession(root, extension, file string) (chatSession, error) {
+	home, err := chatHome()
 	if err != nil {
-		return err
+		return chatSession{}, err
+	}
+	if root, err = chatDirectories(home, root); err != nil {
+		return chatSession{}, err
 	}
 	dir := filepath.Dir(file)
 	if file == "" {
-		dir, err = os.MkdirTemp(root, "chat-")
-		if err != nil {
-			return err
+		if dir, err = os.MkdirTemp(root, "chat-"); err != nil {
+			return chatSession{}, err
 		}
-		defer func() {
-			if os.Remove(dir) == nil {
-				_ = os.Remove(dir + ".provider")
-			}
-		}() // remove an empty session directory after a failed or unused launch
 	} else {
 		resolved, err := filepath.EvalSymlinks(file)
 		if err != nil || resolved != file || filepath.Dir(dir) != root || !strings.HasPrefix(filepath.Base(dir), "chat-") || filepath.Ext(file) != ".jsonl" {
-			return errors.New("stored session does not belong to this Agent Plugin image")
+			return chatSession{}, errors.New("the stored session does not belong to this kind of chat")
 		}
-		value, err := os.ReadFile(dir + ".provider")
+	}
+	return chatSession{dir, dir + extension, file}, nil
+}
+
+// discardUnused removes a new session that stored nothing.
+func (s chatSession) discardUnused() {
+	if s.file == "" && os.Remove(s.dir) == nil {
+		_ = os.Remove(s.settings)
+	}
+}
+
+func runChatPlugin(prep context.Context, p chatPlugin, cwd, file, provider string) error {
+	cwd, err := chatWorkspace(cwd)
+	if err != nil {
+		return err
+	}
+	session, err := openChatSession(filepath.Join(chatSessionRoot, strings.TrimPrefix(p.ID, "sha256:")), ".provider", file)
+	if err != nil {
+		return err
+	}
+	defer session.discardUnused()
+	if file != "" {
+		value, err := os.ReadFile(session.settings)
 		if err != nil {
 			return fmt.Errorf("load stored session provider: %w", err)
 		}
@@ -275,41 +305,85 @@ func runChatPlugin(prep context.Context, p chatPlugin, cwd, file, provider strin
 		if provider != "" && !chatProviderID.MatchString(provider) {
 			return errors.New("invalid stored provider")
 		}
+	} else {
+		if provider == "" {
+			provider = hostDefaultProvider()
+		}
+		if err := os.WriteFile(session.settings, []byte(provider), 0600); err != nil {
+			return err
+		}
 	}
+	return chatLaunch{cwd: cwd, session: session, plugin: &p, tools: chatToolsImage, network: "bridge", provider: provider}.run(prep)
+}
+
+func hostDefaultProvider() string {
+	hostPi := os.Getenv("PI_CODING_AGENT_DIR")
+	if hostPi == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		hostPi = filepath.Join(home, ".pi", "agent")
+	}
+	var settings struct {
+		DefaultProvider string `json:"defaultProvider"`
+	}
+	if data, err := os.ReadFile(filepath.Join(hostPi, "settings.json")); err == nil {
+		_ = json.Unmarshal(data, &settings)
+	}
+	if !chatProviderID.MatchString(settings.DefaultProvider) {
+		return ""
+	}
+	return settings.DefaultProvider
+}
+
+// chatLaunch is a Pi RPC session in a container.
+type chatLaunch struct {
+	cwd      string
+	session  chatSession
+	plugin   *chatPlugin // replaces image
+	image    string      // empty: the Isolator's configured image
+	tools    string      // empty: the AI tools of the image
+	network  string
+	provider string
+	model    string // new sessions only; a stored one keeps its own
+	thinking string
+	gpu      bool
+}
+
+// run serves the session on the standard streams until it ends. prep bounds the
+// preparation only.
+func (l chatLaunch) run(prep context.Context) error {
 	state, err := os.MkdirTemp("/tmp", "lumiqot-chat-state-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(state)
-	if provider == "" && file == "" {
-		hostPi := os.Getenv("PI_CODING_AGENT_DIR")
-		if hostPi == "" {
-			hostPi = filepath.Join(home, ".pi", "agent")
-		}
-		var settings struct {
-			DefaultProvider string `json:"defaultProvider"`
-		}
-		if data, err := os.ReadFile(filepath.Join(hostPi, "settings.json")); err == nil {
-			_ = json.Unmarshal(data, &settings)
-		}
-		if chatProviderID.MatchString(settings.DefaultProvider) {
-			provider = settings.DefaultProvider
-		}
-	}
-	if file == "" {
-		if err := os.WriteFile(dir+".provider", []byte(provider), 0600); err != nil {
+	args := []string{"run", "--network", l.network}
+	image := l.image
+	if l.plugin != nil {
+		if err := l.plugin.protects(l.cwd); err != nil {
 			return err
 		}
+		args = append(args, "--plugin")
+		image = l.plugin.ID
 	}
-	servers, err := chatMCP(p, state)
-	if err != nil {
-		return err
+	if image != "" {
+		args = append(args, "--image", image)
 	}
-	args := []string{"run", "--network", "bridge", "--plugin", "--image", p.ID, "--tools-image", "lumiqot-ai:latest", "--cwd", cwd, "--mount-rw", cwd, "--mount-rw", dir, "--state-dir", state, "--harness", "pi", "--timeout", chatLifetime(provider)}
-	if provider != "" {
-		args = append(args, "--pi-provider", provider)
-		// Pi accepts --provider only with --model, which the client selects later.
-		settings, err := json.Marshal(map[string]string{"defaultProvider": provider})
+	binary := "pi"
+	if l.tools != "" {
+		args = append(args, "--tools-image", l.tools)
+		binary = "/opt/lumiqot-ai/bin/pi"
+	}
+	if l.gpu {
+		args = append(args, "--gpu")
+	}
+	args = append(args, "--cwd", l.cwd, "--mount-rw", l.cwd, "--mount-rw", l.session.dir, "--state-dir", state, "--harness", "pi", "--timeout", chatLifetime(l.provider))
+	if l.provider != "" {
+		args = append(args, "--pi-provider", l.provider)
+		// Pi accepts --provider only with --model, which the client may select later.
+		settings, err := json.Marshal(map[string]string{"defaultProvider": l.provider})
 		if err != nil {
 			return err
 		}
@@ -317,24 +391,37 @@ func runChatPlugin(prep context.Context, p chatPlugin, cwd, file, provider strin
 			return err
 		}
 	}
-	args = append(args, "--", "/opt/lumiqot-ai/bin/pi", "--mode", "rpc", "--offline", "--no-approve", "--no-extensions", "--session-dir", dir)
-	if servers != 0 {
-		args = append(args, "--extension", "builtin:mcp")
+	args = append(args, "--", binary, "--mode", "rpc", "--offline", "--no-approve", "--no-extensions", "--session-dir", l.session.dir)
+	if l.session.file != "" {
+		args = append(args, "--session", l.session.file)
+	} else {
+		if l.provider != "" && l.model != "" {
+			args = append(args, "--provider", l.provider, "--model", l.model)
+		}
+		if l.thinking != "" {
+			args = append(args, "--thinking", l.thinking)
+		}
 	}
-	if file != "" {
-		args = append(args, "--session", file)
-	}
-	for _, skill := range p.Skills {
-		args = append(args, "--skill", filepath.Join("/opt/plugin/skills", skill))
+	if l.plugin != nil {
+		servers, err := chatMCP(*l.plugin, state)
+		if err != nil {
+			return err
+		}
+		if servers != 0 {
+			args = append(args, "--extension", "builtin:mcp")
+		}
+		for _, skill := range l.plugin.Skills {
+			args = append(args, "--skill", filepath.Join("/opt/plugin/skills", skill))
+		}
 	}
 	if err := prep.Err(); err != nil {
 		return err
 	}
-	binary, err := chatIsolator()
+	isolator, err := chatIsolator()
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(binary, args...)
+	cmd := exec.Command(isolator, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, os.Interrupt)

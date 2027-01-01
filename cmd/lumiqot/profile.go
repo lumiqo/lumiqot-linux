@@ -73,6 +73,9 @@ func ensureWorkerConfig() error {
 }
 
 func profileCommand(args []string, in io.Reader, out io.Writer) error {
+	if len(args) > 0 && args[0] == "chat" {
+		return chatProfileCommand(args[1:], out)
+	}
 	var body io.Reader
 	method := http.MethodGet
 	// --approve accepts what an Agent Plugin may access on this computer.

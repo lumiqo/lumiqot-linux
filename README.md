@@ -730,6 +730,20 @@ provider and image on reopen. Containers have a one-hour lifetime
 endpoint must be reachable from the container (for example, via
 `host.docker.internal` when configured to listen on a reachable address).
 
+### Agent Profiles in Board Chat
+
+`lumiqot profile chat list --json` lists the Profiles whose environment a chat can
+use: active ones with harness `pi` and runtime `docker`. A chat takes the
+provider, model, effort, network, image or plugin, GPU access and GPU memory
+requirement of the Profile. Its timeout, concurrency and retries apply to Issues
+only. Worker has approved the plugin's mounts, so `apc` is not consulted.
+
+The chat stores these settings in `~/.local/share/lumiqot/chat-profile-sessions/`
+and reopens with them, without Worker and regardless of later Profile changes.
+The image must still exist. When the GPU memory requirement is not met, the chat
+does not start (exit status 75). Lifetimes, credentials and work directories are
+the same as for Agent Plugins.
+
 Each command prints the current profile map as JSON. For Pi, supply a provider,
 for example `{"harness":"pi","provider":"anthropic"}`. Claude Code profiles
 use `{"harness":"claude"}` with an optional `model` and an `effort` of `low`,

@@ -28,6 +28,7 @@ const usage = `Usage:
   lumiqot plugin remove [--dry-run] [--force] [--keep-latest] (IMAGE|ID|IDENTITY) --json
   lumiqot profile list
   lumiqot profile status --json
+  lumiqot profile chat list --json
   lumiqot profile validate NAME < profile.json
   lumiqot profile {add|update} [--approve] NAME < profile.json
   lumiqot profile {enable|disable|remove} NAME
