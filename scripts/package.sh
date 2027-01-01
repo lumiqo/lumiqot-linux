@@ -39,6 +39,8 @@ artifactdex_repo=$(cd -- "${28:-$linkdex_repo/../artifactdex}" && pwd)
 artifactdex_ref=${29:-HEAD}
 runner_repo=$(cd -- "${30:-$linkdex_repo/../lumiqo-runner}" && pwd)
 runner_ref=${31:-HEAD}
+toolproxy_repo=$(cd -- "${LUMIQOT_TOOLPROXY_REPO:-$linkdex_repo/../lumiqo-toolproxy}" && pwd)
+toolproxy_ref=${LUMIQOT_TOOLPROXY_REF:-HEAD}
 testdex_repo=$(cd -- "${32:-$linkdex_repo/../testdex}" && pwd)
 testdex_ref=${33:-HEAD}
 # Worker runs apc for profiles with an agent plugin.
@@ -91,7 +93,7 @@ build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
 mkdir -p "$build_dir/apc" "$build_dir/kakiko" "$build_dir/adopt" "$build_dir/forkwork" "$build_dir/pwa" "$build_dir/testdex" "$build_dir/artifactdex" "$build_dir/taskdex" "$build_dir/sessiondex" "$build_dir/issuedex" "$build_dir/ghm" "$build_dir/agent-trail"
 mkdir -p "$build_dir/worker" "$build_dir/gateway" \
-    "$build_dir/remote" "$build_dir/closed" "$build_dir/isolator" "$build_dir/runner" "$build_dir/desktop" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
+    "$build_dir/remote" "$build_dir/closed" "$build_dir/isolator" "$build_dir/runner" "$build_dir/toolproxy" "$build_dir/desktop" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
 copy_source() {
     local repo=$1 ref=$2 destination=$3 commit
     if [[ $ref == WORKTREE ]]; then
@@ -110,6 +112,7 @@ copy_source "$gateway_repo" "$gateway_ref" "$build_dir/gateway"
 copy_source "$remote_repo" "$remote_ref" "$build_dir/remote"
 copy_source "$closed_repo" "$closed_ref" "$build_dir/closed"
 copy_source "$isolator_repo" "$isolator_ref" "$build_dir/isolator"
+copy_source "$toolproxy_repo" "$toolproxy_ref" "$build_dir/toolproxy"
 copy_source "$runner_repo" "$runner_ref" "$build_dir/runner"
 copy_source "$linkdex_repo" "$linkdex_ref" "$build_dir/linkdex"
 copy_source "$apc_repo" "$apc_ref" "$build_dir/apc"
@@ -245,6 +248,13 @@ for arch in "${arches[@]}"; do
         go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "$package/libexec/lumiqot/lumiqo-isolator" "$isolator_pkg"
         copy_module_licenses "$isolator_pkg" "$package/licenses/isolator"
+    )
+    (
+        cd "$build_dir/toolproxy"
+        for binary in lumiqo-toolproxy lumiqo-toolproxyd; do
+            go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/$binary" "./cmd/$binary"
+            copy_module_licenses "./cmd/$binary" "$package/licenses/$binary"
+        done
     )
     (
         cd "$build_dir/runner"

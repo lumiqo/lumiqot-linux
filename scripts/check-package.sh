@@ -10,6 +10,10 @@ trap 'rm -rf -- "$root"' EXIT
 mkdir "$root/package"
 tar -xzf "$1" -C "$root/package"
 
+for binary in lumiqo-toolproxy lumiqo-toolproxyd; do
+    [[ -x $root/package/libexec/lumiqot/$binary ]] || { echo "Missing $binary" >&2; exit 1; }
+done
+
 studio="$root/package/libexec/lumiqot/studio"
 for page in studio-web.html THIRD-PARTY-LICENSES.md; do
     [[ -f $studio/public/$page ]] || { echo "Web Studio has no $page" >&2; exit 1; }

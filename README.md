@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Worker MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), kakiko, adopt, forkwork, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, Web Studio (the browser build of `lumiqot-desktop`), the PWA (`lumiqot-pwa`), and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Worker MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Tool Proxy, Agent Plugin Composer (`apc`), kakiko, adopt, forkwork, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, Web Studio (the browser build of `lumiqot-desktop`), the PWA (`lumiqot-pwa`), and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -1171,6 +1171,14 @@ long jobs into a systemd user unit. It uses the bundled Worker and Linkdex for
 `--repo`, `lumiqot isolator` for containers and `lumiqot status --quota` for
 `ask`, which also requires `pi`. A running `start` job keeps the binary it was
 started with when the package is updated.
+
+The package includes `lumiqo-toolproxy` and its static daemon next to Runner.
+The build uses HEAD of `lumiqo-toolproxy` beside `linkdex` by default.
+Set `LUMIQOT_TOOLPROXY_REPO` and `LUMIQOT_TOOLPROXY_REF` to pin the source.
+Use a compatible Isolator with the sandbox subcommand.
+Run `lumiqot runner ask --kind light --execution toolproxy --tools read --input notes.txt`
+with a prompt on stdin to read `/workspace/_input/notes.txt` in an ephemeral,
+network-disabled container. Pi runs on the host. The default local image is `ubuntu:24.04`.
 
 ## Bundled dex CLIs and ghm
 

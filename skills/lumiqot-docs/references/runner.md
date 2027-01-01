@@ -19,7 +19,8 @@ lumiqot runner start --request-id exp-1 --repo owner/repo --max-time 24h -- pyth
 - `--dir` runs in that directory without copying, so uncommitted changes are included and files the command changes stay changed. With neither option the run starts in an empty directory.
 - `--input PATH` copies a file or directory to `$LUMIQO_RUNNER_INPUT`. The copy is writable; the original never changes.
 - `exec` and `ask` add their own exit codes: 2 usage, 124 time limit, 125 the run could not be prepared or started, 143 stopped. `ask` also uses 1 for no valid answer and 75 for no quota left.
-- `ask --kind` is `light` (short text from the given content), `writing` (judgement or research) or `work` (changes files). `--tools read,bash,...` runs the model in Docker and defaults to the `closed` network, whose allowlist must contain the model provider. `--schema FILE` returns validated JSON.
+- `ask --kind` is `light` (short text from the given content), `writing` (judgement or research) or `work` (changes files). With the default `--execution direct`, `--tools read,bash,...` runs the model in Docker and defaults to the `closed` network, whose allowlist must contain the model provider. `--schema FILE` returns validated JSON.
+- `ask --execution toolproxy --tools read --input notes.txt` runs pi on the host and the selected tools in a network-disabled Docker container. Use `/workspace/_input/notes.txt` in the prompt. Select one or more of read, bash, edit, write. The default image is local ubuntu:24.04. Inputs are copied (64 MiB total, 10,000 entries, no nested symlinks). Changes disappear on exit. This mode does not accept --repo, --dir, --agents or --env.
 - `start` expects a line beginning with `LUMIQO-HEALTH-CHECK:` at least every 30 minutes and stops the command otherwise; `--health-interval 0` turns this off. Results stay in `~/runs/<id>/` and an issue can read them with `/ai run <id>`.
 
 ## Workspaces and Docker
