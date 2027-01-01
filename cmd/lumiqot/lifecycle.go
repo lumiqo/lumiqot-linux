@@ -731,7 +731,7 @@ func linkHostTools(home, root string) error {
 		}
 	}
 	// apc builds the Agent Plugin images of Worker profiles; kakiko is a message board.
-	names := []string{"artifactdex", "taskdex", "testdex", "issuedex", "sessiondex", "ghm", "gh", "gt", "apc", "kakiko", "adopt", "lumiqot-pwa"}
+	names := []string{"artifactdex", "taskdex", "testdex", "issuedex", "sessiondex", "ghm", "gh", "gt", "apc", "kakiko", "adopt", "forkwork", "lumiqot-pwa"}
 	// diffdex comes from a private repository; releases built without access
 	// to it do not contain the CLI, so it is linked only when present.
 	if cliInstalled(filepath.Join(root, "current", "libexec", "lumiqot"), "diffdex") {

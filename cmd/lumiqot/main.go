@@ -52,6 +52,7 @@ const usage = `Usage:
   lumiqot issuedex [ARGS...]
   lumiqot apc [ARGS...]
   lumiqot kakiko [ARGS...]
+  lumiqot forkwork [ARGS...]
   lumiqot adopt [ARGS...]
   lumiqot pwa COMMAND [OPTIONS...]
   lumiqot linkdex COMMAND [OPTIONS...]
@@ -135,7 +136,7 @@ func run(args []string) error {
 			return err
 		}
 		return execCLI(path, path, args[1:], os.Environ())
-	case len(args) > 0 && slices.Contains([]string{"linkdex", "artifactdex", "taskdex", "testdex", "diffdex", "sessiondex", "issuedex", "ghm", "apc", "kakiko", "adopt"}, args[0]):
+	case len(args) > 0 && slices.Contains([]string{"linkdex", "artifactdex", "taskdex", "testdex", "diffdex", "sessiondex", "issuedex", "ghm", "apc", "kakiko", "adopt", "forkwork"}, args[0]):
 		path, err := installedCLIPath("../libexec/lumiqot/" + args[0])
 		if err != nil {
 			return err

@@ -1,6 +1,6 @@
 # Lumiqot Linux distribution
 
-Build the Linux CLI with the bundled Worker, Worker MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), kakiko, adopt, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, Web Studio (the browser build of `lumiqot-desktop`), the PWA (`lumiqot-pwa`), and the Workflow SDK's
+Build the Linux CLI with the bundled Worker, Worker MCP, Remote, Host, Gateway, Closed CLI, Isolator CLI, Runner CLI, Agent Plugin Composer (`apc`), kakiko, adopt, forkwork, Linkdex, Artifactdex, Taskdex, Testdex, Sessiondex, Issuedex, ghm, agent-trail, Web Studio (the browser build of `lumiqot-desktop`), the PWA (`lumiqot-pwa`), and the Workflow SDK's
 `workflow-results-check` agent tool.
 Each dependency can be built from an explicit Git commit.
 The release contains binaries and dependency licenses.
@@ -1308,6 +1308,15 @@ package excludes `adopt` from `agent-tools/`.
 Configure the `allow_repos` allowlist in `~/.config/lumiqot/adopt.json` and
 authenticate `gh` for GitHub or `gt` for Gitea as needed. See the
 [adopt README](https://github.com/lumiqo/adopt#readme) for details.
+
+### forkwork
+
+`forkwork` prepares and sends GitHub pull requests from internal forks. It is the
+backend of the Pull Requests workspace of Studio, is linked into `~/.local/bin` by
+managed startup and also runs as `lumiqot forkwork`. It comes from a
+`lumiqo-forkwork` checkout beside `linkdex` at HEAD; set `LUMIQOT_FORKWORK_REPO`
+and `LUMIQOT_FORKWORK_REF` to override. Authentication profiles are described in the
+[forkwork README](https://github.com/lumiqo/lumiqo-forkwork).
 
 ### kakiko
 

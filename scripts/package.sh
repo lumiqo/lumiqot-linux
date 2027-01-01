@@ -51,6 +51,9 @@ kakiko_ref=${LUMIQOT_KAKIKO_REF:-HEAD}
 # Proposal approval is human-only. Keep adopt out of agent-tools.
 adopt_repo=$(cd -- "${LUMIQOT_ADOPT_REPO:-$linkdex_repo/../adopt}" && pwd)
 adopt_ref=${LUMIQOT_ADOPT_REF:-HEAD}
+# forkwork prepares GitHub pull requests from internal forks (Web Studio).
+forkwork_repo=$(cd -- "${LUMIQOT_FORKWORK_REPO:-$linkdex_repo/../lumiqo-forkwork}" && pwd)
+forkwork_ref=${LUMIQOT_FORKWORK_REF:-HEAD}
 # The PWA (notification Inbox and the phone entry to Web Studio) embeds its
 # npm-built pages in the binary.
 pwa_repo=$(cd -- "${LUMIQOT_PWA_REPO:-$linkdex_repo/../lumiqot-pwa}" && pwd)
@@ -77,7 +80,7 @@ mkdir -p -- "$output"
 output=$(realpath -- "$output")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
-mkdir -p "$build_dir/apc" "$build_dir/kakiko" "$build_dir/adopt" "$build_dir/pwa" "$build_dir/testdex" "$build_dir/artifactdex" "$build_dir/taskdex" "$build_dir/sessiondex" "$build_dir/issuedex" "$build_dir/ghm" "$build_dir/agent-trail"
+mkdir -p "$build_dir/apc" "$build_dir/kakiko" "$build_dir/adopt" "$build_dir/forkwork" "$build_dir/pwa" "$build_dir/testdex" "$build_dir/artifactdex" "$build_dir/taskdex" "$build_dir/sessiondex" "$build_dir/issuedex" "$build_dir/ghm" "$build_dir/agent-trail"
 mkdir -p "$build_dir/worker" "$build_dir/gateway" \
     "$build_dir/remote" "$build_dir/closed" "$build_dir/isolator" "$build_dir/runner" "$build_dir/desktop" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
 copy_source() {
@@ -103,6 +106,7 @@ copy_source "$linkdex_repo" "$linkdex_ref" "$build_dir/linkdex"
 copy_source "$apc_repo" "$apc_ref" "$build_dir/apc"
 copy_source "$kakiko_repo" "$kakiko_ref" "$build_dir/kakiko"
 copy_source "$adopt_repo" "$adopt_ref" "$build_dir/adopt"
+copy_source "$forkwork_repo" "$forkwork_ref" "$build_dir/forkwork"
 copy_source "$pwa_repo" "$pwa_ref" "$build_dir/pwa"
 copy_source "$artifactdex_repo" "$artifactdex_ref" "$build_dir/artifactdex"
 copy_source "$taskdex_repo" "$taskdex_ref" "$build_dir/taskdex"
@@ -252,6 +256,11 @@ for arch in "${arches[@]}"; do
         cd "$build_dir/adopt"
         go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/adopt" .
         copy_module_licenses . "$package/licenses/adopt"
+    )
+    (
+        cd "$build_dir/forkwork"
+        go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/forkwork" ./cmd/forkwork
+        copy_module_licenses ./cmd/forkwork "$package/licenses/forkwork"
     )
     (
         cd "$build_dir/pwa"
