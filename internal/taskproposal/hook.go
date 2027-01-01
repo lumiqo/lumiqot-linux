@@ -35,6 +35,8 @@ const slug = `[a-zA-Z0-9_-][a-zA-Z0-9_.-]*/[.]*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*`
 
 var (
 	repoName = regexp.MustCompile("^" + slug + "$")
+	// Tasks may also live in the persistent local sibling of a repository.
+	taskRepo = regexp.MustCompile("^" + slug + `(?:\+local)?$`)
 	runID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 )
 
@@ -51,8 +53,10 @@ func (e event) exit() string {
 	return fmt.Sprint(*e.ExitCode)
 }
 
-// Worker suffixes Gitea owners in heads and repository discovery.
+// Worker suffixes Gitea owners in heads and repository discovery. Issues about
+// a persistent local repository are filed against its parent.
 func target(name string) string {
+	name = strings.TrimSuffix(name, "+local")
 	owner, repo, _ := strings.Cut(name, "/")
 	if user, ok := strings.CutSuffix(owner, ".gitea"); ok {
 		return "gitea/" + user + "/" + repo
@@ -85,7 +89,7 @@ func Run(ctx context.Context, in io.Reader, out io.Writer, dir, heads, worker, w
 	if !repoName.MatchString(h.Repo) || strings.TrimSpace(h.Profile) == "" {
 		return errors.New("check task-proposal.json repo and profile")
 	}
-	if !runID.MatchString(e.RunID) || e.EventID == "" || e.Task == "" || e.Runner == "" || (e.Repository == "") == (e.Catalog == "") || e.Repository != "" && !repoName.MatchString(e.Repository) {
+	if !runID.MatchString(e.RunID) || e.EventID == "" || e.Task == "" || e.Runner == "" || (e.Repository == "") == (e.Catalog == "") || e.Repository != "" && !taskRepo.MatchString(e.Repository) {
 		return errors.New("invalid failed task identity")
 	}
 	// Serialize lookup and publication even when a manual replay overlaps delivery.

@@ -356,3 +356,21 @@ func TestAdoptionLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestPersistentLocal(t *testing.T) {
+	f := setup(t)
+	f.e.Repository = "org/app+local"
+	dir := filepath.Join(f.home, "heads/org/app+local")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	f.run(false)
+	if got := strings.TrimSpace(f.read("mount")); got != dir {
+		t.Fatalf("mounted %q", got)
+	}
+	// The issue goes to the parent repository and says where the task lives.
+	post := f.read("post")
+	if !strings.Contains(post, "repo: github/org/app\\n") || !strings.Contains(post, "org/app+local") {
+		t.Fatal(post)
+	}
+}

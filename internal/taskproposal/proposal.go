@@ -96,6 +96,9 @@ func (h hook) propose(ctx context.Context, e event, a answer) error {
 - 根拠 %s
 - 修正方針 %s
 - 確認方法 %s`, plain(clean(e.Task)), e.link(), e.exit(), plain(a.Reason), plain(a.Evidence), plain(a.Fix), plain(a.Verify))
+	if strings.HasSuffix(e.Repository, "+local") {
+		description += "\n\nTask の定義は Persistent Local（" + e.Repository + "）にあります。"
+	}
 	// A single typed YAML document with a fixed key, no dependencies or
 	// additional labels. Validate the exact payload before publishing.
 	p := plan{"fix", a.Repo, h.Profile, plain(a.Title), description}
