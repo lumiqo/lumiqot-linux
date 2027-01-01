@@ -22,7 +22,15 @@ var chatImageID = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 var chatProviderID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 const chatSessionRoot = ".local/share/lumiqot/chat-plugin-sessions"
+const chatStatePrefix = "lumiqot-chat-state-"
 const chatToolsImage = "lumiqot-ai:latest"
+
+// chatStateRoot holds the temporary Pi states. Tests replace it.
+var chatStateRoot = "/tmp"
+
+// exitChatExpired is the Isolator's status for a container that reached its
+// lifetime. The Host offers to continue such a session.
+const exitChatExpired = 124
 
 // chatLifetime bounds a container. Its OAuth token cannot be refreshed inside,
 // so the Isolator requires one that outlives the container by 15 minutes, and
@@ -265,6 +273,7 @@ func openChatSession(root, extension, file string) (chatSession, error) {
 	if root, err = chatDirectories(home, root); err != nil {
 		return chatSession{}, err
 	}
+	reapChats(root, extension, time.Now())
 	dir := filepath.Dir(file)
 	if file == "" {
 		if dir, err = os.MkdirTemp(root, "chat-"); err != nil {
@@ -277,6 +286,39 @@ func openChatSession(root, extension, file string) (chatSession, error) {
 		}
 	}
 	return chatSession{dir, dir + extension, file}, nil
+}
+
+// reapChats removes what launchers that were killed left behind: empty session
+// directories below root, and the temporary Pi states with their credentials.
+func reapChats(root, extension string, now time.Time) {
+	sessions, _ := filepath.Glob(filepath.Join(root, "chat-*"))
+	for _, dir := range sessions {
+		// An unused live session also has an empty directory; none lives this long.
+		info, err := os.Lstat(dir)
+		if err == nil && info.IsDir() && now.Sub(info.ModTime()) > 2*time.Hour && os.Remove(dir) == nil {
+			_ = os.Remove(dir + extension)
+		}
+	}
+	states, _ := filepath.Glob(filepath.Join(chatStateRoot, chatStatePrefix+"*"))
+	for _, dir := range states {
+		reapChatState(dir, now)
+	}
+}
+
+func reapChatState(dir string, now time.Time) {
+	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	// The Isolator locks the state while it runs. Its launcher needs less than
+	// a minute from creating the directory to starting it.
+	info, err := f.Stat()
+	if err != nil || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) || now.Sub(info.ModTime()) < 2*time.Minute ||
+		syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		return
+	}
+	_ = os.RemoveAll(dir)
 }
 
 // discardUnused removes a new session that stored nothing.
@@ -354,7 +396,7 @@ type chatLaunch struct {
 // run serves the session on the standard streams until it ends. prep bounds the
 // preparation only.
 func (l chatLaunch) run(prep context.Context) error {
-	state, err := os.MkdirTemp("/tmp", "lumiqot-chat-state-")
+	state, err := os.MkdirTemp(chatStateRoot, chatStatePrefix)
 	if err != nil {
 		return err
 	}
@@ -432,10 +474,14 @@ func (l chatLaunch) run(prep context.Context) error {
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 	select {
-	case err := <-exited:
-		return err
+	case err = <-exited:
 	case <-signals:
 		_ = cmd.Process.Signal(syscall.SIGTERM)
-		return <-exited
+		err = <-exited
 	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == exitChatExpired {
+		return &exitCodeError{Code: exitChatExpired}
+	}
+	return err
 }

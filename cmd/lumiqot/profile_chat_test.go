@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 const chatTestImage = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -56,7 +58,11 @@ case "$1 $2" in
 "plugin inspect") echo '{"id":"`+chatTestImage+`","identity":"x","skills":["demo"]}'; exit 0;;
 esac
 while [ $# -gt 0 ]; do [ "$1" != --session-dir ] || echo '{}' >"$2/s.jsonl"; shift; done
+exit "${FAKE_EXIT:-0}"
 `)
+	previous := chatStateRoot
+	chatStateRoot = t.TempDir()
+	t.Cleanup(func() { chatStateRoot = previous })
 	return work, func() string {
 		data, _ := os.ReadFile(log)
 		os.Remove(log)
@@ -125,6 +131,13 @@ func TestChatProfiles(t *testing.T) {
 		t.Error(line)
 	}
 
+	t.Setenv("FAKE_EXIT", "124")
+	var expired *exitCodeError
+	if err := run("", files[0]); !errors.As(err, &expired) || expired.Code != exitChatExpired {
+		t.Error("expiry not reported", err)
+	}
+	t.Setenv("FAKE_EXIT", "0")
+
 	before, _ := filepath.Glob(filepath.Join(filepath.Dir(work), chatProfileRoot, "*"))
 	t.Setenv("FAKE_GPU", "1")
 	var exit *exitCodeError
@@ -171,5 +184,46 @@ func TestChatProfileRejectsForeignSessions(t *testing.T) {
 	writeFile(t, dir+".json", string(bad), 0600)
 	if err := runChatProfile(t.Context(), "", work, file); err == nil || !strings.Contains(err.Error(), "invalid Chat settings") {
 		t.Error(err)
+	}
+}
+
+func TestReapChats(t *testing.T) {
+	root := t.TempDir()
+	previous := chatStateRoot
+	chatStateRoot = t.TempDir()
+	defer func() { chatStateRoot = previous }()
+	past := time.Now().Add(-3 * time.Hour)
+	mk := func(dir string, age bool, files ...string) string {
+		t.Helper()
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			writeFile(t, filepath.Join(dir, f), "x", 0600)
+		}
+		if age {
+			if err := os.Chtimes(dir, past, past); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	unused, used, fresh := mk(filepath.Join(root, "chat-unused"), true), mk(filepath.Join(root, "chat-used"), true, "s.jsonl"), mk(filepath.Join(root, "chat-fresh"), false)
+	writeFile(t, unused+".json", "{}", 0600)
+	state := filepath.Join(chatStateRoot, chatStatePrefix)
+	dead, live, starting := mk(state+"dead", true, "auth.json"), mk(state+"live", true, "auth.json"), mk(state+"starting", false, "auth.json")
+	lock, err := os.Open(live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	reapChats(root, ".json", time.Now())
+	for path, want := range map[string]bool{unused: false, unused + ".json": false, used: true, fresh: true, dead: false, live: true, starting: true} {
+		if _, err := os.Stat(path); (err == nil) != want {
+			t.Error(path, err)
+		}
 	}
 }

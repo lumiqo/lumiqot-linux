@@ -744,6 +744,10 @@ The image must still exist. When the GPU memory requirement is not met, the chat
 does not start (exit status 75). Lifetimes, credentials and work directories are
 the same as for Agent Plugins.
 
+A container that reaches its lifetime ends even while Pi works. Board Chat
+continues the session with the next message. Containers and temporary
+credentials of a killed launcher are removed when a later chat starts.
+
 Each command prints the current profile map as JSON. For Pi, supply a provider,
 for example `{"harness":"pi","provider":"anthropic"}`. Claude Code profiles
 use `{"harness":"claude"}` with an optional `model` and an `effort` of `low`,
@@ -1275,11 +1279,12 @@ and for `ghm repo list` without an owner. See the [ghm guide](https://github.com
 
 `lumiqot-sessiondex.service` monitors local logs without accessing Worker's
 `jobs.db`. It reads normal Pi logs from `~/.pi/agent/sessions` and adds
-`~/.local/share/lumiqot/worker/pi-sessions` via `SESSIONDEX_PI_ROOTS`.
+`worker/pi-sessions`, `chat-plugin-sessions` and `chat-profile-sessions` below
+`~/.local/share/lumiqot` via `SESSIONDEX_PI_ROOTS`.
 The unit optionally reads Manager's `/etc/lumiqo/nats/clients/%U.env` (numeric
 UID), then `~/.config/lumiqot/sessiondex.env` (use mode 0600). Use absolute
-paths in this file. If overriding `SESSIONDEX_PI_ROOTS`, include the Worker
-directory in the colon-separated list. Set the same `SESSIONDEX_INDEX` in
+paths in this file. If overriding `SESSIONDEX_PI_ROOTS`, include these
+directories in the colon-separated list. Set the same `SESSIONDEX_INDEX` in
 the shell and the unit if overriding the default index.
 
 Manager's `NATS_URL` and `NATS_TOKEN` are optional. To override them set
