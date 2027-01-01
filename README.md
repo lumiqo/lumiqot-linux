@@ -725,7 +725,8 @@ transport, `${PLUGIN_DATA}`) are left out with a warning. `lumiqo-isolator`
 interprets the image, mounts its directories, and copies only the selected
 provider's Pi credentials and models into temporary state. OAuth refresh happens on the host;
 the refresh token is not passed into the container. The session uses the same
-provider and image on reopen. Containers have a one-hour lifetime. A local model
+provider and image on reopen. Containers have a one-hour lifetime
+(40 minutes with `openai`, whose tokens last one hour); reopening continues the session. A local model
 endpoint must be reachable from the container (for example, via
 `host.docker.internal` when configured to listen on a reachable address).
 

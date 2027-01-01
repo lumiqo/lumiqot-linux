@@ -22,7 +22,16 @@ var chatImageID = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 var chatProviderID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 const chatSessionRoot = ".local/share/lumiqot/chat-plugin-sessions"
-const chatMaxLifetime = "1h"
+
+// chatLifetime bounds a container. Its OAuth token cannot be refreshed inside,
+// so the Isolator requires one that outlives the container by 15 minutes, and
+// OpenAI issues tokens of one hour.
+func chatLifetime(provider string) string {
+	if provider == "openai" {
+		return "40m"
+	}
+	return "1h"
+}
 
 // chatPlugin is the output of lumiqo-isolator plugin inspect.
 type chatPlugin struct {
@@ -296,7 +305,7 @@ func runChatPlugin(prep context.Context, p chatPlugin, cwd, file, provider strin
 	if err != nil {
 		return err
 	}
-	args := []string{"run", "--network", "bridge", "--plugin", "--image", p.ID, "--tools-image", "lumiqot-ai:latest", "--cwd", cwd, "--mount-rw", cwd, "--mount-rw", dir, "--state-dir", state, "--harness", "pi", "--timeout", chatMaxLifetime}
+	args := []string{"run", "--network", "bridge", "--plugin", "--image", p.ID, "--tools-image", "lumiqot-ai:latest", "--cwd", cwd, "--mount-rw", cwd, "--mount-rw", dir, "--state-dir", state, "--harness", "pi", "--timeout", chatLifetime(provider)}
 	if provider != "" {
 		args = append(args, "--pi-provider", provider)
 		// Pi accepts --provider only with --model, which the client selects later.

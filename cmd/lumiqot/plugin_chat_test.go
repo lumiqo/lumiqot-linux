@@ -95,6 +95,9 @@ while [ $# -gt 0 ]; do [ "$1" != --state-dir ] || cat "$2/mcp.json" "$2/settings
 			t.Errorf("missing %q in %s", want, data)
 		}
 	}
+	if !strings.Contains(string(data), "--timeout 1h ") || chatLifetime("openai") != "40m" {
+		t.Error("lifetime", string(data))
+	}
 	// Other providers' credentials stay on the host.
 	if strings.Contains(string(data), "--pi-all-providers") {
 		t.Error("credentials are not scoped")
