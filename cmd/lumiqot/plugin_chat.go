@@ -32,15 +32,9 @@ var chatStateRoot = "/tmp"
 // lifetime. The Host offers to continue such a session.
 const exitChatExpired = 124
 
-// chatLifetime bounds a container. Its OAuth token cannot be refreshed inside,
-// so the Isolator requires one that outlives the container by 15 minutes, and
-// OpenAI issues tokens of one hour.
-func chatLifetime(provider string) string {
-	if provider == "openai" {
-		return "40m"
-	}
-	return "1h"
-}
+// chatLifetime bounds a runaway container. The Host ends unused ones long
+// before, and the Isolator keeps the OAuth tokens of running ones current.
+const chatLifetime = "12h"
 
 // chatPlugin is the output of lumiqo-isolator plugin inspect.
 type chatPlugin struct {
@@ -293,7 +287,7 @@ func openChatSession(root, extension, file string) (chatSession, error) {
 func reapChats(root, extension string, now time.Time) {
 	sessions, _ := filepath.Glob(filepath.Join(root, "chat-*"))
 	for _, dir := range sessions {
-		// An unused live session also has an empty directory; none lives this long.
+		// An unused live session also has an empty directory; the Host ends it earlier.
 		info, err := os.Lstat(dir)
 		if err == nil && info.IsDir() && now.Sub(info.ModTime()) > 2*time.Hour && os.Remove(dir) == nil {
 			_ = os.Remove(dir + extension)
@@ -421,7 +415,7 @@ func (l chatLaunch) run(prep context.Context) error {
 	if l.gpu {
 		args = append(args, "--gpu")
 	}
-	args = append(args, "--cwd", l.cwd, "--mount-rw", l.cwd, "--mount-rw", l.session.dir, "--state-dir", state, "--harness", "pi", "--timeout", chatLifetime(l.provider))
+	args = append(args, "--cwd", l.cwd, "--mount-rw", l.cwd, "--mount-rw", l.session.dir, "--state-dir", state, "--harness", "pi", "--timeout", chatLifetime)
 	if l.provider != "" {
 		args = append(args, "--pi-provider", l.provider)
 		// Pi accepts --provider only with --model, which the client may select later.

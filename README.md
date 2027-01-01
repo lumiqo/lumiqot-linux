@@ -725,8 +725,9 @@ transport, `${PLUGIN_DATA}`) are left out with a warning. `lumiqo-isolator`
 interprets the image, mounts its directories, and copies only the selected
 provider's Pi credentials and models into temporary state. OAuth refresh happens on the host;
 the refresh token is not passed into the container. The session uses the same
-provider and image on reopen. Containers have a one-hour lifetime
-(40 minutes with `openai`, whose tokens last one hour); reopening continues the session. A local model
+provider and image on reopen. A container ends after 30
+minutes without use, even while a view is open, and after 12 hours at the latest;
+reopening continues the session. A local model
 endpoint must be reachable from the container (for example, via
 `host.docker.internal` when configured to listen on a reachable address).
 
@@ -744,8 +745,8 @@ The image must still exist. When the GPU memory requirement is not met, the chat
 does not start (exit status 75). Lifetimes, credentials and work directories are
 the same as for Agent Plugins.
 
-A container that reaches its lifetime ends even while Pi works. Board Chat
-continues the session with the next message. Containers and temporary
+Board Chat continues a session whose container ended with the next message. Work
+in progress is only cut off at the 12-hour limit. Containers and temporary
 credentials of a killed launcher are removed when a later chat starts.
 
 Each command prints the current profile map as JSON. For Pi, supply a provider,

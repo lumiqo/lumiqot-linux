@@ -95,7 +95,7 @@ while [ $# -gt 0 ]; do [ "$1" != --state-dir ] || cat "$2/mcp.json" "$2/settings
 			t.Errorf("missing %q in %s", want, data)
 		}
 	}
-	if !strings.Contains(string(data), "--timeout 1h ") || chatLifetime("openai") != "40m" {
+	if !strings.Contains(string(data), "--timeout 12h ") {
 		t.Error("lifetime", string(data))
 	}
 	// Other providers' credentials stay on the host.
