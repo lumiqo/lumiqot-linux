@@ -83,7 +83,7 @@ func indexHookScript(cliDir, dex, config string) []byte {
 		exports.String() + "exec " + shellQuote(filepath.Join(cliDir, dex)) + " index update --event\n")
 }
 
-func isManagedIndexHook(path string) (bool, error) {
+func isManagedHook(path, marker string) (bool, error) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return false, err
@@ -95,7 +95,7 @@ func isManagedIndexHook(path string) (bool, error) {
 	if len(data) > 1024 {
 		data = data[:1024]
 	}
-	return bytes.Contains(data, []byte(indexHookMarker)), nil
+	return bytes.Contains(data, []byte(marker)), nil
 }
 
 // installIndexHooks registers the update hooks, idempotently. Files that this
@@ -111,7 +111,7 @@ func installIndexHooks(root, cliDir string, warn io.Writer) error {
 		for _, dex := range indexDexes {
 			path := filepath.Join(dir, indexHookName(dex))
 			want := indexHookScript(cliDir, dex, filepath.Join(filepath.Dir(root), "worker.json"))
-			managed, err := isManagedIndexHook(path)
+			managed, err := isManagedHook(path, indexHookMarker)
 			if indexOptional(dex) && !cliInstalled(cliDir, dex) {
 				// An older release without the CLI must not leave a hook that fails forever.
 				if managed {
@@ -161,7 +161,7 @@ func removeIndexHooks(root string) error {
 	for _, event := range indexEvents {
 		for _, dex := range indexDexes {
 			path := filepath.Join(root, event, indexHookName(dex))
-			managed, err := isManagedIndexHook(path)
+			managed, err := isManagedHook(path, indexHookMarker)
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
@@ -502,6 +502,9 @@ func enableIndexMaintenance(ctx context.Context, home, root string) error {
 	if err := installIndexHooks(hooksRoot, filepath.Join(root, "current", "libexec", "lumiqot"), os.Stderr); err != nil {
 		return err
 	}
+	if err := installProposalHook(hooksRoot, filepath.Join(root, "current", "bin", "lumiqot"), os.Stderr); err != nil {
+		return err
+	}
 	if indexSwitched(home) {
 		if err := retireLegacyArtifactScan(ctx, home); err != nil {
 			return err
@@ -531,7 +534,7 @@ func disableIndexMaintenance(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	err = removeIndexHooks(hooksRoot)
+	err = errors.Join(removeIndexHooks(hooksRoot), removeProposalHook(hooksRoot))
 	_, stopErr := systemctl(ctx, "disable", "--now", "--", indexTimer)
 	return errors.Join(err, stopErr)
 }

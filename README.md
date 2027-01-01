@@ -1135,6 +1135,51 @@ archive status offline. Normal maintenance repairs missed events. CLI upgrades
 and forced rebuilds preserve archived rows from the existing index, so keep
 the index when upgrading. Missing checkouts cannot supply lost rows.
 
+### Optional proposals for failed Tasks
+
+Managed startup installs `task.finished/lumiqot-task-proposal` alongside the
+index hooks. A manual hook at that path takes precedence. The managed hook is
+**off by default**. To opt in, enable the Hooks service
+(`lumiqot service enable hooks`) and set the private Gitea proposal repository
+and Worker Profile in `~/.config/lumiqot/task-proposal.json`:
+
+```json
+{"repo": "proposal/tasks", "profile": "codex"}
+```
+
+The hook reads the file on each event. Remove the `repo` setting to disable it.
+Sign in to `gt` and, for GitHub targets, `gh`. Configure
+[`adopt`](https://github.com/lumiqo/adopt#allowlist) separately. The target
+must match `allow_repos` in `~/.config/lumiqot/adopt.json` and already have
+the configured Profile label. Startup leaves these files alone.
+
+Only `failed` events from Tasks (Desktop or Web Studio) qualify. Terminal,
+agent and nested runs do not emit the event. For a new failure the hook sends
+up to 200 log lines (16 KiB) to `lumiqot runner ask` with read-only tools and
+the closed network. It mounts the repository's Worker heads checkout
+read-only. The running clone may differ. Catalog commands have no checkout.
+Common credentials are masked in logs and generated text, but custom secrets
+can escape detection. Keep secrets out of task output.
+
+Only code or configuration fixes produce proposals. The target is the task
+repository or another repository confirmed by Worker discovery. The hook
+checks the proposal before posting and leaves approval to a person in Desktop.
+It never edits code or invokes `adopt`. Use the same Gitea account for approval
+so the hook can recognize the resulting issue. Repeated failures of the same
+runner, repository or catalog, working directory and task add run links to an
+open proposal without calling the model. An open issue from an adopted
+proposal also suppresses a new proposal.
+
+Check registration and follow decisions, skip reasons and retries with
+
+```sh
+lumiqot hooks list
+journalctl --user -u lumiqot-hooks.service -f | grep --line-buffered lumiqot-task-proposal
+```
+
+The runner has six minutes and the hook has a nine-minute deadline.
+Quota, CLI and validation failures return to the Hooks service for retry.
+
 ### agent-trail gh/gt/mise/just launchers and git hooks
 
 Managed startup links `gh` and `gt` in `~/.local/bin` alongside Taskdex. It replaces

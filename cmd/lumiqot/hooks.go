@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/lumiqo/lumiqot-linux/internal/hooks"
+	"github.com/lumiqo/lumiqot-linux/internal/taskproposal"
 	"github.com/lumiqo/lumiqot-linux/internal/workflow"
 )
 
@@ -53,6 +54,18 @@ func hooksCommand(args []string) error {
 	case len(args) == 1 && (args[0] == "--help" || args[0] == "-h"):
 		fmt.Print("Usage:\n" + hooksUsage)
 		return nil
+	case len(args) == 1 && args[0] == "task-proposal":
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		worker, err := installedCLIPath("..", "libexec", "lumiqot", "lumiqo-worker")
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 9*time.Minute)
+		defer cancel()
+		return taskproposal.Run(ctx, os.Stdin, os.Stdout, filepath.Dir(root), indexHeadsPath(home), worker, indexWorkerConfig(home))
 	case len(args) == 1 && args[0] == "serve":
 		return serveHooks(root)
 	case len(args) == 1 && args[0] == "list":
@@ -173,4 +186,45 @@ func notifySystemd(socket, state string) error {
 	defer conn.Close()
 	_, err = conn.Write([]byte(state))
 	return err
+}
+
+const proposalMarker = "# lumiqot-managed-task-proposal-hook"
+
+func proposalHookPath(root string) string {
+	return filepath.Join(root, "task.finished", "lumiqot-task-proposal")
+}
+
+func installProposalHook(root, cli string, warn io.Writer) error {
+	path := proposalHookPath(root)
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	managed, err := isManagedHook(path, proposalMarker)
+	if err == nil && !managed {
+		fmt.Fprintf(warn, "keeping user-installed %s\n", path)
+		return nil
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	script := "#!/bin/sh\n" + proposalMarker + "\nexec " + shellQuote(cli) + " hooks task-proposal\n"
+	if managed {
+		if data, err := os.ReadFile(path); err == nil && string(data) == script {
+			return os.Chmod(path, 0755)
+		}
+	}
+	return writeExecutable(dir, path, []byte(script))
+}
+
+func removeProposalHook(root string) error {
+	path := proposalHookPath(root)
+	managed, err := isManagedHook(path, proposalMarker)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || !managed {
+		return err
+	}
+	return os.Remove(path)
 }

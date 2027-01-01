@@ -471,3 +471,41 @@ func TestIndexMaintenanceKeepsIndexOnRepackagedArchive(t *testing.T) {
 		t.Fatalf("forced: %v", err)
 	}
 }
+
+func TestProposalHookLifecycle(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "hooks.d")
+	path := proposalHookPath(root)
+	config := filepath.Join(filepath.Dir(root), "task-proposal.json")
+	writeFile(t, config, "existing", 0600)
+	var warn bytes.Buffer
+	for _, cli := range []string{"/old", "/new", "/new"} {
+		if err := installProposalHook(root, cli, &warn); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(path)
+		info, statErr := os.Stat(path)
+		if err != nil || statErr != nil || info.Mode().Perm() != 0755 || !strings.Contains(string(data), "exec '"+cli+"' hooks task-proposal") {
+			t.Fatalf("hook %q %v %v", data, err, statErr)
+		}
+	}
+	for range 2 {
+		if err := removeProposalHook(root); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("managed hook remains")
+	}
+	writeFile(t, path, "manual", 0755)
+	if err := installProposalHook(root, "/new", &warn); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeProposalHook(root); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{path: "manual", config: "existing"} {
+		if data, err := os.ReadFile(file); err != nil || string(data) != want {
+			t.Fatalf("changed %s", file)
+		}
+	}
+}
