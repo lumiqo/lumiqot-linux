@@ -86,6 +86,7 @@ func collectStatus(out io.Writer, change *githubCLIAccount) error {
 		"workerJobs":       func() (any, error) { return statusWorkerJobs(ctx, workerSettings, settingsErr) },
 		"network":          func() (any, error) { return statusNetwork(ctx), nil },
 		"remote":           func() (any, error) { return statusRemote(ctx, home) },
+		"claudeRemote":     func() (any, error) { return statusClaudeRemote(ctx, home) },
 		"wslIpv4Addresses": func() (any, error) { return statusAddresses(ctx) },
 		"cloudflare":       func() (any, error) { return statusTunnelTool(ctx, "cloudflare") },
 		"devtunnel":        func() (any, error) { return statusTunnelTool(ctx, "devtunnel") },

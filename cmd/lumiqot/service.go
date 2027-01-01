@@ -228,7 +228,7 @@ type serviceEntry struct {
 }
 
 func serviceEntries(managed []managedService) []serviceEntry {
-	entries := make([]serviceEntry, 0, len(managed)+3)
+	entries := make([]serviceEntry, 0, len(managed)+4)
 	for _, s := range managed {
 		entries = append(entries, serviceEntry{s.name, s.report, s.apply})
 	}
@@ -236,7 +236,7 @@ func serviceEntries(managed []managedService) []serviceEntry {
 }
 
 func allServices() []serviceEntry {
-	return append(serviceEntries(services), systemService("ollama", "ollama.service", ollamaReady),
+	return append(serviceEntries(services), claudeRemoteEntry(), systemService("ollama", "ollama.service", ollamaReady),
 		giteaService(newGiteaWeb()), systemService("nats", "lumiqo-nats.service", natsReady))
 }
 

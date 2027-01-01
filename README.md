@@ -845,18 +845,19 @@ keep Gateway stopped.
 Use `service list` to compare saved preferences with current state and health.
 With `--json`, the result is an object keyed by service name.
 
-All eleven services support `status`, `start`, `stop`, `restart`, `enable`, and
+All twelve services support `status`, `start`, `stop`, `restart`, `enable`, and
 `disable`. The package manifest and bulk `lifecycle` commands cover only
 `worker`, `remote`, `host`, `sessiondex`, `gateway`, `hooks`, `studio`, and `pwa`.
 
 | Additional service | Managed resource | Readiness check |
 | --- | --- | --- |
+| `claude-remote` | User unit `lumiqot-claude-remote.service` | Claude Code Remote Control started; see [Claude Code Remote](#claude-code-remote) |
 | `ollama` | System unit `ollama.service` | Local version API |
 | `nats` | System unit `lumiqo-nats.service` | NATS greeting on 127.0.0.1 port 4222 |
 | `gitea` | Worker's Docker container | Local health endpoint |
 
-These commands operate on existing installations. System unit changes use
-noninteractive sudo and affect every user of the host. Stopping NATS or Gitea
+Except for `claude-remote`, these commands operate on existing installations.
+System unit changes use noninteractive sudo and affect every user of the host. Stopping NATS or Gitea
 can interrupt dependent jobs. Ollama operations respect the model job lock.
 Replace `ollama start` and `ollama stop` with `service enable ollama` and
 `service disable ollama` to retain their boot behavior. Run `ollama status`
@@ -873,8 +874,8 @@ both settings after manual changes. Use `service start gateway` and
 `service stop gateway` for the managed Gateway. The CLI no longer forwards
 `gateway start` or `gateway stop` to the standalone binary.
 
-For these three services, `desired` reflects the system unit's boot setting or
-Docker restart policy. Gitea enable sets `unless-stopped` and starts the
+For these services, `desired` reflects the unit's boot setting or Docker restart
+policy. Gitea enable sets `unless-stopped` and starts the
 container. Disable sets `no` and stops it. Docker remembers a manual stop under
 `unless-stopped`. Worker setup can start the container again independently.
 Browser access remains separately configurable through `gitea web`.
@@ -1004,6 +1005,56 @@ transaction reports the lock conflict and can be retried. If convergence fails o
 saved, the preference remains in effect and a later start or reconciliation
 retries convergence. The CLI never force-kills in-flight jobs. Status reads
 are point-in-time observations during a transaction.
+
+### Claude Code Remote
+
+`claude-remote` keeps the official `claude remote-control` server running, so that
+claude.ai/code and the Claude mobile app can work on this host. It is off until you
+enable it. There is no pairing: the apps show the host when they use the same
+claude.ai account. The server makes only outbound HTTPS connections.
+
+```sh
+claude auth login                       # a claude.ai subscription; setup-token and API keys do not work
+lumiqot claude-remote setup             # once, in a terminal: answer Claude Code's questions, then press Ctrl+C
+lumiqot service enable claude-remote    # start now, at boot and after failures
+lumiqot service disable claude-remote   # stop and stay stopped
+lumiqot claude-remote status --json
+journalctl --user -u lumiqot-claude-remote.service
+```
+
+| `state` | Meaning |
+| --- | --- |
+| `not_installed` | `claude` is not in `PATH` or `~/.local/bin` |
+| `needs_login` | Signed out, or Remote Control refused the sign-in (`detail`) |
+| `needs_confirmation` | `~/repos` is not trusted yet, or Remote Control was not confirmed. Run `setup` |
+| `stopped`, `starting`, `running` | |
+| `failed` | `detail` has the last error. With `restarting`, systemd tries again |
+
+- **Restarts.** The server exits after about 10 minutes without a network connection.
+  systemd starts it again after 5 seconds, then at growing intervals of up to 5 minutes,
+  without a limit. The first three problems above do not cause restarts, because only
+  you can solve them. `lumiqot claude-remote run`, the main process of the unit, reports
+  them as exit codes 10 to 13, recognizing some of them by the messages of Claude Code.
+  If a future version words them differently, the state is `failed` and restarts continue
+  at the longest interval.
+- **Confirmations.** Claude Code asks them in a terminal and saves the answers. Lumiqot
+  never writes them.
+- **Directory.** Sessions start in `~/repos`, where the host's instructions for agents
+  are. Claude Code does not save trust for the home directory, so a service cannot use it.
+  All sessions share the directory (`--spawn=same-dir`); `~/repos` is not a Git
+  repository, which worktree mode needs.
+- **Permissions.** Sessions start with `--permission-mode bypassPermissions`, like the
+  other agents on the host (`danger-full-access` for Codex). Lumiqot is a dedicated AI
+  environment; see the
+  [security model](https://github.com/lumiqo/lumiqo-worker/blob/main/docs/SECURITY_MODEL.md).
+  Anyone with access to your claude.ai account can run commands as the service user.
+- **Credentials.** The service uses the host's `claude auth login`. It removes
+  `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from its
+  environment, and does not read the Worker's `~/.config/lumiqot/claude-oauth-token`.
+- **Updates.** It is not part of the `lifecycle` commands: a signed-out Claude Code cannot
+  make a package update fail, and updates do not end sessions. An update replaces the unit
+  file, which takes effect at the next start. The running server also stays on its version
+  of Claude Code until then. Stopping or restarting it interrupts all its sessions.
 
 ### Desktop connection from Windows
 

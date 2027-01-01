@@ -155,6 +155,7 @@ func prepareManagedStart(ctx context.Context) {
 	warn("link host tools", linkHostTools(home, packageRoot))
 	warn("enable index maintenance", enableIndexMaintenance(ctx, home, packageRoot))
 	warn("enable Board sync", convergeBoardSync(ctx))
+	warn("update the Claude Code Remote unit", updateClaudeRemoteUnit(ctx, home))
 	warn("enable agent-trail recording", enableAgentTrailRecording(home))
 	warn("install agent instructions", installAgentsFiles(home))
 	warn("install the environment template", installEnvironmentTemplate(home))

@@ -1,0 +1,33 @@
+# Managed by the Lumiqot Linux package. Do not edit: it is replaced on every update.
+[Unit]
+Description=Lumiqot Claude Code Remote
+ConditionPathExists=/opt/lumiqo/distribution/current/bin/lumiqot
+# A network outage can outlast any start limit.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+WorkingDirectory=%h
+Environment=HOME=%h
+Environment=PATH=/opt/lumiqo/environment/current/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# Remote Control accepts only the sign-in of `claude auth login`.
+UnsetEnvironment=CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
+ExecStart=/opt/lumiqo/distribution/current/bin/lumiqot claude-remote run
+# The server tells its sessions to stop and waits up to 30 seconds for them.
+KillMode=mixed
+TimeoutStopSec=45s
+# After a rejected registration, the server can wait before it exits.
+TimeoutStartSec=15min
+# A session that runs out of memory must not end the others.
+OOMPolicy=continue
+# The server also exits after about 10 minutes without a network connection.
+Restart=always
+RestartSec=5s
+RestartSteps=6
+RestartMaxDelaySec=5min
+# These need the user: not installed, signed out, first confirmation, unusable sign-in.
+RestartPreventExitStatus=10 11 12 13
+
+[Install]
+WantedBy=default.target
