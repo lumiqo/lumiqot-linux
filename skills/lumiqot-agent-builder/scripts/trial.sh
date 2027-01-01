@@ -111,10 +111,8 @@ case $harness in
 pi)
     [[ $provider && $model ]] || die "pi needs --provider and --model"
     host=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
-    for file in models.json settings.json models-store.json; do
-        [[ ! -f $host/$file ]] || cp -- "$host/$file" "$state/"
-    done
-    [[ $provider == ollama ]] || run+=(--pi-oauth-provider "$provider")
+    [[ ! -f $host/settings.json ]] || cp -- "$host/settings.json" "$state/"
+    run+=(--pi-provider "$provider")
     agent=("${pi[@]}" --provider "$provider" --model "$model" ${effort:+--thinking "$effort"} "${pi_skills[@]}" -p "$prompt")
     ;;
 claude)
