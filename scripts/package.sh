@@ -3,8 +3,8 @@
 set -euo pipefail
 export GOWORK=off
 
-if [[ ( $# != 15 && $# != 17 && $# != 21 && $# != 23 && $# != 25 && $# != 27 && $# != 29 && $# != 31 && $# != 33 && $# != 35 && $# != 37 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT ISOLATOR_REPO ISOLATOR_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT [ISSUEDEX_REPO ISSUEDEX_COMMIT [GHM_REPO GHM_COMMIT [AGENT_TRAIL_REPO AGENT_TRAIL_COMMIT [ARTIFACTDEX_REPO ARTIFACTDEX_COMMIT [RUNNER_REPO RUNNER_COMMIT [TESTDEX_REPO TESTDEX_COMMIT [DIFFDEX_REPO DIFFDEX_COMMIT [DESKTOP_REPO DESKTOP_COMMIT]]]]]]]]]]" >&2
+if [[ ( $# != 15 && $# != 17 && $# != 21 && $# != 23 && $# != 25 && $# != 27 && $# != 29 && $# != 31 && $# != 33 && $# != 35 && $# != 37 && $# != 39 ) || ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: scripts/package.sh VERSION WORKER_REPO WORKER_COMMIT GATEWAY_REPO GATEWAY_COMMIT REMOTE_REPO REMOTE_COMMIT CLOSED_REPO CLOSED_COMMIT ISOLATOR_REPO ISOLATOR_COMMIT LINKDEX_REPO LINKDEX_COMMIT WORKFLOW_SDK_REPO WORKFLOW_SDK_COMMIT [HOST_REPO HOST_COMMIT [TASKDEX_REPO TASKDEX_COMMIT SESSIONDEX_REPO SESSIONDEX_COMMIT [ISSUEDEX_REPO ISSUEDEX_COMMIT [GHM_REPO GHM_COMMIT [AGENT_TRAIL_REPO AGENT_TRAIL_COMMIT [ARTIFACTDEX_REPO ARTIFACTDEX_COMMIT [RUNNER_REPO RUNNER_COMMIT [TESTDEX_REPO TESTDEX_COMMIT [DIFFDEX_REPO DIFFDEX_COMMIT [DESKTOP_REPO DESKTOP_COMMIT [OPS_REPO OPS_COMMIT]]]]]]]]]]]" >&2
     exit 2
 fi
 version=$1
@@ -74,6 +74,15 @@ fi
 # Only the build output is packaged, never the source.
 desktop_repo=$(cd -- "${36:-$linkdex_repo/../lumiqot-desktop}" && pwd)
 desktop_ref=${37:-HEAD}
+# lumiqo-ops (proposals from failed Tasks) is also a private repository: a build
+# without the checkout succeeds and lumiqot installs no ops hooks or timer.
+ops_repo=
+ops_ref=${39:-HEAD}
+if [[ $# -ge 39 ]]; then
+    ops_repo=$(cd -- "${38}" && pwd)
+elif [[ -d "$linkdex_repo/../lumiqo-ops/.git" ]]; then
+    ops_repo=$(cd -- "$linkdex_repo/../lumiqo-ops" && pwd)
+fi
 cd -- "$(dirname -- "$0")/.."
 output=${LUMIQOT_PACKAGE_OUTPUT:-"$PWD/dist"}
 mkdir -p -- "$output"
@@ -116,6 +125,12 @@ if [[ -n $diffdex_repo ]]; then
     copy_source "$diffdex_repo" "$diffdex_ref" "$build_dir/diffdex"
 else
     echo "diffdex source not provided; building without it" >&2
+fi
+if [[ -n $ops_repo ]]; then
+    mkdir -p "$build_dir/ops"
+    copy_source "$ops_repo" "$ops_ref" "$build_dir/ops"
+else
+    echo "lumiqo-ops source not provided; building without it" >&2
 fi
 copy_source "$sessiondex_repo" "$sessiondex_ref" "$build_dir/sessiondex"
 copy_source "$issuedex_repo" "$issuedex_ref" "$build_dir/issuedex"
@@ -310,6 +325,18 @@ for arch in "${arches[@]}"; do
             copy_module_licenses . "$package/licenses/diffdex"
             if compgen -G "LICENSE*" >/dev/null; then
                 cp -- LICENSE* "$package/licenses/diffdex/"
+            fi
+        )
+    fi
+    if [[ -n $ops_repo ]]; then
+        (
+            cd "$build_dir/ops"
+            go build -trimpath -buildvcs=false -ldflags="-s -w" \
+                -o "$package/libexec/lumiqot/lumiqo-ops" ./cmd/lumiqo-ops
+            copy_module_licenses ./cmd/lumiqo-ops "$package/licenses/lumiqo-ops"
+            if compgen -G "LICENSE*" >/dev/null; then
+                mkdir -p "$package/licenses/lumiqo-ops"
+                cp -- LICENSE* "$package/licenses/lumiqo-ops/"
             fi
         )
     fi

@@ -472,40 +472,153 @@ func TestIndexMaintenanceKeepsIndexOnRepackagedArchive(t *testing.T) {
 	}
 }
 
-func TestProposalHookLifecycle(t *testing.T) {
+func TestOpsHookLifecycle(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "hooks.d")
-	path := proposalHookPath(root)
+	taskHook := opsHookPath(root, "task.finished", "lumiqot-task-proposal")
+	testHook := opsHookPath(root, "test.finished", "lumiqot-test-proposal")
 	config := filepath.Join(filepath.Dir(root), "task-proposal.json")
 	writeFile(t, config, "existing", 0600)
 	var warn bytes.Buffer
+	// An earlier release's script is replaced under the same name.
+	writeFile(t, taskHook, "#!/bin/sh\n"+proposalMarker+"\nexec '/old' hooks task-proposal\n", 0755)
 	for _, cli := range []string{"/old", "/new", "/new"} {
-		if err := installProposalHook(root, cli, &warn); err != nil {
+		if err := installOpsHooks(root, cli, true, &warn); err != nil {
 			t.Fatal(err)
 		}
-		data, err := os.ReadFile(path)
-		info, statErr := os.Stat(path)
-		if err != nil || statErr != nil || info.Mode().Perm() != 0755 || !strings.Contains(string(data), "exec '"+cli+"' hooks task-proposal") {
-			t.Fatalf("hook %q %v %v", data, err, statErr)
+		for path, event := range map[string]string{taskHook: "task.finished", testHook: "test.finished"} {
+			data, err := os.ReadFile(path)
+			info, statErr := os.Stat(path)
+			want := "exec '" + cli + "' ops event " + event + "\n"
+			if err != nil || statErr != nil || info.Mode().Perm() != 0755 || !strings.HasSuffix(string(data), want) || strings.Contains(string(data), "hooks task-proposal") {
+				t.Fatalf("hook %q %v %v", data, err, statErr)
+			}
 		}
 	}
 	for range 2 {
-		if err := removeProposalHook(root); err != nil {
+		if err := removeOpsHooks(root); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatal("managed hook remains")
+	for _, path := range []string{taskHook, testHook} {
+		if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal("managed hook remains")
+		}
 	}
-	writeFile(t, path, "manual", 0755)
-	if err := installProposalHook(root, "/new", &warn); err != nil {
+	// User hooks of the same name are neither replaced nor removed.
+	writeFile(t, taskHook, "manual", 0755)
+	writeFile(t, testHook, "manual", 0755)
+	if err := installOpsHooks(root, "/new", true, &warn); err != nil {
 		t.Fatal(err)
 	}
-	if err := removeProposalHook(root); err != nil {
+	if err := removeOpsHooks(root); err != nil {
 		t.Fatal(err)
 	}
-	for file, want := range map[string]string{path: "manual", config: "existing"} {
+	if err := installOpsHooks(root, "/new", false, &warn); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{taskHook: "manual", testHook: "manual", config: "existing"} {
 		if data, err := os.ReadFile(file); err != nil || string(data) != want {
 			t.Fatalf("changed %s", file)
 		}
+	}
+	// A package without lumiqo-ops removes its managed hooks only.
+	if err := os.Remove(testHook); err != nil {
+		t.Fatal(err)
+	}
+	if err := installOpsHooks(root, "/new", false, &warn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(taskHook); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(taskHook); err != nil {
+		t.Fatal(err)
+	}
+	if err := installOpsHooks(root, "/new", true, &warn); err != nil {
+		t.Fatal(err)
+	}
+	if err := installOpsHooks(root, "/new", false, &warn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(taskHook); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("hook of a package without lumiqo-ops remains")
+	}
+	if data, err := os.ReadFile(config); err != nil || string(data) != "existing" {
+		t.Fatal("config changed")
+	}
+}
+
+func TestOpsTimerFollowsPackage(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	calls := fakeSystemctl(t, home)
+	units := filepath.Join(home, ".config", "systemd", "user")
+	read := func(path string) string { b, _ := os.ReadFile(path); return string(b) }
+	root := filepath.Join(t.TempDir(), "distribution")
+	cliDir := filepath.Join(root, "current", "libexec", "lumiqot")
+	hooksRoot := filepath.Join(home, ".config/lumiqot/hooks.d")
+	taskHook := opsHookPath(hooksRoot, "task.finished", "lumiqot-task-proposal")
+
+	// Without lumiqo-ops nothing is installed and no unit call is made.
+	for range 2 {
+		if err := enableIndexMaintenance(t.Context(), home, root); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(units, opsTimer)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("timer installed without lumiqo-ops")
+	}
+	if strings.Contains(read(calls), "lumiqot-ops") {
+		t.Fatalf("calls: %s", read(calls))
+	}
+	if _, err := os.Stat(taskHook); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("hook installed without lumiqo-ops")
+	}
+
+	// With it, hooks and timer are installed and config is untouched.
+	config := filepath.Join(home, ".config/lumiqot/task-proposal.json")
+	writeFile(t, config, "existing", 0600)
+	writeFile(t, filepath.Join(cliDir, opsBinary), "#!/bin/sh\n", 0755)
+	for range 2 {
+		if err := enableIndexMaintenance(t.Context(), home, root); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.Contains(read(filepath.Join(units, opsService)), "lumiqot ops proposals process") {
+		t.Fatal("service does not process the queue")
+	}
+	if got := read(calls); !strings.Contains(got, "enable -- lumiqot-ops.timer") || !strings.Contains(got, "restart -- lumiqot-ops.timer") {
+		t.Fatalf("calls: %s", got)
+	}
+	if !strings.Contains(read(taskHook), "ops event task.finished") {
+		t.Fatalf("hook: %s", read(taskHook))
+	}
+
+	// Stopping (rollback or update) removes hooks and timer; the queue is not touched.
+	if err := disableIndexMaintenance(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(calls); !strings.Contains(got, "disable --now -- lumiqot-ops.timer") {
+		t.Fatalf("calls: %s", got)
+	}
+	if _, err := os.Stat(taskHook); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("hook remains")
+	}
+	if read(config) != "existing" {
+		t.Fatal("config changed")
+	}
+
+	// A later package without lumiqo-ops stops a timer left by an earlier one.
+	if err := os.Remove(filepath.Join(cliDir, opsBinary)); err != nil {
+		t.Fatal(err)
+	}
+	before := strings.Count(read(calls), "disable --now -- lumiqot-ops.timer")
+	if err := enableIndexMaintenance(t.Context(), home, root); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(read(calls), "disable --now -- lumiqot-ops.timer") != before+1 {
+		t.Fatalf("timer not stopped: %s", read(calls))
 	}
 }

@@ -21,7 +21,8 @@ scripts/package.sh v1.2.3 /path/to/worker WORKER_COMMIT \
     /path/to/lumiqo-runner RUNNER_COMMIT \
     /path/to/testdex TESTDEX_COMMIT \
     /path/to/diffdex DIFFDEX_COMMIT \
-    /path/to/lumiqot-desktop DESKTOP_COMMIT
+    /path/to/lumiqot-desktop DESKTOP_COMMIT \
+    /path/to/lumiqo-ops OPS_COMMIT
 ```
 
 Packaging does not check that the selected sources are compatible with each
@@ -41,6 +42,11 @@ that checkout's snapshot and ships only the output under `libexec/lumiqot/studio
 removed from the output. `licenses/studio/` holds the licenses of the npm packages bundled into
 `server.cjs`, and `public/THIRD-PARTY-LICENSES.md` those of the browser bundle. The output is plain
 JavaScript, built once for both architectures; it runs on the Node.js of the Manager's environment.
+
+lumiqo-ops (proposals from failed Tasks) is also a private repository. The optional
+last pair `OPS_REPO OPS_COMMIT` (after the Desktop pair), or a `lumiqo-ops` checkout next to
+`linkdex`, adds `libexec/lumiqot/lumiqo-ops` with its licenses. Without a checkout the build
+succeeds and the release has no ops hooks or timer.
 
 Build on Linux with Go 1.27 or newer, Python 3.11 or newer (only for the
 archive step), Git, and tar. Taskdex, Testdex, Issuedex and Diffdex are built from
@@ -1210,48 +1216,50 @@ the index when upgrading. Missing checkouts cannot supply lost rows.
 
 ### Optional proposals for failed Tasks
 
-Managed startup installs `task.finished/lumiqot-task-proposal` alongside the
-index hooks. A manual hook at that path takes precedence. The managed hook is
-**off by default**. To opt in, enable the Hooks service
-(`lumiqot service enable hooks`) and set the private Gitea proposal repository
-and Worker Profile in `~/.config/lumiqot/task-proposal.json`:
+Proposals from failed Tasks are made by
+[lumiqo-ops](https://github.com/lumiqo/lumiqo-ops#proposals), which is bundled
+as `lumiqot ops ...` (see its README for the queue, the limits, the diagnosis
+and the proposal format). lumiqot only installs what feeds it:
+
+- the managed hooks `task.finished/lumiqot-task-proposal` and
+  `test.finished/lumiqot-test-proposal`, each a thin script running
+  `lumiqot ops event EVENT`. The hook names are the same as in earlier
+  releases, so an event waiting for a hook is not lost in an update. A hook of
+  your own at either path takes precedence and is never replaced or removed;
+- `lumiqot-ops.timer`, which runs `lumiqot ops proposals process` two minutes
+  after each start and ten minutes after each run. It is registered, stopped,
+  updated and rolled back together with `lumiqot-index.timer`.
+
+A release built without the lumiqo-ops checkout (a private repository, like
+Diffdex) contains neither, and an update to it removes the managed hooks and
+the timer of the earlier release.
+
+The hooks are **off by default**: lumiqo-ops stores nothing until
+`~/.config/lumiqot/task-proposal.json` names a repository. To opt in, enable
+the Hooks service (`lumiqot service enable hooks`) and write the private Gitea
+proposal repository and Worker Profile:
 
 ```json
 {"repo": "proposal/tasks", "profile": "codex"}
 ```
 
-The hook reads the file on each event. Remove the `repo` setting to disable it.
-Sign in to `gt` and, for GitHub targets, `gh`. Configure
-[`adopt`](https://github.com/lumiqo/adopt#allowlist) separately. The target
-must match `allow_repos` in `~/.config/lumiqot/adopt.json` and already have
-the configured Profile label. Startup leaves these files alone.
+Remove `repo` to disable proposals. Startup and updates leave this file alone.
+Sign in to `gt` (and `gh` for GitHub targets) and configure
+[`adopt`](https://github.com/lumiqo/adopt#allowlist) separately.
 
-Only `failed` events from Tasks (Desktop or Web Studio) qualify. Terminal,
-agent and nested runs do not emit the event. For a new failure the hook sends
-up to 200 log lines (16 KiB) to `lumiqot runner ask` with read-only tools and
-the closed network. It mounts the repository's Worker heads checkout
-read-only. The running clone may differ. Catalog commands have no checkout.
-Common credentials are masked in logs and generated text, but custom secrets
-can escape detection. Keep secrets out of task output.
-
-Only code or configuration fixes produce proposals. The target is the task
-repository or another repository confirmed by Worker discovery. The hook
-checks the proposal before posting and leaves approval to a person in Desktop.
-It never edits code or invokes `adopt`. Use the same Gitea account for approval
-so the hook can recognize the resulting issue. Repeated failures of the same
-runner, repository or catalog, working directory and task add run links to an
-open proposal without calling the model. An open issue from an adopted
-proposal also suppresses a new proposal.
-
-Check registration and follow decisions, skip reasons and retries with
+Check the registration, the logs and the queue with
 
 ```sh
 lumiqot hooks list
+systemctl --user list-timers lumiqot-ops.timer
 journalctl --user -u lumiqot-hooks.service -f | grep --line-buffered lumiqot-task-proposal
+journalctl --user -u lumiqot-ops.service
+lumiqot ops proposals status [--state retry]
+lumiqot ops proposals process      # handle the queue now
 ```
 
-The runner has six minutes and the hook has a nine-minute deadline.
-Quota, CLI and validation failures return to the Hooks service for retry.
+The queue database is `~/.local/state/lumiqo-ops/proposals.db`. `proposals
+status` lists `pending`, `retry`, `skipped` and `filed` events with the reason.
 
 ### agent-trail gh/gt/mise/just launchers and git hooks
 

@@ -34,6 +34,12 @@ var indexMaintainService []byte
 //go:embed lumiqot-index.timer
 var indexMaintainTimer []byte
 
+//go:embed lumiqot-ops.service
+var opsServiceUnit []byte
+
+//go:embed lumiqot-ops.timer
+var opsTimerUnit []byte
+
 const (
 	indexService    = "lumiqot-index.service"
 	indexTimer      = "lumiqot-index.timer"
@@ -502,7 +508,11 @@ func enableIndexMaintenance(ctx context.Context, home, root string) error {
 	if err := installIndexHooks(hooksRoot, filepath.Join(root, "current", "libexec", "lumiqot"), os.Stderr); err != nil {
 		return err
 	}
-	if err := installProposalHook(hooksRoot, filepath.Join(root, "current", "bin", "lumiqot"), os.Stderr); err != nil {
+	opsPresent := cliInstalled(filepath.Join(root, "current", "libexec", "lumiqot"), opsBinary)
+	// The hooks are replaced before anything else so that an event delivered
+	// from now on reaches lumiqo-ops; a stale script of an earlier release fails
+	// and is retried by the hooks service.
+	if err := installOpsHooks(hooksRoot, filepath.Join(root, "current", "bin", "lumiqot"), opsPresent, os.Stderr); err != nil {
 		return err
 	}
 	if indexSwitched(home) {
@@ -523,7 +533,41 @@ func enableIndexMaintenance(ctx context.Context, home, root string) error {
 	}
 	// Restarting re-arms the first run for after activation, so that a new
 	// release rebuilds promptly instead of at the next interval.
-	_, err = systemctl(ctx, "restart", "--", indexTimer)
+	if _, err = systemctl(ctx, "restart", "--", indexTimer); err != nil {
+		return err
+	}
+	return enableOpsTimer(ctx, home, opsPresent)
+}
+
+// enableOpsTimer runs the lumiqo-ops queue. A release without lumiqo-ops
+// removes the timer of an earlier one.
+func enableOpsTimer(ctx context.Context, home string, present bool) error {
+	if !present {
+		return disableOpsTimer(ctx, home)
+	}
+	if err := registerUnit(ctx, opsService, opsServiceUnit); err != nil {
+		return err
+	}
+	if err := registerUnit(ctx, opsTimer, opsTimerUnit); err != nil {
+		return err
+	}
+	if _, err := systemctl(ctx, "enable", "--", opsTimer); err != nil {
+		return err
+	}
+	_, err := systemctl(ctx, "restart", "--", opsTimer)
+	return err
+}
+
+// disableOpsTimer stops the timer and keeps the queue and the unit files.
+// It does nothing when the timer was never registered.
+func disableOpsTimer(ctx context.Context, home string) error {
+	if _, err := os.Lstat(filepath.Join(userUnitDir(home), opsTimer)); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	_, err := systemctl(ctx, "disable", "--now", "--", opsTimer)
 	return err
 }
 
@@ -534,9 +578,14 @@ func disableIndexMaintenance(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	err = errors.Join(removeIndexHooks(hooksRoot), removeProposalHook(hooksRoot))
+	home, homeErr := os.UserHomeDir()
+	err = errors.Join(homeErr, removeIndexHooks(hooksRoot), removeOpsHooks(hooksRoot))
 	_, stopErr := systemctl(ctx, "disable", "--now", "--", indexTimer)
-	return errors.Join(err, stopErr)
+	var opsErr error
+	if homeErr == nil {
+		opsErr = disableOpsTimer(ctx, home)
+	}
+	return errors.Join(err, stopErr, opsErr)
 }
 
 func indexCommand(args []string) error {

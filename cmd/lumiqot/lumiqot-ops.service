@@ -1,0 +1,12 @@
+[Unit]
+Description=Process the lumiqo-ops queue of proposals for failed Tasks
+
+[Service]
+Type=oneshot
+UMask=0077
+WorkingDirectory=%h
+Environment=HOME=%h
+Environment=PATH=/opt/lumiqo/distribution/current/libexec/lumiqot:/opt/lumiqo/distribution/current/bin:/opt/lumiqo/environment/current/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Nice=10
+TimeoutStartSec=1h
+ExecStart=/opt/lumiqo/distribution/current/bin/lumiqot ops proposals process

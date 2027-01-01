@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/lumiqo/lumiqot-linux/internal/hooks"
-	"github.com/lumiqo/lumiqot-linux/internal/taskproposal"
 	"github.com/lumiqo/lumiqot-linux/internal/workflow"
 )
 
@@ -54,18 +53,6 @@ func hooksCommand(args []string) error {
 	case len(args) == 1 && (args[0] == "--help" || args[0] == "-h"):
 		fmt.Print("Usage:\n" + hooksUsage)
 		return nil
-	case len(args) == 1 && args[0] == "task-proposal":
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		worker, err := installedCLIPath("..", "libexec", "lumiqot", "lumiqo-worker")
-		if err != nil {
-			return err
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 9*time.Minute)
-		defer cancel()
-		return taskproposal.Run(ctx, os.Stdin, os.Stdout, filepath.Dir(root), indexHeadsPath(home), worker, indexWorkerConfig(home))
 	case len(args) == 1 && args[0] == "serve":
 		return serveHooks(root)
 	case len(args) == 1 && args[0] == "list":
@@ -188,43 +175,80 @@ func notifySystemd(socket, state string) error {
 	return err
 }
 
-const proposalMarker = "# lumiqot-managed-task-proposal-hook"
+// lumiqo-ops files proposals from failed Tasks and Tests. These thin hooks only
+// hand the event to its queue; whether proposals are enabled is decided by
+// lumiqo-ops from ~/.config/lumiqot/task-proposal.json. The task.finished name
+// and marker are the ones earlier releases used, so an event waiting for the old
+// hook is delivered to the new script.
+const (
+	proposalMarker = "# lumiqot-managed-task-proposal-hook"
+	opsBinary      = "lumiqo-ops"
+	opsService     = "lumiqot-ops.service"
+	opsTimer       = "lumiqot-ops.timer"
+)
 
-func proposalHookPath(root string) string {
-	return filepath.Join(root, "task.finished", "lumiqot-task-proposal")
+// opsHooks maps an event to the name of its managed hook.
+var opsHooks = []struct{ event, name string }{
+	{"task.finished", "lumiqot-task-proposal"},
+	{"test.finished", "lumiqot-test-proposal"},
 }
 
-func installProposalHook(root, cli string, warn io.Writer) error {
-	path := proposalHookPath(root)
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
+func opsHookPath(root, event, name string) string { return filepath.Join(root, event, name) }
+
+func opsHookScript(cli, event string) []byte {
+	return []byte("#!/bin/sh\n" + proposalMarker + "\nexec " + shellQuote(cli) + " ops event " + event + "\n")
+}
+
+// installOpsHooks writes the managed hooks, or removes them when the release
+// does not contain lumiqo-ops. A file without the marker is never touched.
+func installOpsHooks(root, cli string, present bool, warn io.Writer) error {
+	if !present {
+		return removeOpsHooks(root)
 	}
-	managed, err := isManagedHook(path, proposalMarker)
-	if err == nil && !managed {
-		fmt.Fprintf(warn, "keeping user-installed %s\n", path)
-		return nil
+	var errs []error
+	for _, h := range opsHooks {
+		path := opsHookPath(root, h.event, h.name)
+		dir := filepath.Dir(path)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		managed, err := isManagedHook(path, proposalMarker)
+		if err == nil && !managed {
+			fmt.Fprintf(warn, "keeping user-installed %s\n", path)
+			continue
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+			continue
+		}
+		script := opsHookScript(cli, h.event)
+		if managed {
+			if data, err := os.ReadFile(path); err == nil && string(data) == string(script) {
+				errs = append(errs, os.Chmod(path, 0755))
+				continue
+			}
+		}
+		errs = append(errs, writeExecutable(dir, path, script))
 	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	script := "#!/bin/sh\n" + proposalMarker + "\nexec " + shellQuote(cli) + " hooks task-proposal\n"
-	if managed {
-		if data, err := os.ReadFile(path); err == nil && string(data) == script {
-			return os.Chmod(path, 0755)
+	return errors.Join(errs...)
+}
+
+func removeOpsHooks(root string) error {
+	var errs []error
+	for _, h := range opsHooks {
+		path := opsHookPath(root, h.event, h.name)
+		managed, err := isManagedHook(path, proposalMarker)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil || !managed {
+			errs = append(errs, err)
+			continue
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
 		}
 	}
-	return writeExecutable(dir, path, []byte(script))
-}
-
-func removeProposalHook(root string) error {
-	path := proposalHookPath(root)
-	managed, err := isManagedHook(path, proposalMarker)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil || !managed {
-		return err
-	}
-	return os.Remove(path)
+	return errors.Join(errs...)
 }

@@ -1,0 +1,10 @@
+[Unit]
+Description=Process the lumiqo-ops queue of proposals for failed Tasks
+
+[Timer]
+OnActiveSec=2min
+OnUnitInactiveSec=10min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

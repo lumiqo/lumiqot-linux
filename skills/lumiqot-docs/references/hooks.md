@@ -90,3 +90,5 @@ An empty list has `items: []`. A nonzero exit means retrieval failed. If Worker 
 `lumiqot issue create --wait [--timeout DURATION] ARGS...` runs `gh issue create` or `gt issue create` from PATH with the arguments unchanged (so agent-trail records the issue), then waits for the printed issue URL. `-R OWNER.gitea/REPO` or a `gt` host URL selects `gt` (passed as `-R OWNER/REPO`); otherwise `gh`; without `-R` the `origin` remote decides. Run it as a background Bash command to be notified when the turn ends.
 
 Exit status: 0 `implemented`/`answered`; 2 `pending`/`implemented_pending`/`stopped` (reply needed); 3 `failed`/`abandoned`/`invalid`; 4 timeout; 5 unknown result; 1 other errors. With several issues the worst status wins (order 0, 2, 4, 3, 5, 1).
+
+Proposals from failed Tasks and Tests use `task.finished/lumiqot-task-proposal` and `test.finished/lumiqot-test-proposal`, managed hooks that run `lumiqot ops event EVENT` (lumiqo-ops, when the release includes it). `lumiqot-ops.timer` runs `lumiqot ops proposals process`. Proposals stay off until `~/.config/lumiqot/task-proposal.json` sets `repo`; check the queue with `lumiqot ops proposals status`.
