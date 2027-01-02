@@ -16,6 +16,7 @@ import (
 
 type managedService struct {
 	name, unit     string
+	formerName     string // its saved preference applies until a new one is saved
 	defaultEnabled bool
 	status         func(context.Context) serviceStatus
 	drain, stop    func(context.Context) error
@@ -77,13 +78,13 @@ var services = manifestServices(map[string]managedService{
 		start:      startStudio,
 		disarmBoot: func(ctx context.Context) error { return disableUnitBoot(ctx, studioUnit) },
 	},
-	"pwa": {
-		name: "pwa", unit: pwaUnit, defaultEnabled: true,
-		status:     func(ctx context.Context) serviceStatus { return unitReport(ctx, pwaUnit, pwaReady) },
+	"notify": {
+		name: "notify", formerName: "pwa", unit: notifyUnit, defaultEnabled: true,
+		status:     func(ctx context.Context) serviceStatus { return unitReport(ctx, notifyUnit, notifyReady) },
 		drain:      func(context.Context) error { return nil },
-		stop:       func(ctx context.Context) error { return stopUnit(ctx, pwaUnit) },
-		start:      startPWA,
-		disarmBoot: func(ctx context.Context) error { return disableUnitBoot(ctx, pwaUnit) },
+		stop:       func(ctx context.Context) error { return stopUnit(ctx, notifyUnit) },
+		start:      startNotify,
+		disarmBoot: func(ctx context.Context) error { return disableUnitBoot(ctx, notifyUnit) },
 	},
 })
 
@@ -138,6 +139,10 @@ func (s managedService) enabled() (bool, error) {
 		return false, err
 	}
 	value, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) && s.formerName != "" {
+		path = filepath.Join(filepath.Dir(path), s.formerName)
+		value, err = os.ReadFile(path)
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		return s.defaultEnabled, nil
 	}
@@ -274,6 +279,9 @@ func serviceCommand(args []string) error {
 			return nil
 		}
 		return errUsage
+	}
+	if args[1] == "pwa" { // former name
+		args[1] = "notify"
 	}
 	for _, s := range allServices() {
 		if s.name != args[1] {

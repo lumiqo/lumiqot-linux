@@ -1,0 +1,21 @@
+# Managed by the Lumiqot Linux package. Do not edit: it is replaced on every update.
+[Unit]
+Description=Lumiqot Notify
+ConditionPathExists=/opt/lumiqo/distribution/current/libexec/lumiqot/lumiqot-notify
+
+[Service]
+Type=exec
+UMask=0077
+WorkingDirectory=%h
+Environment=HOME=%h
+# Gateway routes point at this former name.
+RuntimeDirectory=lumiqot-pwa
+RuntimeDirectoryMode=0700
+ExecCondition=/opt/lumiqo/distribution/current/bin/lumiqot service check-enabled notify
+ExecStart=/opt/lumiqo/distribution/current/libexec/lumiqot/lumiqot-notify serve
+TimeoutStopSec=30s
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=default.target

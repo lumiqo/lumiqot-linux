@@ -13,7 +13,7 @@ func TestServiceScope(t *testing.T) {
 	for _, s := range allServices() {
 		names = append(names, s.name)
 	}
-	if len(services) != 8 || strings.Join(names, ",") != "worker,remote,host,sessiondex,gateway,hooks,studio,pwa,claude-remote,ollama,gitea,nats" {
+	if len(services) != 8 || strings.Join(names, ",") != "worker,remote,host,sessiondex,gateway,hooks,studio,notify,claude-remote,ollama,gitea,nats" {
 		t.Fatal(names)
 	}
 }

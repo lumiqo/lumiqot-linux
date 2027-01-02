@@ -62,11 +62,11 @@ lumiqot gateway session issue --host app.example.net
 
 A Gateway login link grants one sign-in within five minutes. Treat it as a secret. The session and cookie are scoped to the host and last 90 days. With 30 days or less remaining, an authenticated browser request renews both for another 90 days. OIDC token checks do not renew them. An already authorized browser can still follow a used or expired link while Gateway remembers the destination (up to 24 hours after expiry).
 
-For an installed PWA with a valid Push subscription, run the following as the PWA service user with the same state directory and Gateway CLI access. Confirm the target device before sending a sign-in link.
+For an installed PWA with a valid Push subscription, run the following as the `notify` service user with the same state directory and Gateway CLI access. Confirm the target device before sending a sign-in link.
 
 ```sh
-lumiqot-pwa login --list
-lumiqot-pwa login --device ID
+lumiqot-notify login --list
+lumiqot-notify login --device ID
 ```
 
-With exactly one subscription, `lumiqot-pwa login` selects it automatically. Use `--all` only when every registered device should receive a separate link. Tap the notification before expiry to sign in and open `/pwa/inbox`. The URL stays out of CLI output and the shared Inbox.
+With exactly one subscription, `lumiqot-notify login` selects it automatically. Use `--all` only when every registered device should receive a separate link. Tap the notification before expiry to sign in and open `/pwa/inbox`. The URL stays out of CLI output and the shared Inbox.

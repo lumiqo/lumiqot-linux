@@ -56,10 +56,10 @@ adopt_ref=${LUMIQOT_ADOPT_REF:-HEAD}
 # forkwork prepares GitHub pull requests from internal forks (Web Studio).
 forkwork_repo=$(cd -- "${LUMIQOT_FORKWORK_REPO:-$linkdex_repo/../lumiqo-forkwork}" && pwd)
 forkwork_ref=${LUMIQOT_FORKWORK_REF:-HEAD}
-# The PWA (notification Inbox and the phone entry to Web Studio) embeds its
+# lumiqot-notify (notification Inbox and the phone entry to Web Studio) embeds its
 # npm-built pages in the binary.
-pwa_repo=$(cd -- "${LUMIQOT_PWA_REPO:-$linkdex_repo/../lumiqot-pwa}" && pwd)
-pwa_ref=${LUMIQOT_PWA_REF:-HEAD}
+notify_repo=$(cd -- "${LUMIQOT_NOTIFY_REPO:-$linkdex_repo/../lumiqot-notify}" && pwd)
+notify_ref=${LUMIQOT_NOTIFY_REF:-HEAD}
 # diffdex lives in a private repository. Only a build environment that can read
 # it supplies the checkout (or has it next to linkdex); without one the release
 # is built without diffdex and lumiqot skips its hooks and index maintenance.
@@ -91,7 +91,7 @@ mkdir -p -- "$output"
 output=$(realpath -- "$output")
 build_dir=$(mktemp -d)
 trap 'rm -rf -- "$build_dir"' EXIT
-mkdir -p "$build_dir/apc" "$build_dir/kakiko" "$build_dir/adopt" "$build_dir/forkwork" "$build_dir/pwa" "$build_dir/testdex" "$build_dir/artifactdex" "$build_dir/taskdex" "$build_dir/sessiondex" "$build_dir/issuedex" "$build_dir/ghm" "$build_dir/agent-trail"
+mkdir -p "$build_dir/apc" "$build_dir/kakiko" "$build_dir/adopt" "$build_dir/forkwork" "$build_dir/notify" "$build_dir/testdex" "$build_dir/artifactdex" "$build_dir/taskdex" "$build_dir/sessiondex" "$build_dir/issuedex" "$build_dir/ghm" "$build_dir/agent-trail"
 mkdir -p "$build_dir/worker" "$build_dir/gateway" \
     "$build_dir/remote" "$build_dir/closed" "$build_dir/isolator" "$build_dir/runner" "$build_dir/toolproxy" "$build_dir/desktop" "$build_dir/linkdex" "$build_dir/sdk" "$build_dir/host"
 copy_source() {
@@ -119,7 +119,7 @@ copy_source "$apc_repo" "$apc_ref" "$build_dir/apc"
 copy_source "$kakiko_repo" "$kakiko_ref" "$build_dir/kakiko"
 copy_source "$adopt_repo" "$adopt_ref" "$build_dir/adopt"
 copy_source "$forkwork_repo" "$forkwork_ref" "$build_dir/forkwork"
-copy_source "$pwa_repo" "$pwa_ref" "$build_dir/pwa"
+copy_source "$notify_repo" "$notify_ref" "$build_dir/notify"
 copy_source "$artifactdex_repo" "$artifactdex_ref" "$build_dir/artifactdex"
 copy_source "$taskdex_repo" "$taskdex_ref" "$build_dir/taskdex"
 copy_source "$testdex_repo" "$testdex_ref" "$build_dir/testdex"
@@ -188,18 +188,18 @@ while IFS= read -r module; do
     cp -- "$module_dir/package.json" "$studio_licenses/$module/package.json" || true
 done < "$build_dir/studio-modules"
 
-# Build the PWA pages once; each architecture embeds the same dist/.
-pwa_licenses="$build_dir/pwa-licenses"
+# Build the lumiqot-notify pages once; each architecture embeds the same dist/.
+notify_licenses="$build_dir/notify-licenses"
 (
-    cd "$build_dir/pwa"
+    cd "$build_dir/notify"
     npm ci --include=dev --no-audit --no-fund --loglevel=error
     npm run build
     # Licenses of the npm packages bundled into the pages.
     npm ls --all --omit=dev --parseable | tail -n +2 | while IFS= read -r module_dir; do
         module=${module_dir##*/node_modules/}
-        mkdir -p "$pwa_licenses/$module"
-        cp -- "$module_dir"/LICEN[CS]E* "$module_dir"/COPYING* "$module_dir"/NOTICE* "$pwa_licenses/$module/" 2>/dev/null || true
-        cp -- "$module_dir/package.json" "$pwa_licenses/$module/package.json"
+        mkdir -p "$notify_licenses/$module"
+        cp -- "$module_dir"/LICEN[CS]E* "$module_dir"/COPYING* "$module_dir"/NOTICE* "$notify_licenses/$module/" 2>/dev/null || true
+        cp -- "$module_dir/package.json" "$notify_licenses/$module/package.json"
     done
 )
 
@@ -288,10 +288,13 @@ for arch in "${arches[@]}"; do
         copy_module_licenses ./cmd/forkwork "$package/licenses/forkwork"
     )
     (
-        cd "$build_dir/pwa"
-        go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/lumiqot-pwa" .
-        copy_module_licenses . "$package/licenses/pwa"
-        cp -R -- "$pwa_licenses/." "$package/licenses/pwa/"
+        cd "$build_dir/notify"
+        go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$package/libexec/lumiqot/lumiqot-notify" .
+        # The former command name. Manager accepts only regular files, so this is no symlink.
+        printf '%s\n' '#!/bin/sh' 'exec "$(dirname -- "$(readlink -f -- "$0")")/lumiqot-notify" "$@"' > "$package/libexec/lumiqot/lumiqot-pwa"
+        chmod 755 "$package/libexec/lumiqot/lumiqot-pwa"
+        copy_module_licenses . "$package/licenses/notify"
+        cp -R -- "$notify_licenses/." "$package/licenses/notify/"
     )
     (
         cd "$build_dir/artifactdex"
